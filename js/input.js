@@ -4,7 +4,7 @@
   const oneShot = {};
   const mouse = { x: 520, y: 300, down: false, inside: false };
   const BIND = {
-    Enter: 'confirm', NumpadEnter: 'confirm', KeyP: 'pause', Escape: 'pause', KeyM: 'mute', KeyQ: 'quit', KeyF: 'xf', KeyE: 'grapple'
+    Enter: 'confirm', NumpadEnter: 'confirm', KeyP: 'pause', Escape: 'pause', KeyM: 'mute', KeyQ: 'quit', KeyF: 'xf', KeyG: 'lumen', KeyE: 'grapple'
   };
   const MULTI = {
     Space: ['mine', 'jump'], Enter: ['enter'], NumpadEnter: ['enter'], ShiftLeft: ['grapple'], ShiftRight: ['grapple'], Escape: ['back'],

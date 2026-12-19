@@ -26,10 +26,11 @@
     return t === TT.WALL || t === TT.BREAK;
   }
   function blockCell(sim, cx, cy) { return tileAt(sim, cx, cy) !== TT.FLOOR; }
+  function solidCell(sim, cx, cy) { const v = tileAt(sim, cx, cy); return v === TT.WALL || v === TT.BREAK; }
 
-  const busy = (p) => p.xfT > 0 && p.xfT < DC.XF_DUR;
+  const busy = (p) => (p.xfT > 0 && p.xfT < DC.XF_DUR) || (p.lxT > 0 && p.lxT < RY.LU.XF_DUR);
   const active = (sim, p) => sim.mode === 'director' && p.form === 'colossus' && p.xfT >= DC.XF_DUR;
-  const untouchable = (p) => !!(p.jump || (p.grap && p.grap.state === 'reel'));
+  const untouchable = (p) => !!(p.jump || (p.grap && p.grap.state === 'reel') || p.dash);
 
   // nearest interior floor cell to a point; the point itself when its cell is floor
   function nearestFree(sim, x, y) {
@@ -63,6 +64,7 @@
     };
     sim.player = addTank(sim, 'player', (lv.player.cx + 0.5) * CELL, (lv.player.cy + 0.5) * CELL, 'p');
     Object.assign(sim.player, { form: 'tank', xfT: 0, xf: 0, armor: DC.ARMOR, armorT: 0, cdMissile: 0, cdJump: 0, cdTele: 0, cdGrap: 0, jump: null, grap: null, teleT: 0 });
+    if (RY.Lumen) RY.Lumen.init(sim, sim.player);
     for (const e of lv.enemies) {
       const t = addTank(sim, e.type, (e.cx + 0.5) * CELL, (e.cy + 0.5) * CELL, 'e');
       t.grace = C.GRACE;
@@ -87,7 +89,7 @@
       const cy0 = Math.floor((t.y - t.r) / CELL), cy1 = Math.floor((t.y + t.r) / CELL);
       for (let cy = cy0; cy <= cy1; cy++) {
         for (let cx = cx0; cx <= cx1; cx++) {
-          if (!blockCell(sim, cx, cy)) continue;
+          if (!(t.hover ? solidCell(sim, cx, cy) : blockCell(sim, cx, cy))) continue;
           const px = clamp(t.x, cx * CELL, cx * CELL + CELL), py = clamp(t.y, cy * CELL, cy * CELL + CELL);
           let dx = t.x - px, dy = t.y - py;
           const d = Math.hypot(dx, dy);
@@ -204,10 +206,11 @@
     sim.events.push({ type: 'split', x: t.x, y: t.y });
   }
 
-  function damageTank(sim, t, dmg) {
+  function damageTank(sim, t, dmg, src) {
     if (!t.alive || t.iframes > 0) return;
     if (t === sim.player) {
       if (sim.invulnerable || untouchable(t) || busy(t)) return;
+      if (t.form === 'lumen' && RY.Lumen && RY.Lumen.absorb(sim, t, src)) return;
       if (active(sim, t)) {
         t.armor--; t.iframes = DC.HIT_IFRAMES;
         if (t.armor > 0) { sim.events.push({ type: 'pipLost', x: t.x, y: t.y, armor: t.armor }); return; }
@@ -230,7 +233,7 @@
     for (const t of sim.tanks) {
       if (!t.alive) continue;
       if (t === o.immune) continue;
-      if (Math.hypot(t.x - x, t.y - y) < radius + t.r * 0.3) damageTank(sim, t, o.dmg);
+      if (Math.hypot(t.x - x, t.y - y) < radius + t.r * 0.3) damageTank(sim, t, o.dmg, 'blast');
     }
     if (o.walls) {
       for (let cy = 1; cy < ROWS - 1; cy++) for (let cx = 1; cx < COLS - 1; cx++) {
@@ -257,9 +260,10 @@
   function updateShells(sim) {
     for (const s of sim.shells) {
       if (!s.alive) continue;
+      const fk = s.team === 'e' ? (sim.foldK || 1) : 1;
       const n = Math.ceil(s.speed / 2.5);
       for (let i = 0; i < n && s.alive; i++) {
-        const nx = s.x + s.vx / n, ny = s.y + s.vy / n;
+        const nx = s.x + s.vx * fk / n, ny = s.y + s.vy * fk / n;
         if (solidPx(sim, nx, ny)) {
           if (s.ric <= 0) { s.alive = false; sim.events.push({ type: 'shellDie', x: s.x, y: s.y }); break; }
           const sx = solidPx(sim, nx, s.y), sy = solidPx(sim, s.x, ny);
@@ -270,7 +274,7 @@
         }
         s.x = nx; s.y = ny;
         for (const t of sim.tanks) {
-          if (!t.alive || (t === sim.player && untouchable(t))) continue;
+          if (!t.alive || (t === sim.player && (untouchable(t) || s.lum))) continue;
           if (t.id === s.owner && s.age < 8 && s.bounces === 0) continue;
           const dx = s.x - t.x, dy = s.y - t.y, rr = t.r + 3;
           if (dx * dx + dy * dy >= rr * rr) continue;
@@ -286,7 +290,7 @@
           }
           s.alive = false;
           sim.events.push({ type: 'shellHit', x: s.x, y: s.y });
-          damageTank(sim, t, 1);
+          damageTank(sim, t, 1, 'shell');
           break;
         }
         if (!s.alive) break;
@@ -294,7 +298,7 @@
           if (m.alive && Math.hypot(m.x - s.x, m.y - s.y) < C.MINE.r + 3) { s.alive = false; detonateMine(sim, m); break; }
         }
       }
-      s.age++;
+      s.age += fk;
       if (s.age > 900) s.alive = false;
     }
     const sh = sim.shells;
@@ -315,7 +319,7 @@
   function updateMortars(sim) {
     for (const m of sim.mortars) {
       if (!m.alive) continue;
-      if (++m.t >= m.dur) {
+      if ((m.t += (sim.foldK || 1)) >= m.dur) {
         m.alive = false;
         sim.events.push({ type: 'mortarLand', x: m.tx, y: m.ty });
         explode(sim, m.tx, m.ty, C.MORTAR_BLAST, { dmg: 1, walls: false, small: true });
@@ -328,7 +332,7 @@
     const M = C.MINE;
     for (const m of sim.mines.slice()) {
       if (!m.alive) continue;
-      m.age++;
+      m.age += (sim.foldK || 1);
       if (m.age >= M.fuse) { detonateMine(sim, m); continue; }
       if (m.age < M.arm) continue;
       if (m.age >= m.nextBeep) {
@@ -509,6 +513,7 @@
   function updatePlayer(sim, p, inp) {
     tickTimers(p);
     const dir = sim.mode === 'director';
+    if (dir && RY.Lumen && (p.form === 'lumen' || p.lxT > 0)) { RY.Lumen.update(sim, p, inp); return; }
     if (dir) {
       if (p.jump) { stepJump(sim, p); return; }
       if (p.grap && p.grap.state === 'reel') { stepReel(sim, p); return; }
@@ -523,6 +528,7 @@
       return;
     }
     if (busy(p)) return;
+    if (inp.lumen && RY.Lumen && RY.Lumen.toggle(sim, p)) return;
     if (inp.xf && !p.grap) { toggleForm(sim, p); return; }
     if (!active(sim, p)) {
       if (inp.fire && p.cool <= 0) fireWeapon(sim, p, p.turret);
@@ -538,10 +544,13 @@
   }
 
   function updateEnemy(sim, t) {
+    const fk = sim.foldK || 1;
+    if (fk < 1 && !sim.foldTick) { if (t.cmd) drive(sim, t, t.cmd.mx, t.cmd.my, (t.cmd.speed || 1) * fk); return; }
     tickTimers(t);
     const cmd = t.frozen ? { mx: 0, my: 0, aim: t.turret } : RY.AI.think(sim, t);
+    t.cmd = cmd;
     if (t.def.turn) t.turret = turnToward(t.turret, cmd.aim, t.def.turn);
-    drive(sim, t, cmd.mx, cmd.my, cmd.speed);
+    drive(sim, t, cmd.mx, cmd.my, fk < 1 ? (cmd.speed || 1) * fk : cmd.speed);
     if (t.grace > 0 || t.frozen) return;
     if (cmd.fire && t.cool <= 0) fireWeapon(sim, t, t.turret);
     if (cmd.mortar && t.cool <= 0 && Math.abs(wrap(cmd.aim - t.turret)) < 0.35) {
@@ -557,6 +566,7 @@
     const p = sim.player;
     if (sim.mode === 'director') {
       directorTick(sim, p);
+      if (RY.Lumen) RY.Lumen.tick(sim, p);
       if (sim.slowOn && (sim.slowAcc += DC.SLOW) < 1) return;
       if (sim.slowOn) sim.slowAcc -= 1;
     }
@@ -621,4 +631,5 @@
     create, step, addTank, spawnShell, fireWeapon, layMine, launchMortar, rayCast, lineClear, solidPx, tileAt, blockCell,
     wrap, turnToward, shieldCovers, nearestFree, busy, active, untouchable, liveShells, liveMines, mulberry32, damageTank, TAU, WPX, HPX
   };
+  RY.Sim.x = { resolveWalls, settle, drive, detonateMine, solidCell, tickTimers };
 })();

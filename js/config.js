@@ -23,6 +23,16 @@
     GRAPPLE: { range: 560, out: 28, retract: 40, reel: 11, cd: 60 }
   };
 
+  // the Lumen (key G): ticks at 60/s, distances in px, energy in points
+  RY.LU = {
+    XF_DUR: 78, XF_SLOW: 30, XF_RING: 52, XF_BACK: 3, XF_FROM_COL: 30, COL_FROM_LUMEN: 36, SPEED: 1.25,
+    EN_MAX: 100, EN_REGEN: 14 / 60, EN_KILL: 10, AURA_R: 44, DEFLECT: 12, BLAST: 40, LOCK: 360, IFRAMES: 90,
+    LANCE: { charge: 54, min: 20, drain: 22 / 60, turn: (100 * Math.PI / 180) / 60, half: 14, wall: 12, boss: 9, cd: 36, slowCharge: 0.4, slowFire: 0.5, nose: 26 },
+    DASH: { dist: 200, dur: 15, cost: 15, cd: 72, trail: 90, trailR: 8 },
+    FOLD: { dur: 210, k: 0.2, cost: 35, cd: 600 },
+    STAR: { n: 8, cost: 30, cd: 240, blast: 30 }
+  };
+
   RY.LW = RY.CFG.COLS * RY.CFG.CELL;
   RY.LH = RY.CFG.ROWS * RY.CFG.CELL + RY.CFG.HUD;
 
