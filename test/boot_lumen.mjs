@@ -114,7 +114,7 @@ must(RY.Main.state === 'title', 'expected title');
 fire('mousemove', 'canvas', { clientX: 700, clientY: 300 }); fire('mousedown', 'canvas', {}); fire('mouseup', 'window', {});
 run(60); must(RY.Main.state === 'menu', 'title click did not open the menu');
 // Director's Cut mission 1 via Mission Select
-key('ArrowDown'); key('ArrowDown'); key('Enter'); must(menu().page === 'missions', 'Mission Select did not open');
+key('ArrowDown'); key('ArrowDown'); key('ArrowDown'); key('Enter'); must(menu().page === 'missions', 'Mission Select did not open');
 for (let i = 0; i < 6; i++) key('ArrowUp');
 key('ArrowRight'); must(menu().mode === 'director', 'toggle to Director\'s Cut'); key('ArrowDown'); key('Enter');
 waitFor('intro', 200); waitFor('play', 400);

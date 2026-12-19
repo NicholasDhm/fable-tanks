@@ -117,7 +117,7 @@ run(60);
 must(RY.Main.state === 'menu' && menu().page === 'main', 'title click did not open the menu');
 // menu tour: every item and back
 key('ArrowDown'); must(menu().sel === 'director', 'Down did not move to Director\'s Cut');
-key('ArrowDown'); key('ArrowDown'); key('ArrowDown'); must(menu().sel === 'sound', 'Down x4 did not reach Sound');
+key('ArrowDown'); key('ArrowDown'); key('ArrowDown'); key('ArrowDown'); must(menu().sel === 'sound', 'Down x5 did not reach Sound');
 key('ArrowDown'); must(menu().sel === 'campaign', 'selection did not wrap');
 key('ArrowUp'); must(menu().sel === 'sound', 'Up did not wrap back');
 key('Enter'); must(menu().page === 'sound', 'Enter did not open Sound');
@@ -148,7 +148,7 @@ must(RY.Main.game.mode === 'campaign' && RY.Main.sim.mode === 'campaign', 'Campa
 run(20); key('KeyP'); must(RY.Main.paused, 'pause failed'); key('KeyQ'); waitFor0('menu', 100); run(20);
 must(!RY.Main.paused && menu().page === 'main', 'Q did not quit to the menu');
 // Director's Cut mission 1 via Mission Select, every ability
-key('ArrowDown'); key('ArrowDown'); key('Enter'); must(menu().page === 'missions', 'reopen Mission Select');
+key('ArrowDown'); key('ArrowDown'); key('ArrowDown'); key('Enter'); must(menu().page === 'missions', 'reopen Mission Select');
 key('ArrowUp'); key('ArrowUp'); key('ArrowRight'); must(menu().mode === 'director', 'toggle to Director\'s Cut'); key('ArrowDown'); key('Enter');
 waitFor0('intro', 200); waitFor0('play', 400);
 must(RY.Main.game.mode === 'director' && RY.Main.sim.mode === 'director', "Director's Cut did not start");

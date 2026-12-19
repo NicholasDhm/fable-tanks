@@ -14,6 +14,7 @@ Title (click) leads to a menu with animated demo tanks behind it. Navigate with 
 
 - **Campaign**: the original game, mission 1 onward.
 - **Director's Cut**: the same 24 missions and enemies, with two transformations, the Colossus (F) and the Lumen (G) (below).
+- **Co-op Online**: two players on two computers play the Campaign missions together (below).
 - **Mission Select**: grid of the 24 missions by district. A toggle at the top picks Campaign or Director's Cut; missions up to the best reached in that mode are open, the rest are locked.
 - **How to Play**: controls for both modes and every enemy type.
 - **Sound**: mute toggle, plus load (L) / clear (K) custom music as buttons.
@@ -60,6 +61,19 @@ Mines arm after 1 s, blow after about 9 s, when an enemy comes close, or when an
 
 The custom track loops during missions only (it pauses on pause, mission cards, and the clear/game-over screens), follows the M mute, and replaces the built-in music layers; sound effects still play. It is remembered between sessions in IndexedDB when the browser allows it on `file://`; otherwise it lasts for the current session. A file the browser cannot play shows "Could not play that file" and the built-in music returns.
 
+## Co-op Online
+
+Two players, each on their own computer, play the Campaign missions together against the enemy tanks.
+
+- **Both players open the game page** (the hosted page, or `index.html`; a local file works too). Each side needs internet access for the first few seconds to find the other.
+- **Host**: Co-op Online, Host game. A 6-letter room code appears (letters only, no I or O). Tell it to your partner. When "Partner connected" shows, pick the starting mission (Left / Right, any mission up to your Campaign best; co-op progress does not change it) and press Start.
+- **Join**: Co-op Online, Join game. Type the code (or paste it) and press Enter. Messages: room code not found, timed out, connection failed.
+- Esc leaves the lobby at any point and closes the connection.
+
+Rules: the host is Player 1 (coral tank), the guest Player 2 (sky blue). Same controls as Campaign; each player has their own 5 shells and 2 mines. Friendly fire is on: your shells and mines can destroy your partner. A destroyed player waits out the rest of the mission and is back for the next one; the mission fails only when both tanks are down. Lives are shared (3 at the start, +1 every 4th mission cleared); a failed mission costs one. The host advances the mission cards and the clear, game over and victory screens. Either player can pause (P / Esc) for both; Q while paused ends the session for both. If the guest disconnects, the host keeps playing solo; if the host disconnects, the guest returns to the menu. A hidden tab pauses the game for both. Director's Cut is not available in co-op. Each side keeps its own sound settings and custom music.
+
+How it connects: the browsers talk directly (WebRTC data channels, STUN `stun.l.google.com:19302`, no relay server). To find each other with only the short code, both briefly use the free public PeerJS signalling server (`0.peerjs.com`); only the room code and WebRTC connection data are sent, and the signalling socket is closed once the direct connection is open. Some strict networks (corporate, some campus or mobile carriers, symmetric NAT) block direct connections; if "Connection failed" appears, try another network, such as a phone hotspot. The host runs the game; the guest sends its controls and draws the host's state about 100 ms behind, with its own tank predicted locally.
+
 ## Enemies
 
 | Type | Notes |
@@ -84,4 +98,7 @@ node test/smoke.mjs   # headless simulation of every mission + rule checks + Dir
 node test/boot.mjs    # loads index.html scripts against stubs, runs the main loop, menu pages and both modes
 node test/lumen.mjs   # Lumen rules, every ability, campaign isolation, a scripted run of all 24 missions and a 90 s beam-sweep stress per mission
 node test/boot_lumen.mjs  # stubbed boot flow: Director's Cut, G, every Lumen ability, collapse, F/G cross-morph, mission clear
+node test/coop.mjs    # two-player rules + host/guest sessions over an in-memory link with latency, jitter and loss
+node test/coop_live.mjs   # two headless Chromium instances, real PeerJS signalling and WebRTC (needs internet;
+                          # finds Playwright's chrome-headless-shell, or pass its path as the first argument)
 ```

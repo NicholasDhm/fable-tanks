@@ -67,4 +67,5 @@
     mite: def({ name: 'Mite', color: '#c8e66a', dark: '#7c9a2a', r: 8, speed: 2.6, turn: 0.09, shellSpeed: 3.6, ric: 0, cooldown: 130, maxShells: 1, aimErr: 0.1, dodge: 0.2, move: 'chase', keep: 180, fireKind: 'tiny', tier: 2 }),
     warden: def({ name: 'Warden', color: '#3c3f48', dark: '#202228', r: 18, hp: 3, speed: 1.5, turn: 0.06, shellSpeed: 6.0, ric: 2, cooldown: 55, maxShells: 3, aimErr: 0.015, lead: 0.7, dodge: 0.85, move: 'chase', keep: 260, bank: true, scan: 24, maxMines: 2, boss: true, fireKind: 'boss', tier: 6 })
   };
+  RY.TANKS.player2 = Object.assign({}, RY.TANKS.player, { name: 'Player 2', color: '#4fa8e0', dark: '#2a6a9a' });
 })();
