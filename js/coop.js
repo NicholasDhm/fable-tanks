@@ -36,19 +36,22 @@
   }
 
   // ---------- shared link plumbing: ping/pong, timeout, close ----------
-  function wire(s, link) {
-    s.link = link; s.connected = !!link; s.rtt = 0; s.lastRecv = 0; s.lastPing = -1e9; s.now = 0; s.notes = [];
+  // clock: optional real-time ms source so message callbacks between ticks are timed exactly
+  function wire(s, link, clock) {
+    s.link = link; s.connected = !!link; s.rtt = 0; s.lastRecv = 0; s.lastPing = -1e9; s.now = 0; s.notes = []; s.clock = clock || null;
     if (!link) return;
     link.onmessage = (k, m) => {
-      s.lastRecv = s.now;
+      const t = s.clock ? s.clock() : s.now;
+      s.lastRecv = t;
       if (m[0] === 'ping') { s.send('ctl', ['pong', m[1]]); return; }
-      if (m[0] === 'pong') { const r = s.now - m[1]; s.rtt = s.rtt ? s.rtt * 0.8 + r * 0.2 : r; s.rttLast = r; return; }
+      if (m[0] === 'pong') { const r = t - m[1]; s.rtt = s.rtt ? s.rtt * 0.8 + r * 0.2 : r; s.rttLast = r; return; }
       s.onMsg(k, m);
     };
     link.onclose = () => s.drop('closed');
   }
   function heartbeat(s, now) {
-    s.now = now;
+    s.now = s.clock ? s.clock() : now;
+    now = s.now;
     if (!s.connected) return;
     if (!s.lastRecv) s.lastRecv = now;
     if (now - s.lastPing >= PING_MS) { s.lastPing = now; s.send('ctl', ['ping', now]); }
@@ -64,7 +67,7 @@
   // ---------- host: runs the real simulation with two player tanks ----------
   function Host(link, o) {
     o = o || {};
-    wire(this, link);
+    wire(this, link, o.clock);
     Object.assign(this, {
       code: o.code || '', seed: o.seed, phase: 'lobby', phaseT: 0, paused: false, pausedBy: 0, pauseWhy: '', lives: C.LIVES, cleared: 0, mission: 0, epoch: 0, sim: null,
       endT: 0, kills: {}, pk: [0, 0], mk: [0, 0], evSeq: 0, outEv: [], gin: null, ginAt: -1e9, used: { f: 0, m: 0 }, ack: 0, sent: 0, clearInfo: null, over: null,
@@ -190,7 +193,7 @@
   // ---------- guest: mirrors the host's state for the renderer; never runs game rules ----------
   function Guest(link, o) {
     o = o || {};
-    wire(this, link);
+    wire(this, link, o.clock);
     Object.assign(this, {
       phase: 'lobby', paused: false, pausedBy: 0, pauseWhy: '', lives: C.LIVES, cleared: 0, mission: 0, epoch: 0, info: null, over: null, hostSel: 0, hostBest: 1, code: '',
       mirror: null, snaps: [], latest: -1, newest: -1, rt: -1, evq: [], nextSeq: 0, out: [], pids: [0, 0], tobj: new Map(),

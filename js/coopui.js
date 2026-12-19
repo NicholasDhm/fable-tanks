@@ -10,7 +10,8 @@
   const ui = { page: 'lobby', sel: 'host', t: 0, hl: {}, px: -1, py: -1, status: '', err: '', code: '', typed: '', ctl: null, sess: null, link: null, toast: null, phaseT: 0, hb: 0, dangerT: 0, treadT: 0, connectedAt: 0, startedAt: 0 };
 
   // ---------- lifecycle ----------
-  function open() { teardown(); ui.page = 'lobby'; ui.sel = 'host'; ui.err = ''; ui.t = 0; ui.hl = {}; I().clear(); }
+  function page(name, sel) { ui.page = name; ui.sel = sel; ui.hl = {}; ui.px = I().mouse.x; ui.py = I().mouse.y; }
+  function open() { teardown(); page('lobby', 'host'); ui.err = ''; ui.t = 0; I().clear(); }
 
   function teardown() {
     if (ui.ctl) ui.ctl.cancel();
@@ -31,7 +32,7 @@
     ui.link = link;
     ui.connectedAt = nowMs();
     const role = ui.page === 'host' ? 'host' : 'guest';
-    ui.sess = role === 'host' ? new (CN().Host)(link, { code: ui.code, best: api().bests.campaign }) : new (CN().Guest)(link, {});
+    ui.sess = role === 'host' ? new (CN().Host)(link, { code: ui.code, best: api().bests.campaign, clock: nowMs }) : new (CN().Guest)(link, { clock: nowMs });
     if (role === 'host') ui.sess.choose(Math.max(0, api().bests.campaign - 1));
     ui.hb = setInterval(() => { if (ui.sess) ui.sess.heartbeat(nowMs()); }, 1000);
     A().sfx('ui');
@@ -39,7 +40,7 @@
 
   function startHosting(err) {
     teardown();
-    ui.page = 'host'; ui.err = err || ''; ui.status = 'registering'; ui.code = ''; ui.t = 0; ui.hl = {}; ui.sel = 'start';
+    page('host', 'start'); ui.err = err || ''; ui.status = 'registering'; ui.code = ''; ui.t = 0;
     ui.ctl = N().host({
       status: (s, code) => { ui.status = s; ui.code = code || ui.code; },
       ready: (link) => { ui.ctl = null; ui.status = 'connected'; attach(link); },
@@ -122,12 +123,12 @@
     if (back) {
       A().sfx('ui');
       if (ui.page === 'lobby') { toMenu(); return; }
-      teardown(); ui.page = 'lobby'; ui.sel = 'host'; ui.err = ''; ui.hl = {};
+      teardown(); page('lobby', 'host'); ui.err = '';
       return;
     }
     const act = menuInput();
     if (ui.page === 'lobby') {
-      if (act === 'host') { A().sfx('ui'); startHosting(); } else if (act === 'join') { A().sfx('ui'); ui.page = 'join'; ui.typed = ''; ui.err = ''; ui.status = ''; ui.hl = {}; ui.sel = 'connect'; } else if (act === 'back') toMenu();
+      if (act === 'host') { A().sfx('ui'); startHosting(); } else if (act === 'join') { A().sfx('ui'); page('join', 'connect'); ui.typed = ''; ui.err = ''; ui.status = ''; } else if (act === 'back') toMenu();
     } else if (ui.page === 'host' && ui.sess) {
       const h = ui.sess;
       if (I().take('left') || act === 'prev') { h.choose(h.sel - 1); A().sfx('tick'); }
@@ -459,7 +460,7 @@
       phase: s ? s.phase : null, paused: s ? s.paused : null, mission: s ? s.mission : null, lives: s ? s.lives : null, cleared: s ? s.cleared : null, rtt: s ? s.rtt : null, rttLast: s ? s.rttLast : null,
       joinMs: ui.joinMs || null, snapCount: s && s.snapCount, gstats: s && s.stats, link: ui.link && ui.link.stats, tick: w ? w.tick : null, simStatus: w ? w.status : null,
       tanks: w ? w.tanks.filter((t) => t.alive).map((t) => ({ id: t.id, type: t.def === RY.TANKS.player2 ? 'player2' : t.type, x: Math.round(t.x), y: Math.round(t.y) })) : [],
-      shells: w ? w.shells.map((q) => ({ id: q.id, team: q.team, x: Math.round(q.x), y: Math.round(q.y) })) : [],
+      shells: w ? w.shells.map((q) => ({ id: q.id, team: q.team, owner: q.owner || 0, x: Math.round(q.x), y: Math.round(q.y) })) : [],
       players: s && w ? (s.role === 'host' ? w.players.map(pos) : [pos(s.tobj.get(s.pids[0])), pos(s.tobj.get(s.pids[1]))]) : [],
       pk: s && s.role === 'host' ? s.pk : s && s.info ? s.info.pk : null
     };
