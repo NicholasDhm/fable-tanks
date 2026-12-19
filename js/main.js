@@ -1,0 +1,668 @@
+(function () {
+  const RY = (typeof window !== 'undefined' ? window : globalThis).RY ||= {};
+  const C = RY.CFG, LW = RY.LW, LH = RY.LH, HUD = C.HUD, TAU = Math.PI * 2;
+  const R = RY.Render, A = RY.Audio, I = RY.Input, S = RY.Sim, P = RY.PALETTE;
+  const STEP_MS = 1000 / 60;
+  const TOTAL = RY.LEVELS.length;
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  let k = 1;
+
+  function fit() {
+    const dpr = window.devicePixelRatio || 1;
+    const s = Math.min(window.innerWidth / LW, window.innerHeight / LH);
+    const cw = Math.max(1, Math.floor(LW * s)), ch = Math.max(1, Math.floor(LH * s));
+    canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
+    canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
+    k = canvas.width / LW;
+  }
+
+  const BEST_KEY = { campaign: 'ry_best', director: 'ry_best_dc' };
+  function loadBest(mode) { try { return parseInt(localStorage.getItem(BEST_KEY[mode]), 10) || 0; } catch (e) { return 0; } }
+  function saveBest(mode, n) { try { localStorage.setItem(BEST_KEY[mode], String(n)); } catch (e) { /* ignore */ } }
+
+  let state = 'title', stateT = 0, paused = false, sim = null, trans = null, endT = 0, endDone = false, lostDone = false, hitStop = 0;
+  let game = newGame('campaign'), bests = { campaign: loadBest('campaign'), director: loadBest('director') }, acc = 0, last = 0, demo = null, dangerT = 0, treadT = 0;
+  let clearInfo = null;
+  const menu = { page: 'main', sel: 'campaign', mode: 'campaign', t: 0, px: -1, py: -1, hl: {} };
+
+  let notice = null, picker = null;
+
+  function loadTrackFile(f) {
+    if (!f || !(/^audio\//.test(f.type) || /\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|weba)$/i.test(f.name || ''))) { notice = { text: 'Could not play that file', t: 240 }; return; }
+    A.setTrack(f, f.name, true);
+  }
+
+  function pickTrack() {
+    if (!picker) {
+      picker = document.createElement('input');
+      picker.type = 'file'; picker.accept = 'audio/*'; picker.style.display = 'none';
+      picker.addEventListener('change', () => { loadTrackFile(picker.files && picker.files[0]); picker.value = ''; });
+    }
+    picker.click();
+  }
+
+  function trackLabel() {
+    const n = A.trackName();
+    if (!n) return null;
+    return '\u266A ' + (n.length > 30 ? n.slice(0, 27) + '...' : n);
+  }
+
+  function newGame(mode) { return { mission: 0, lives: C.LIVES, cleared: 0, kills: {}, extra: false, mode: mode || 'campaign' }; }
+
+  function go(kind, mid) { trans = { kind, t: 0, dur: 16, phase: 0, mid }; }
+  function setState(s) { state = s; stateT = 0; }
+
+  function hostiles(s) { let n = 0; for (const t of s.tanks) if (t.team === 'e' && t.alive) n++; return n; }
+
+  function beginMission(i, withTransition, kind) {
+    const start = () => {
+      game.mission = i;
+      sim = S.create(i, { mode: game.mode });
+      R.reset();
+      endT = 0; endDone = false; lostDone = false; hitStop = 0;
+      if (i + 1 > bests[game.mode]) { bests[game.mode] = i + 1; saveBest(game.mode, bests[game.mode]); }
+      setState('intro');
+      A.music(null);
+      A.setTread(0);
+      A.setPower(false);
+      A.jingle('intro');
+    };
+    if (withTransition) go(kind || 'slide', start); else start();
+  }
+
+  function makeDemo() {
+    demo = S.create(0, { seed: 7 });
+    demo.tanks.length = 0; demo.player = null;
+    const lanes = [['twin', 100, 100, 940, 0.011], ['player', 170, 120, 900, 0.008], ['bulwark', 320, 100, 700, 0.006], ['charger', 500, 80, 960, 0.013], ['warden', 580, 160, 880, 0.007]];
+    lanes.forEach((l, i) => { const t = S.addTank(demo, l[0], l[2], l[1], i === 1 ? 'p' : 'e'); t.frozen = true; t.lane = l; t.ph = i * 1.7; });
+    const s = S.addTank(demo, 'sentry', 950, 320, 'e'); s.frozen = true; s.turret = Math.PI;
+    const lo = S.addTank(demo, 'lobber', 140, 420, 'e'); lo.frozen = true;
+    demo.player = demo.tanks[1];
+  }
+
+  function updateDemo() {
+    const t0 = stateT;
+    for (const t of demo.tanks) {
+      t.iframes = 999;
+      if (t.lane) {
+        const [, y, x0, x1, w] = t.lane, ox = t.x;
+        const u = (Math.sin(t0 * w + t.ph) + 1) / 2;
+        t.x = x0 + (x1 - x0) * u; t.y = y;
+        t.hull = Math.cos(t0 * w + t.ph) >= 0 ? 0 : Math.PI;
+        t.tread += Math.abs(t.x - ox);
+        t.turret = t.hull + Math.sin(t0 * 0.02 + t.ph) * 0.8;
+      } else t.turret += Math.sin(t0 * 0.01 + t.id) * 0.01;
+    }
+    if (t0 % 110 === 50) { const c = demo.tanks[(t0 / 110 | 0) % demo.tanks.length]; if (c) { c.cool = 0; S.fireWeapon(demo, c, c.turret); } }
+    S.step(demo, {});
+    for (const t of demo.tanks) t.frozen = true;
+    R.consume(demo.events, demo);
+    R.update(demo);
+  }
+
+  function playAudio(events) {
+    for (const e of events) {
+      switch (e.type) {
+        case 'fire': A.sfx('fire', { kind: e.kind }); break;
+        case 'ricochet': A.sfx('ricochet'); break;
+        case 'cancel': A.sfx('cancel'); break;
+        case 'explosion': A.sfx('explosion', { small: e.small }); break;
+        case 'tankDestroyed':
+          A.sfx('tankDestroyed');
+          if (e.team === 'e') game.kills[e.tankType] = (game.kills[e.tankType] || 0) + 1;
+          break;
+        case 'mineLaid': A.sfx('mineLaid'); break;
+        case 'mineBeep': A.sfx('mineBeep', { urgency: e.urgency }); break;
+        case 'mortarLaunch': A.sfx('mortarLaunch'); break;
+        case 'mortarLand': A.sfx('mortarLand'); break;
+        case 'deflect': A.sfx('deflect'); break;
+        case 'wallBreak': A.sfx('wallBreak'); break;
+        case 'bossHit': A.sfx('bossHit'); break;
+        case 'transform': A.sfx(e.dir > 0 ? 'transform' : 'foldback'); break;
+        case 'superMissile': A.sfx('superMissile'); hitStop = 3; break;
+        case 'jump': A.sfx('jump'); break;
+        case 'land': A.sfx('land'); break;
+        case 'teleport': A.sfx('teleport'); break;
+        case 'grappleFire': A.sfx('grappleFire'); break;
+        case 'grappleAttach': case 'crush': A.sfx('clank'); break;
+        case 'pipLost': A.sfx('pipLost'); break;
+        case 'pipGain': A.sfx('pipGain'); break;
+        default: break;
+      }
+    }
+  }
+
+  function dangerLevel() {
+    let d = 0;
+    for (const t of sim.tanks) if (t.team === 'e' && t.alive) d += C.DANGER[t.type] || 0.5;
+    return Math.min(1, d / 3.2);
+  }
+
+  function updatePlay() {
+    if (I.take('pause')) { paused = !paused; A.sfx('ui'); if (paused) A.setTread(0); }
+    if (paused) {
+      if (I.take('quit')) quitToMenu();
+      return;
+    }
+    const ax = I.axis(), m = I.mouse;
+    if (hitStop > 0) { hitStop--; return; }
+    const input = { mx: ax.x, my: ax.y, ax: m.x, ay: m.y - HUD, fire: I.firing(), mine: I.take('mine'), jump: I.take('jump'), tele: I.take('tele'), grapple: I.take('grapple'), xf: I.take('xf') };
+    S.step(sim, sim.status === 'play' ? input : { mx: 0, my: 0 });
+    R.consume(sim.events, sim);
+    playAudio(sim.events);
+    R.update(sim);
+    const pl = sim.player;
+    A.setPower(sim.status === 'play' && pl.alive && pl.form === 'colossus');
+    if (pl.grap && pl.grap.state === 'reel') A.sfx('reel', { k: Math.min(1, pl.grap.reelT / 40) });
+
+    if (--dangerT <= 0) { dangerT = 20; A.setDanger(dangerLevel()); }
+    if (--treadT <= 0) {
+      treadT = 6;
+      let sp = 0;
+      for (const t of sim.tanks) if (t.alive) sp += Math.hypot(t.vx, t.vy) / 6;
+      A.setTread(Math.min(1, sp));
+    }
+
+    if (sim.status === 'play') return;
+    endT++;
+    if (endT === 1) {
+      A.music(null); A.setTread(0); A.setPower(false);
+      if (sim.status === 'won') {
+        game.cleared++; game.extra = false;
+        if (game.cleared % C.EXTRA_LIFE_EVERY === 0) { game.lives++; game.extra = true; }
+        clearInfo = { kills: Object.assign({}, sim.kills), extra: game.extra, mission: game.mission };
+        A.jingle('clear');
+      } else {
+        game.lives--;
+        A.jingle(game.lives <= 0 ? 'gameover' : 'dead');
+      }
+    }
+    if (endT >= 100 && !endDone) {
+      endDone = true;
+      if (sim.status === 'won') {
+        if (game.mission + 1 >= TOTAL) go('fade', () => { setState('victory'); A.jingle('victory'); });
+        else go('slide', () => { setState('clear'); });
+      } else if (game.lives <= 0) go('fade', () => { setState('gameover'); });
+      else beginMission(game.mission, true, 'fade');
+    }
+  }
+
+  function update() {
+    A.syncTrack(state === 'play' && !paused && !trans);
+    if (notice && --notice.t <= 0) notice = null;
+    const confirm = I.take('confirm');
+    if (I.take('mute')) A.toggleMute();
+    if (I.take('blur') && state === 'play') paused = true;
+    if (trans) {
+      trans.t++;
+      if (trans.t >= trans.dur) {
+        if (trans.phase === 0) { trans.mid(); trans.phase = 1; trans.t = 0; } else trans = null;
+      }
+      if (state === 'menu') I.clear();
+      if (state === 'title' || state === 'gameover' || state === 'victory' || state === 'menu') stateT++;
+      if (state === 'victory') confettiRain();
+      if (state === 'title' || state === 'menu') updateDemo();
+      return;
+    }
+    stateT++;
+    switch (state) {
+      case 'title':
+        updateDemo();
+        if (confirm) { A.init(); A.sfx('ui'); go('fade', () => enterMenu()); }
+        else A.music('title');
+        break;
+      case 'menu':
+        updateDemo(); A.music('title'); updateMenu();
+        break;
+      case 'intro':
+        R.update(sim);
+        if (stateT >= 150 || (confirm && stateT > 25)) { setState('play'); paused = false; A.music('game'); A.setDanger(dangerLevel()); I.clear(); }
+        break;
+      case 'play': updatePlay(); break;
+      case 'clear':
+        R.update(sim);
+        if (stateT === 70 && clearInfo && clearInfo.extra) A.jingle('extraLife');
+        if ((confirm && stateT > 40) || stateT > 420) { A.sfx('ui'); beginMission(game.mission + 1, true, 'slide'); }
+        break;
+      case 'gameover':
+        R.update(sim);
+        if (confirm && stateT > 40) { A.sfx('ui'); go('fade', () => enterMenu()); }
+        break;
+      case 'victory':
+        confettiRain(); R.update(sim);
+        if (confirm && stateT > 60) { A.sfx('ui'); go('fade', () => enterMenu()); }
+        break;
+      default: break;
+    }
+  }
+
+  function confettiRain() {
+    if (stateT % 3) return;
+    const x = Math.random() * LW;
+    R.fx.parts.push({ kind: 'rect', x, y: 0, vx: (Math.random() - 0.5) * 1.2, vy: 1.2 + Math.random() * 1.8, life: 360, max: 360, size: 4 + Math.random() * 4, rot: Math.random() * TAU, vr: (Math.random() - 0.5) * 0.3, color: P.confetti[(Math.random() * P.confetti.length) | 0], drag: 1 });
+  }
+
+  // ---------- menu ----------
+  const MAIN = [
+    { id: 'campaign', label: 'Campaign', sub: 'The full yard, 24 missions' },
+    { id: 'director', label: "Director's Cut", sub: 'Same yard, with the paper Colossus' },
+    { id: 'missions', label: 'Mission Select', sub: 'Replay any mission you have reached' },
+    { id: 'howto', label: 'How to Play', sub: 'Controls and hostiles' },
+    { id: 'sound', label: 'Sound', sub: 'Mute and custom music' }
+  ];
+  const ENEMY_INFO = [
+    ['sentry', 'Sentry', 'Stationary turret, slow shells.'], ['drifter', 'Drifter', 'Patrols the yard, fires on sight.'],
+    ['twin', 'Twin', 'Chases; two fast parallel shells.'], ['sapper', 'Sapper', 'Fast; lays mines on its routes.'],
+    ['lobber', 'Lobber', 'Keeps away, lobs mortars over walls.'], ['mirror', 'Mirror', 'Banks shots off walls (3 ricochets).'],
+    ['bulwark', 'Bulwark', 'Frontal shield: hit its side or use a mine.'], ['charger', 'Charger', 'Very fast, short-range 3-shell fan.'],
+    ['splitter', 'Splitter', 'Splits into two Mites when destroyed.'], ['warden', 'Warden', 'Boss: 3 hit points, mines, fast shells.']
+  ];
+
+  function menuRects() {
+    switch (menu.page) {
+      case 'main': return MAIN.map((it, i) => ({ id: it.id, x: 300, y: 204 + i * 66, w: 440, h: 56 }));
+      case 'sound': return [{ id: 'mute', x: 300, y: 236, w: 440, h: 56 }, { id: 'load', x: 300, y: 304, w: 440, h: 56 }, { id: 'clear', x: 300, y: 372, w: 440, h: 56 }, { id: 'back', x: 300, y: 482, w: 440, h: 46 }];
+      case 'howto': return [{ id: 'back', x: 60, y: 610, w: 120, h: 38 }];
+      default: {
+        const r = [{ id: 'tog:campaign', x: 400, y: 112, w: 120, h: 38 }, { id: 'tog:director', x: 524, y: 112, w: 150, h: 38 }];
+        for (let i = 0; i < TOTAL; i++) r.push({ id: 'm' + i, x: 58 + (i % 6) * 154, y: 196 + ((i / 6) | 0) * 100, w: 146, h: 62 });
+        r.push({ id: 'back', x: 58, y: 606, w: 120, h: 38 });
+        return r;
+      }
+    }
+  }
+
+  function unlocked(mode, i) { return i < Math.max(1, bests[mode]); }
+
+  function setPage(page, sel) {
+    menu.page = page; menu.t = 0; menu.hl = {}; menu.px = I.mouse.x; menu.py = I.mouse.y;
+    menu.sel = sel || (page === 'main' ? 'campaign' : page === 'sound' ? 'mute' : page === 'howto' ? 'back' : 'm' + Math.max(0, Math.min(TOTAL - 1, bests[menu.mode] - 1)));
+    if (page === 'missions') menu.mode = menu.mode || 'campaign';
+  }
+
+  function enterMenu() {
+    paused = false; setState('menu'); I.clear();
+    menu.page = 'main'; menu.sel = 'campaign'; menu.t = 0; menu.hl = {}; menu.px = I.mouse.x; menu.py = I.mouse.y;
+    A.music('title'); A.setTread(0); A.setPower(false);
+  }
+
+  function quitToMenu() {
+    A.sfx('ui');
+    go('fade', () => { sim = null; enterMenu(); });
+  }
+
+  function startRun(mode, i) {
+    A.init(); A.sfx('ui');
+    game = newGame(mode);
+    beginMission(i, true, 'slide');
+  }
+
+  function menuBack() {
+    A.sfx('ui');
+    if (menu.page === 'main') { go('fade', () => { setState('title'); I.clear(); }); return; }
+    const from = menu.page;
+    setPage('main', from === 'missions' ? 'missions' : from);
+  }
+
+  function activate(id) {
+    if (id === 'campaign' || id === 'director') { startRun(id, 0); return; }
+    if (id === 'missions' || id === 'howto' || id === 'sound') { A.sfx('ui'); setPage(id); return; }
+    if (id === 'back') { menuBack(); return; }
+    if (id === 'mute') { A.toggleMute(); A.sfx('ui'); return; }
+    if (id === 'load') { A.sfx('ui'); pickTrack(); return; }
+    if (id === 'clear') { A.sfx('ui'); A.clearTrack(); return; }
+    if (id.startsWith('tog:')) { const m = id.slice(4); if (menu.mode !== m) { menu.mode = m; A.sfx('ui'); } menu.sel = id; return; }
+    if (id[0] === 'm') {
+      const i = +id.slice(1);
+      if (unlocked(menu.mode, i)) startRun(menu.mode, i); else A.sfx('deny');
+    }
+  }
+
+  function navigate(rects, dx, dy) {
+    const ids = rects.map((r) => r.id), cur = ids.indexOf(menu.sel);
+    let next = menu.sel;
+    if (menu.page === 'missions') {
+      if (menu.sel.startsWith('tog:')) {
+        if (dx) { menu.mode = dx < 0 ? 'campaign' : 'director'; next = 'tog:' + menu.mode; }
+        else if (dy > 0) next = 'm0';
+      } else if (menu.sel === 'back') {
+        if (dy < 0) next = 'm18'; else if (dx > 0) next = 'back';
+      } else {
+        const i = +menu.sel.slice(1), c = i % 6, rw = (i / 6) | 0;
+        if (dx) next = 'm' + (rw * 6 + ((c + dx + 6) % 6));
+        else if (dy < 0) next = rw === 0 ? 'tog:' + menu.mode : 'm' + (i - 6);
+        else next = rw === 3 ? 'back' : 'm' + (i + 6);
+      }
+    } else if (dy) next = ids[(cur + dy + ids.length) % ids.length];
+    if (next !== menu.sel) { menu.sel = next; A.sfx('tick'); }
+  }
+
+  function updateMenu() {
+    menu.t++;
+    const rects = menuRects(), m = I.mouse;
+    const hit = rects.find((r) => m.x >= r.x && m.x < r.x + r.w && m.y >= r.y && m.y < r.y + r.h);
+    if (m.x !== menu.px || m.y !== menu.py) {
+      if (hit && hit.id !== menu.sel) { menu.sel = hit.id; A.sfx('tick'); }
+      menu.px = m.x; menu.py = m.y;
+    }
+    if (I.take('up')) navigate(rects, 0, -1);
+    if (I.take('down')) navigate(rects, 0, 1);
+    if (I.take('left')) navigate(rects, -1, 0);
+    if (I.take('right')) navigate(rects, 1, 0);
+    const click = I.take('click'), enter = I.take('enter');
+    if (I.take('back')) { menuBack(); return; }
+    if (click) { if (hit) { menu.sel = hit.id; activate(hit.id); } }
+    else if (enter) activate(menu.sel);
+    for (const r of rects) menu.hl[r.id] = (menu.hl[r.id] || 0) + ((r.id === menu.sel ? 1 : 0) - (menu.hl[r.id] || 0)) * 0.28;
+  }
+
+  // ---------- drawing ----------
+  const ease = (x) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+
+  function dim(a) { ctx.fillStyle = `rgba(10,14,26,${a})`; ctx.fillRect(0, 0, LW, LH); }
+
+  function card(x, y, w, h) {
+    ctx.fillStyle = 'rgba(8,12,24,0.45)'; R.rr(ctx, x + 8, y + 10, w, h, 14); ctx.fill();
+    ctx.fillStyle = P.paperDark; R.rr(ctx, x, y + 5, w, h, 14); ctx.fill();
+    ctx.fillStyle = P.paper; R.rr(ctx, x, y, w, h, 14); ctx.fill();
+    ctx.strokeStyle = 'rgba(20,27,43,0.18)'; ctx.lineWidth = 2; ctx.setLineDash([8, 6]); R.rr(ctx, x + 10, y + 10, w - 20, h - 20, 9); ctx.stroke(); ctx.setLineDash([]);
+  }
+
+  function lifeIcons(cx, y, n) {
+    const w = Math.min(n, 9) * 26;
+    for (let i = 0; i < Math.min(n, 9); i++) {
+      const x = cx - w / 2 + i * 26;
+      ctx.fillStyle = P.coralDark; R.rr(ctx, x, y, 20, 22, 4); ctx.fill();
+      ctx.fillStyle = P.coral; R.rr(ctx, x + 3, y + 2, 14, 18, 3); ctx.fill();
+      ctx.fillStyle = '#fffaf0'; ctx.fillRect(x + 9, y + 2, 2, 18);
+    }
+  }
+
+  function drawIntro() {
+    R.drawWorld(ctx, sim); R.drawHud(ctx, hudInfo()); dim(0.55);
+    const x = (1 - ease(stateT / 24)) * 900, w = 520, h = 270, cx = LW / 2 - w / 2 + x, cy = 190;
+    card(cx, cy, w, h);
+    const mid = cx + w / 2, lv = RY.LEVELS[game.mission];
+    R.text(ctx, RY.DISTRICTS[lv.district].name.toUpperCase(), mid, cy + 52, { size: 15, align: 'center', color: 'rgba(20,27,43,0.55)' });
+    R.text(ctx, `MISSION ${game.mission + 1}`, mid, cy + 112, { size: 58, align: 'center', color: P.ink, shadow: P.coral, sd: 3 });
+    if (game.mode === 'director') R.text(ctx, "DIRECTOR'S CUT", mid, cy + 34, { size: 13, align: 'center', color: P.coralDark });
+    R.text(ctx, lv.name, mid, cy + 146, { size: 20, align: 'center', color: 'rgba(20,27,43,0.7)', weight: 'normal' });
+    R.text(ctx, `HOSTILES: ${hostiles(sim)}`, mid, cy + 192, { size: 24, align: 'center', color: P.coralDark });
+    R.text(ctx, 'LIVES', mid - 80, cy + 235, { size: 15, align: 'center', color: 'rgba(20,27,43,0.55)' });
+    lifeIcons(mid + 40, cy + 215, game.lives);
+  }
+
+  function drawTally(kills, cx, y) {
+    const types = Object.keys(kills);
+    if (!types.length) { R.text(ctx, 'No hostiles recorded', cx, y + 10, { size: 16, align: 'center', color: 'rgba(20,27,43,0.5)', weight: 'normal' }); return; }
+    const gap = 78, x0 = cx - ((types.length - 1) * gap) / 2;
+    types.forEach((tp, i) => {
+      const def = RY.TANKS[tp], x = x0 + i * gap;
+      R.drawTank(ctx, { x, y: y + 6, r: Math.min(def.r, 14) * 0.95, hull: 0, turret: -0.4, def, type: tp, recoil: 0, tread: 0, hp: def.hp, maxHp: def.hp, alive: true }, true);
+      R.text(ctx, `x${kills[tp]}`, x, y + 42, { size: 17, align: 'center', color: P.ink });
+    });
+  }
+
+  function drawClear() {
+    R.drawWorld(ctx, sim); R.drawHud(ctx, hudInfo()); dim(0.5);
+    const x = (1 - ease(stateT / 22)) * 900, w = 560, h = 330, cx = LW / 2 - w / 2 + x, cy = 150, mid = cx + w / 2;
+    card(cx, cy, w, h);
+    R.text(ctx, 'MISSION CLEAR', mid, cy + 82, { size: 52, align: 'center', color: P.ink, shadow: P.gold, sd: 3 });
+    R.text(ctx, `Mission ${clearInfo.mission + 1}: ${RY.LEVELS[clearInfo.mission].name}`, mid, cy + 114, { size: 17, align: 'center', color: 'rgba(20,27,43,0.65)', weight: 'normal' });
+    R.text(ctx, 'HOSTILES DESTROYED', mid, cy + 160, { size: 14, align: 'center', color: 'rgba(20,27,43,0.55)' });
+    drawTally(clearInfo.kills, mid, cy + 185);
+    if (clearInfo.extra) {
+      const pop = ease((stateT - 60) / 18), sc = 0.6 + pop * 0.5 + (stateT > 78 ? Math.sin((stateT - 78) * 0.2) * 0.04 : 0);
+      ctx.save(); ctx.translate(mid + 200, cy + 60); ctx.scale(sc, sc); ctx.globalAlpha = Math.min(1, pop);
+      R.text(ctx, '+1', 0, 0, { size: 54, align: 'center', color: P.coral, shadow: P.ink, sd: 3 });
+      R.text(ctx, 'LIFE', 0, 22, { size: 16, align: 'center', color: P.ink });
+      ctx.restore();
+    }
+    if (stateT > 40 && ((stateT / 30) | 0) % 2 === 0) R.text(ctx, 'Click or Enter to continue', mid, cy + h - 22, { size: 14, align: 'center', color: 'rgba(20,27,43,0.55)', weight: 'normal' });
+  }
+
+  function drawEndScreen(title, color, sub) {
+    if (sim) { R.drawWorld(ctx, sim); }
+    dim(0.72);
+    R.text(ctx, title, LW / 2, 200, { size: 84, align: 'center', color: P.paper, shadow: color, sd: 5 });
+    R.text(ctx, sub, LW / 2, 252, { size: 22, align: 'center', color: P.paper, weight: 'normal' });
+    const w = 640, h = 220, x = LW / 2 - w / 2, y = 290;
+    card(x, y, w, h);
+    R.text(ctx, `MISSIONS CLEARED: ${game.cleared} / ${TOTAL}`, LW / 2, y + 52, { size: 24, align: 'center', color: P.ink });
+    R.text(ctx, 'HOSTILES DESTROYED', LW / 2, y + 88, { size: 14, align: 'center', color: 'rgba(20,27,43,0.55)' });
+    drawTally(game.kills, LW / 2, y + 112);
+    if (stateT > 40 && ((stateT / 30) | 0) % 2 === 0) R.text(ctx, 'Click or Enter to return to the menu', LW / 2, y + h - 22, { size: 14, align: 'center', color: 'rgba(20,27,43,0.55)', weight: 'normal' });
+  }
+
+  function menuRow(r, label, sub, right) {
+    const h = menu.hl[r.id] || 0;
+    ctx.fillStyle = 'rgba(20,27,43,0.07)'; R.rr(ctx, r.x, r.y, r.w, r.h, 9); ctx.fill();
+    ctx.save(); ctx.globalAlpha = h; ctx.fillStyle = P.coral; R.rr(ctx, r.x - 6 * h, r.y, r.w + 12 * h, r.h, 9); ctx.fill();
+    ctx.fillStyle = P.coralDark; ctx.beginPath(); ctx.moveTo(r.x - 22, r.y + r.h / 2 - 9); ctx.lineTo(r.x - 8, r.y + r.h / 2); ctx.lineTo(r.x - 22, r.y + r.h / 2 + 9); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    const ty = sub ? r.y + 25 : r.y + r.h / 2 + 8;
+    R.text(ctx, label, r.x + 22, ty, { size: 22, color: P.ink });
+    if (sub) R.text(ctx, sub, r.x + 22, r.y + 45, { size: 13, weight: 'normal', color: 'rgba(20,27,43,0.6)' });
+    if (h > 0.02) {
+      ctx.save(); ctx.globalAlpha = h;
+      R.text(ctx, label, r.x + 22, ty, { size: 22, color: P.paper });
+      if (sub) R.text(ctx, sub, r.x + 22, r.y + 45, { size: 13, weight: 'normal', color: 'rgba(255,250,240,0.85)' });
+      ctx.restore();
+    }
+    if (right) R.text(ctx, right, r.x + r.w - 20, ty, { size: 15, align: 'right', color: h > 0.5 ? P.paper : P.coralDark });
+  }
+
+  function menuButton(r, label) {
+    const h = menu.hl[r.id] || 0;
+    ctx.fillStyle = P.paperDark; R.rr(ctx, r.x, r.y + 3, r.w, r.h, 8); ctx.fill();
+    ctx.fillStyle = h > 0.5 ? P.coral : P.paper; R.rr(ctx, r.x, r.y, r.w, r.h, 8); ctx.fill();
+    ctx.strokeStyle = 'rgba(20,27,43,0.25)'; ctx.lineWidth = 1.5; R.rr(ctx, r.x, r.y, r.w, r.h, 8); ctx.stroke();
+    R.text(ctx, label, r.x + r.w / 2, r.y + r.h / 2 + 7, { size: 18, align: 'center', color: h > 0.5 ? P.paper : P.ink });
+  }
+
+  function fitText(s, maxW, size) {
+    ctx.font = `bold ${size}px "Trebuchet MS", Verdana, sans-serif`;
+    if (ctx.measureText(s).width <= maxW) return s;
+    while (s.length > 3 && ctx.measureText(s + '...').width > maxW) s = s.slice(0, -1);
+    return s + '...';
+  }
+
+  function drawMenuMain(rects) {
+    card(250, 150, 540, 400);
+    R.text(ctx, 'MENU', LW / 2, 188, { size: 16, align: 'center', color: 'rgba(20,27,43,0.5)' });
+    rects.forEach((r, i) => {
+      const it = MAIN[i], b = it.id === 'campaign' ? bests.campaign : it.id === 'director' ? bests.director : 0;
+      menuRow(r, it.label, it.sub, b ? `best ${b} / ${TOTAL}` : '');
+    });
+  }
+
+  function drawMenuSound(rects) {
+    card(250, 150, 540, 420);
+    R.text(ctx, 'SOUND', LW / 2, 196, { size: 16, align: 'center', color: 'rgba(20,27,43,0.5)' });
+    const m = A.isMuted();
+    menuRow(rects[0], m ? 'Sound: OFF' : 'Sound: ON', 'Mute all sound (M)', '');
+    const sw = rects[0], on = !m;
+    ctx.fillStyle = on ? '#6fb7a8' : 'rgba(20,27,43,0.35)'; R.rr(ctx, sw.x + sw.w - 74, sw.y + 15, 52, 26, 13); ctx.fill();
+    ctx.fillStyle = P.white; ctx.beginPath(); ctx.arc(sw.x + sw.w - (on ? 35 : 61), sw.y + 28, 10, 0, TAU); ctx.fill();
+    menuRow(rects[1], 'Load music file', 'Your own track for missions (L, or drop a file)', '');
+    menuRow(rects[2], 'Use built-in music', 'Clear the custom track (K)', '');
+    menuButton(rects[3], 'Back');
+    const lab = trackLabel();
+    R.text(ctx, lab ? 'Playing in missions: ' + lab.slice(2) : 'Music: built-in', LW / 2, 452, { size: 15, align: 'center', color: lab ? P.coralDark : 'rgba(20,27,43,0.55)', weight: 'normal' });
+  }
+
+  function drawMenuMissions(rects) {
+    card(30, 96, 980, 560);
+    for (const id of ['tog:campaign', 'tog:director']) {
+      const r = rects.find((q) => q.id === id), on = menu.mode === id.slice(4), h = menu.hl[id] || 0;
+      ctx.fillStyle = on ? P.coral : 'rgba(20,27,43,0.1)'; R.rr(ctx, r.x, r.y, r.w, r.h, 10); ctx.fill();
+      if (h > 0.4) { ctx.strokeStyle = P.ink; ctx.lineWidth = 2.5; R.rr(ctx, r.x, r.y, r.w, r.h, 10); ctx.stroke(); }
+      R.text(ctx, id === 'tog:campaign' ? 'Campaign' : "Director's Cut", r.x + r.w / 2, r.y + 26, { size: 17, align: 'center', color: on ? P.paper : P.ink });
+    }
+    R.text(ctx, 'MODE', 380, 138, { size: 13, align: 'right', color: 'rgba(20,27,43,0.5)' });
+    R.text(ctx, `Reached ${bests[menu.mode]} / ${TOTAL}`, 990, 138, { size: 13, align: 'right', color: 'rgba(20,27,43,0.55)' });
+    for (let d = 0; d < RY.DISTRICTS.length; d++) R.text(ctx, RY.DISTRICTS[d].name.toUpperCase(), 62, 190 + d * 100, { size: 13, color: 'rgba(20,27,43,0.55)' });
+    for (const r of rects) {
+      if (r.id[0] !== 'm') continue;
+      const i = +r.id.slice(1), open = unlocked(menu.mode, i), h = menu.hl[r.id] || 0, cleared = i + 1 < bests[menu.mode];
+      ctx.fillStyle = P.paperDark; R.rr(ctx, r.x, r.y + 3, r.w, r.h, 8); ctx.fill();
+      ctx.fillStyle = open ? mixHL(h) : 'rgba(150,140,115,0.65)'; R.rr(ctx, r.x, r.y, r.w, r.h, 8); ctx.fill();
+      ctx.strokeStyle = h > 0.4 ? P.ink : 'rgba(20,27,43,0.22)'; ctx.lineWidth = h > 0.4 ? 3 : 1.5; R.rr(ctx, r.x, r.y, r.w, r.h, 8); ctx.stroke();
+      const lv = RY.LEVELS[i], dark = open && h > 0.55;
+      R.text(ctx, String(i + 1), r.x + 12, r.y + 34, { size: 30, color: open ? (dark ? P.paper : P.ink) : 'rgba(20,27,43,0.3)' });
+      if (open) R.text(ctx, fitText(lv.name, 126, 12), r.x + 12, r.y + 54, { size: 12, color: dark ? P.paper : 'rgba(20,27,43,0.75)' });
+      if (open && lv.rows.join('').includes('W')) R.text(ctx, 'BOSS', r.x + r.w - 10, r.y + 22, { size: 11, align: 'right', color: dark ? P.gold : P.coralDark });
+      else if (open && cleared) R.text(ctx, 'cleared', r.x + r.w - 10, r.y + 22, { size: 11, align: 'right', weight: 'normal', color: dark ? 'rgba(255,250,240,0.8)' : 'rgba(20,27,43,0.5)' });
+      if (!open) {
+        const lx = r.x + r.w - 22, ly = r.y + 24;
+        ctx.strokeStyle = 'rgba(20,27,43,0.4)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(lx, ly - 4, 6, Math.PI, 0); ctx.stroke();
+        ctx.fillStyle = 'rgba(20,27,43,0.4)'; R.rr(ctx, lx - 9, ly - 4, 18, 14, 3); ctx.fill();
+      }
+    }
+    menuButton(rects.find((q) => q.id === 'back'), 'Back');
+    R.text(ctx, 'Arrows move  ·  Enter start  ·  Esc back', 990, 632, { size: 13, align: 'right', color: 'rgba(20,27,43,0.5)', weight: 'normal' });
+  }
+  function mixHL(h) { return `rgb(${Math.round(243 + (242 - 243) * h)},${Math.round(232 + (107 - 232) * h)},${Math.round(201 + (58 - 201) * h)})`; }
+
+  function drawMenuHowTo(rects) {
+    card(30, 96, 980, 560);
+    const ink = P.ink, dim2 = 'rgba(20,27,43,0.62)';
+    const line = (k, v, x, y) => { R.text(ctx, k, x, y, { size: 14, color: P.coralDark }); R.text(ctx, v, x + 118, y, { size: 14, weight: 'normal', color: ink }); };
+    R.text(ctx, 'CAMPAIGN', 62, 140, { size: 15, color: dim2 });
+    [['WASD / Arrows', 'drive'], ['Mouse', 'aim'], ['Click', 'fire (1 ricochet)'], ['Space / R-click', 'drop a mine'], ['P / Esc', 'pause (Q quits to menu)']].forEach((l, i) => line(l[0], l[1], 62, 166 + i * 22));
+    R.text(ctx, "DIRECTOR'S CUT  (same, plus the Colossus)", 62, 300, { size: 15, color: dim2 });
+    [['F', 'unfold / fold back'], ['Click', 'Super Missile, instant'], ['Space', 'Jump, shockwave on landing'], ['Right-click', 'Teleport to the cursor'], ['Shift / E', 'Grapple: reel to a wall or tank']].forEach((l, i) => line(l[0], l[1], 62, 326 + i * 22));
+    R.text(ctx, 'The Colossus has 3 armour pips that slowly regrow.', 62, 456, { size: 13, weight: 'normal', color: dim2 });
+    R.text(ctx, 'Mines arm after 1 s and kill anything in 2 cells, you too.', 62, 476, { size: 13, weight: 'normal', color: dim2 });
+    ctx.save(); ctx.translate(0, 0);
+    R.drawColossus(ctx, { x: 250, y: 548, hull: -0.35, turret: -0.5, tread: 0, vx: 0, vy: 0, recoil: 0, z: 0, xf: 1, iframes: 0, armor: 3 }, { xf: 1 });
+    ctx.restore();
+    R.text(ctx, 'HOSTILES', 540, 140, { size: 15, color: dim2 });
+    ENEMY_INFO.forEach(([tp, nm, ds], i) => {
+      const y = 160 + i * 44, def = RY.TANKS[tp];
+      R.drawTank(ctx, { x: 568, y: y + 14, r: Math.min(def.r, 14) * 0.95, hull: 0, turret: -0.35, def, type: tp, recoil: 0, tread: 0, hp: def.hp, maxHp: def.hp, alive: true }, true);
+      R.text(ctx, nm, 604, y + 12, { size: 16, color: ink });
+      R.text(ctx, ds, 604, y + 31, { size: 13, weight: 'normal', color: dim2 });
+    });
+    menuButton(rects[0], 'Back');
+  }
+
+  function drawMenu() {
+    R.drawWorld(ctx, demo);
+    dim(0.62);
+    R.text(ctx, 'RICOCHET YARD', LW / 2, 70, { size: 46, align: 'center', color: P.paper, shadow: 'rgba(8,12,24,0.7)', sd: 4 });
+    ctx.fillStyle = P.coral; R.rr(ctx, LW / 2 - 150, 80, 300, 7, 3); ctx.fill();
+    const e = ease(menu.t / 16), rects = menuRects();
+    ctx.save(); ctx.globalAlpha = e; ctx.translate((1 - e) * 40, 0);
+    if (menu.page === 'main') drawMenuMain(rects); else if (menu.page === 'sound') drawMenuSound(rects);
+    else if (menu.page === 'howto') drawMenuHowTo(rects); else drawMenuMissions(rects);
+    ctx.restore();
+    if (menu.page === 'main') R.text(ctx, 'Up / Down + Enter, or mouse  ·  Esc back  ·  M mute', LW / 2, 590, { size: 14, align: 'center', color: 'rgba(243,232,201,0.65)', weight: 'normal' });
+    if (menu.page === 'main' || menu.page === 'sound') drawTrackInfo(menu.page === 'main' ? 622 : 620);
+  }
+
+  function drawTitle() {
+    R.drawWorld(ctx, demo);
+    ctx.fillStyle = 'rgba(10,14,26,0.55)'; ctx.fillRect(0, 0, LW, LH);
+    const bob = Math.sin(stateT * 0.03) * 4;
+    ctx.save(); ctx.translate(LW / 2, 200 + bob);
+    ctx.fillStyle = P.coral; R.rr(ctx, -330, 52, 660, 12, 6); ctx.fill();
+    R.text(ctx, 'RICOCHET', 0, -10, { size: 110, align: 'center', color: P.paper, shadow: 'rgba(8,12,24,0.7)', sd: 6 });
+    R.text(ctx, 'YARD', 0, 56, { size: 62, align: 'center', color: P.coral, shadow: 'rgba(8,12,24,0.7)', sd: 4 });
+    ctx.restore();
+    R.text(ctx, 'a paper-craft tank arena', LW / 2, 305, { size: 20, align: 'center', color: 'rgba(243,232,201,0.8)', weight: 'normal' });
+    if (((stateT / 35) | 0) % 2 === 0) R.text(ctx, 'Click to start', LW / 2, 410, { size: 36, align: 'center', color: P.paper, shadow: 'rgba(8,12,24,0.7)', sd: 3 });
+    R.text(ctx, bests.campaign || bests.director ? `Best mission reached: Campaign ${bests.campaign} / ${TOTAL}  ·  Director's Cut ${bests.director} / ${TOTAL}` : 'No missions played yet', LW / 2, 460, { size: 18, align: 'center', color: P.gold });
+    R.text(ctx, 'Click to open the menu', LW / 2, 600, { size: 15, align: 'center', color: 'rgba(243,232,201,0.7)', weight: 'normal' });
+    drawTrackInfo(626);
+  }
+
+  function drawTrackInfo(y) {
+    const lab = trackLabel();
+    R.text(ctx, 'L load your own music \u00B7 K built-in music', LW / 2, y, { size: 14, align: 'center', color: 'rgba(243,232,201,0.6)', weight: 'normal' });
+    if (lab) R.text(ctx, lab, LW / 2, y + 22, { size: 15, align: 'center', color: P.gold, weight: 'normal' });
+  }
+
+  function hudInfo() {
+    return { mission: game.mission + 1, lives: game.lives, hostiles: sim ? hostiles(sim) : 0, muted: A.isMuted(), district: RY.DISTRICTS[RY.LEVELS[game.mission].district].name, p: game.mode === 'director' && sim ? sim.player : null };
+  }
+
+  function drawPlay() {
+    R.drawWorld(ctx, sim);
+    R.drawHud(ctx, hudInfo());
+    if (!paused) R.drawCrosshair(ctx, sim.player, I.mouse.x, I.mouse.y);
+    else {
+      dim(0.6);
+      R.text(ctx, 'PAUSED', LW / 2, LH / 2, { size: 80, align: 'center', color: P.paper, shadow: P.coral, sd: 5 });
+      R.text(ctx, 'P or Esc to resume', LW / 2, LH / 2 + 44, { size: 20, align: 'center', color: P.paper, weight: 'normal' });
+      R.text(ctx, 'Q  Quit to menu', LW / 2, LH / 2 + 78, { size: 20, align: 'center', color: P.gold });
+      drawTrackInfo(LH / 2 + 126);
+    }
+  }
+
+  function drawTrans() {
+    if (!trans) return;
+    const p = trans.t / trans.dur;
+    if (trans.kind === 'fade') {
+      ctx.fillStyle = `rgba(16,22,31,${trans.phase === 0 ? p : 1 - p})`; ctx.fillRect(0, 0, LW, LH);
+    } else {
+      const e = ease(p), edge = trans.phase === 0 ? e * LW : LW, start = trans.phase === 0 ? 0 : e * LW;
+      ctx.fillStyle = P.paper; ctx.fillRect(start, 0, edge - start, LH);
+      ctx.fillStyle = P.coral; ctx.fillRect(trans.phase === 0 ? edge - 14 : start, 0, 14, LH);
+    }
+  }
+
+  function render() {
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    ctx.fillStyle = '#0f1522'; ctx.fillRect(0, 0, LW, LH);
+    switch (state) {
+      case 'title': drawTitle(); break;
+      case 'menu': drawMenu(); break;
+      case 'intro': drawIntro(); break;
+      case 'play': drawPlay(); break;
+      case 'clear': drawClear(); break;
+      case 'gameover': drawEndScreen('GAME OVER', P.coralDark, 'The yard claims another tank.'); break;
+      case 'victory': drawEndScreen('VICTORY', P.gold, `All ${TOTAL} missions cleared.`); break;
+      default: break;
+    }
+    drawTrans();
+    if (notice) R.text(ctx, notice.text, LW / 2, LH - 24, { size: 18, align: 'center', color: P.coral, shadow: 'rgba(8,12,24,0.8)', sd: 2 });
+    canvas.style.cursor = state === 'play' && !paused ? 'none' : 'default';
+  }
+
+  function frame(ts) {
+    window.requestAnimationFrame(frame);
+    if (!last) last = ts;
+    acc += Math.min(100, ts - last); last = ts;
+    let n = 0;
+    while (acc >= STEP_MS && n < 5) { update(); acc -= STEP_MS; n++; }
+    if (n === 5) acc = 0;
+    render();
+  }
+
+  function start() {
+    fit();
+    window.addEventListener('resize', fit);
+    I.attach(canvas);
+    I.onKey = (code) => {
+      if (state !== 'title' && !(state === 'menu' && menu.page === 'sound') && !(state === 'play' && paused)) return;
+      if (code === 'KeyL') pickTrack();
+      else if (code === 'KeyK') A.clearTrack();
+    };
+    A.onTrackFail = () => { notice = { text: 'Could not play that file', t: 240 }; };
+    window.addEventListener('dragover', (e) => { if (e.preventDefault) e.preventDefault(); });
+    window.addEventListener('drop', (e) => {
+      if (e.preventDefault) e.preventDefault();
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) loadTrackFile(f);
+    });
+    A.restoreTrack();
+    makeDemo();
+    window.requestAnimationFrame(frame);
+  }
+
+  RY.Main = { start, rects: menuRects, get menu() { return menu; }, get bests() { return bests; }, get state() { return state; }, get game() { return game; }, get paused() { return paused; }, get sim() { return sim; } };
+  start();
+})();

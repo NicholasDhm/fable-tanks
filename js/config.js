@@ -1,0 +1,60 @@
+(function () {
+  const RY = (typeof window !== 'undefined' ? window : globalThis).RY ||= {};
+
+  RY.CFG = {
+    COLS: 26, ROWS: 16, CELL: 40, HUD: 48,
+    TILE: { FLOOR: 0, WALL: 1, BREAK: 2, PIT: 3 },
+    LIVES: 3, EXTRA_LIFE_EVERY: 4,
+    MINE: { arm: 60, fuse: 540, trigger: 52, blast: 80, r: 7 },
+    MORTAR_BLAST: 38, MORTAR_FLIGHT: 72,
+    GRACE: 60,
+    LEGEND: { S: 'sentry', D: 'drifter', T: 'twin', K: 'sapper', L: 'lobber', M: 'mirror', B: 'bulwark', C: 'charger', X: 'splitter', W: 'warden' },
+    // danger weight per hostile type, used to drive adaptive music
+    DANGER: { sentry: 0.5, drifter: 0.6, twin: 0.8, sapper: 0.8, lobber: 0.8, mirror: 0.9, bulwark: 0.9, charger: 1, splitter: 0.8, mite: 0.3, warden: 2 }
+  };
+
+  // Director's Cut: durations in ticks (60/s), distances in px
+  RY.DC = {
+    XF_DUR: 66, XF_SLOW: 30, XF_RING: 44, XF_BACK: 2, SLOW: 0.3, SPEED: 1.35, RING_R: 120, SCALE: 2.2,
+    ARMOR: 3, ARMOR_REGEN: 240, HIT_IFRAMES: 36,
+    MISSILE: { cd: 60, radius: 88, dmg: 2, delay: 5 },
+    JUMP: { dur: 42, dist: 160, height: 64, radius: 64, cd: 40 },
+    TELE: { cd: 30, grace: 12, anim: 24 },
+    GRAPPLE: { range: 560, out: 28, retract: 40, reel: 11, cd: 60 }
+  };
+
+  RY.LW = RY.CFG.COLS * RY.CFG.CELL;
+  RY.LH = RY.CFG.ROWS * RY.CFG.CELL + RY.CFG.HUD;
+
+  RY.PALETTE = {
+    ink: '#141b2b', paper: '#f3e8c9', paperDark: '#cdbf96', white: '#fffaf0',
+    coral: '#f26b3a', coralDark: '#b8431d', gold: '#e8b923', shadow: 'rgba(8,12,24,0.38)',
+    confetti: ['#f26b3a', '#f3e8c9', '#e8b923', '#6fb7a8', '#e2674f', '#9fb8e8']
+  };
+
+  RY.DISTRICTS = [
+    { name: 'Staple Row', floor: '#26344f', floor2: '#2b3a58', line: 'rgba(190,208,240,0.075)', wall: '#d9c9a0', wallTop: '#f3e8c9', wallSide: '#b9a77a', brk: '#e2674f', brkTop: '#f08a6c', brkSide: '#a8412e' },
+    { name: 'Ink Marsh', floor: '#1f3d47', floor2: '#244753', line: 'rgba(180,235,230,0.075)', wall: '#d4d2a8', wallTop: '#eeeccb', wallSide: '#aeab7e', brk: '#e0705a', brkTop: '#f2937a', brkSide: '#a2432f' },
+    { name: 'Glue Canyon', floor: '#3a3150', floor2: '#413757', line: 'rgba(220,200,245,0.075)', wall: '#dcc8a6', wallTop: '#f5e6cb', wallSide: '#b9a07a', brk: '#e56a55', brkTop: '#f48d78', brkSide: '#a7402f' },
+    { name: 'Compass Citadel', floor: '#222844', floor2: '#272e4d', line: 'rgba(170,190,255,0.08)', wall: '#d6d2c4', wallTop: '#efece0', wallSide: '#aba698', brk: '#dd6450', brkTop: '#f08b78', brkSide: '#9f3d2d' }
+  ];
+
+  // speeds in px/tick, turn in rad/tick, cooldown in ticks
+  const base = { r: 14, hp: 1, turn: 0.05, lead: 0, aimErr: 0.06, dodge: 0, keep: 0, ric: 1, maxShells: 2, burst: 'single', fire: 'direct', fireKind: 'basic' };
+  const def = (o) => Object.assign({}, base, o);
+
+  RY.TANKS = {
+    player: def({ name: 'Player', color: '#f26b3a', dark: '#b8431d', r: 13, speed: 2.1, turn: 0, shellSpeed: 4.8, ric: 1, cooldown: 12, maxShells: 5, maxMines: 2, aimErr: 0, fireKind: 'player', tier: 0 }),
+    sentry: def({ name: 'Sentry', color: '#d9a82b', dark: '#9a7510', speed: 0, turn: 0.018, shellSpeed: 3.2, ric: 1, cooldown: 150, maxShells: 1, aimErr: 0.04, move: 'static', fireKind: 'slow', tier: 1 }),
+    drifter: def({ name: 'Drifter', color: '#8fb080', dark: '#5d7c52', speed: 1.0, turn: 0.04, shellSpeed: 3.8, ric: 1, cooldown: 110, maxShells: 2, aimErr: 0.12, lead: 0.2, dodge: 0.25, move: 'patrol', tier: 2 }),
+    twin: def({ name: 'Twin', color: '#2fa3a0', dark: '#1b6b69', speed: 1.6, turn: 0.05, shellSpeed: 5.4, ric: 0, cooldown: 90, maxShells: 4, aimErr: 0.05, lead: 0.5, dodge: 0.5, move: 'chase', keep: 230, burst: 'twin', fireKind: 'fast', tier: 3 }),
+    sapper: def({ name: 'Sapper', color: '#e8a21c', dark: '#2a2418', speed: 2.4, turn: 0.05, shellSpeed: 3.8, ric: 1, cooldown: 240, maxShells: 1, aimErr: 0.15, lead: 0.2, dodge: 0.4, move: 'sapper', keep: 110, maxMines: 3, tier: 3 }),
+    lobber: def({ name: 'Lobber', color: '#8a4f93', dark: '#58305f', speed: 1.3, turn: 0.05, shellSpeed: 3, cooldown: 210, maxShells: 1, dodge: 0.3, move: 'kite', keepMin: 220, keepMax: 380, fire: 'mortar', fireKind: 'mortar', tier: 4 }),
+    mirror: def({ name: 'Mirror', color: '#a8d6f0', dark: '#5d93b8', speed: 1.0, turn: 0.05, shellSpeed: 4.4, ric: 3, cooldown: 120, maxShells: 2, aimErr: 0.008, dodge: 0.2, move: 'mirror', bank: true, scan: 12, fireKind: 'bank', tier: 4 }),
+    bulwark: def({ name: 'Bulwark', color: '#7c8794', dark: '#4a525c', r: 15, speed: 0.9, turn: 0.035, shellSpeed: 3.8, ric: 1, cooldown: 130, maxShells: 2, aimErr: 0.07, lead: 0.2, dodge: 0.1, move: 'chase', keep: 200, shield: 1.05, tier: 4 }),
+    charger: def({ name: 'Charger', color: '#c4283c', dark: '#7c1020', speed: 3.0, turn: 0.08, shellSpeed: 4.6, ric: 0, cooldown: 80, maxShells: 3, aimErr: 0.05, dodge: 0.3, move: 'chase', keep: 0, burst: 'fan', fanRange: 200, fireKind: 'fan', tier: 4 }),
+    splitter: def({ name: 'Splitter', color: '#a8cc3c', dark: '#6a8a1a', speed: 1.4, turn: 0.05, shellSpeed: 4.0, ric: 1, cooldown: 100, maxShells: 2, aimErr: 0.09, lead: 0.3, dodge: 0.3, move: 'chase', keep: 240, splits: true, tier: 3 }),
+    mite: def({ name: 'Mite', color: '#c8e66a', dark: '#7c9a2a', r: 8, speed: 2.6, turn: 0.09, shellSpeed: 3.6, ric: 0, cooldown: 130, maxShells: 1, aimErr: 0.1, dodge: 0.2, move: 'chase', keep: 180, fireKind: 'tiny', tier: 2 }),
+    warden: def({ name: 'Warden', color: '#3c3f48', dark: '#202228', r: 18, hp: 3, speed: 1.5, turn: 0.06, shellSpeed: 6.0, ric: 2, cooldown: 55, maxShells: 3, aimErr: 0.015, lead: 0.7, dodge: 0.85, move: 'chase', keep: 260, bank: true, scan: 24, maxMines: 2, boss: true, fireKind: 'boss', tier: 6 })
+  };
+})();

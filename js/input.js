@@ -1,0 +1,63 @@
+(function () {
+  const RY = (typeof window !== 'undefined' ? window : globalThis).RY ||= {};
+  const keys = {};
+  const oneShot = {};
+  const mouse = { x: 520, y: 300, down: false, inside: false };
+  const BIND = {
+    Enter: 'confirm', NumpadEnter: 'confirm', KeyP: 'pause', Escape: 'pause', KeyM: 'mute', KeyQ: 'quit', KeyF: 'xf', KeyE: 'grapple'
+  };
+  const MULTI = {
+    Space: ['mine', 'jump'], Enter: ['enter'], NumpadEnter: ['enter'], ShiftLeft: ['grapple'], ShiftRight: ['grapple'], Escape: ['back'],
+    ArrowUp: ['up'], KeyW: ['up'], ArrowDown: ['down'], KeyS: ['down'], ArrowLeft: ['left'], KeyA: ['left'], ArrowRight: ['right'], KeyD: ['right']
+  };
+  const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'Tab']);
+  let canvas = null;
+
+  function setMouse(e) {
+    if (!canvas) return;
+    const r = canvas.getBoundingClientRect();
+    mouse.x = ((e.clientX - r.left) / (r.width || 1)) * RY.LW;
+    mouse.y = ((e.clientY - r.top) / (r.height || 1)) * RY.LH;
+    mouse.inside = true;
+  }
+
+  RY.Input = {
+    mouse,
+    onKey: null,
+    attach(cv) {
+      canvas = cv;
+      window.addEventListener('keydown', (e) => {
+        if (GAME_KEYS.has(e.code) && e.preventDefault) e.preventDefault();
+        if (e.repeat) return;
+        if (RY.Audio) RY.Audio.init();
+        keys[e.code] = true;
+        const b = BIND[e.code];
+        if (b) oneShot[b] = true;
+        for (const n of MULTI[e.code] || []) oneShot[n] = true;
+        if (RY.Input.onKey) RY.Input.onKey(e.code);
+      });
+      window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+      window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; oneShot.blur = true; });
+      cv.addEventListener('mousemove', setMouse);
+      cv.addEventListener('mousedown', (e) => {
+        setMouse(e);
+        if (RY.Audio) RY.Audio.init();
+        if (e.button === 2) { oneShot.mine = true; oneShot.tele = true; }
+        else { mouse.down = true; oneShot.confirm = true; oneShot.click = true; }
+      });
+      window.addEventListener('mouseup', (e) => { if (e.button !== 2) mouse.down = false; });
+      cv.addEventListener('mouseleave', () => { mouse.inside = false; });
+      const noMenu = (e) => { if (e.preventDefault) e.preventDefault(); };
+      cv.addEventListener('contextmenu', noMenu);
+      window.addEventListener('contextmenu', noMenu);
+    },
+    axis() {
+      const x = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+      const y = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+      return { x, y };
+    },
+    firing() { return mouse.down; },
+    take(name) { const v = !!oneShot[name]; oneShot[name] = false; return v; },
+    clear() { for (const k in oneShot) oneShot[k] = false; }
+  };
+})();
