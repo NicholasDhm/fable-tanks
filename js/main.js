@@ -549,6 +549,9 @@
       R.text(ctx, nm, 604, y + 12, { size: 16, color: ink });
       R.text(ctx, ds, 604, y + 31, { size: 13, weight: 'normal', color: dim2 });
     });
+    R.text(ctx, 'CO-OP ONLINE', 210, 618, { size: 13, color: dim2 });
+    R.text(ctx, 'Host gets a 6-letter room code, partner picks Join and types it. Same controls, shared lives;', 316, 618, { size: 13, weight: 'normal', color: ink });
+    R.text(ctx, 'a mission fails only when both tanks are down. Friendly fire is on. Both players open the game page.', 316, 636, { size: 13, weight: 'normal', color: ink });
     menuButton(rects[0], 'Back');
   }
 
