@@ -10,7 +10,7 @@
   const rgba = (c, a) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${a})`;
   const wrap = (a) => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
 
-  const BS = 0.85, LIFT = 12;
+  const BS = 0.92, LIFT = 12;
   const SHARD = ['#2b2a85', '#7b4fd6', '#fffaf0', '#ff4fd8', '#bfe6ff', '#4a3fb0'];
   const RL = { parts: [], trench: [], cracks: [], after: [], ang: 0, bank: 0, spd: 0, rib: [[], [], []], aura: 0, flare: 0, warn: 0, clocks: [], on: false, bx: 0, by: 0 };
   const RIB = 14;
@@ -50,12 +50,12 @@
   function crack(x, y) {
     const rays = [], n = 8 + ((Math.random() * 3) | 0);
     for (let i = 0; i < n; i++) {
-      let a = (i / n) * TAU + rnd(-0.2, 0.2), len = rnd(55, 135), px = 0, py = 0;
+      let a = (i / n) * TAU + rnd(-0.2, 0.2), len = rnd(40, 100), px = 0, py = 0;
       const pts = [[0, 0]];
       for (let s = 0; s < 6; s++) { a += rnd(-0.45, 0.45); const l = len / 6 * rnd(0.7, 1.3); px += Math.cos(a) * l; py += Math.sin(a) * l; pts.push([px, py]); }
       rays.push(pts);
     }
-    RL.cracks.push({ x, y, rays, life: 1200, max: 1200 });
+    RL.cracks.push({ x, y, rays, life: 480, max: 480 });
     if (RL.cracks.length > 14) RL.cracks.shift();
   }
 
@@ -159,8 +159,8 @@
         if (!ch.length) for (let j = 0; j < RIB; j++) ch.push([a[0], a[1]]);
         ch[0][0] = a[0]; ch[0][1] = a[1];
         for (let j = 1; j < RIB; j++) {
-          const q = ch[j], pr = ch[j - 1];
-          q[0] += (pr[0] - q[0]) * 0.3; q[1] += (pr[1] - q[1]) * 0.3;
+          const q = ch[j], pr = ch[j - 1], tx = pr[0] - c * 5.2, ty = pr[1] - s * 5.2;
+          q[0] += (tx - q[0]) * 0.3; q[1] += (ty - q[1]) * 0.3;
           const dx = q[0] - pr[0], dy = q[1] - pr[1], dd = Math.hypot(dx, dy), seg = 5.4;
           if (dd > seg) { q[0] = pr[0] + dx / dd * seg; q[1] = pr[1] + dy / dd * seg; }
         }
@@ -171,10 +171,10 @@
       RL.aura += (target - RL.aura) * 0.18;
       const a = RL.aura;
       if (a > 0.08) {
-        const n = Math.floor(a * 2.2 + Math.random());
+        const n = Math.floor(a * 1.05 + Math.random());
         for (let i = 0; i < n; i++) {
-          const ang = Math.random() * TAU, rr = rnd(6, 26);
-          add({ kind: 'wisp', x: p.x + Math.cos(ang) * rr, y: p.y + 6 + Math.sin(ang) * rr * 0.55, vx: Math.cos(ang) * 0.12, vy: -rnd(0.7, 1.5) * (0.8 + a * 0.25), life: rnd(36, 66), max: 66, size: rnd(9, 20) * (0.8 + a * 0.2), seed: Math.random() * 50 });
+          const ang = Math.random() * TAU, rr = rnd(18, 42);
+          add({ kind: 'wisp', x: p.x + Math.cos(ang) * rr, y: p.y + 6 + Math.sin(ang) * rr * 0.55, vx: Math.cos(ang) * 0.12, vy: -rnd(0.7, 1.5) * (0.8 + a * 0.25), life: rnd(36, 66), max: 66, size: rnd(16, 32) * (0.8 + a * 0.2), seed: Math.random() * 50, layer: Math.random() < 0.55 ? 0 : 1 });
         }
         if (T % 3 === 0) add({ kind: 'mote', x: p.x + rnd(-30, 30), y: p.y + rnd(-14, 24), vx: rnd(-0.3, 0.3), vy: -rnd(0.2, 0.7), life: 70, max: 70, size: rnd(1, 2.4), col: pick(['255,255,255', '200,230,255', '190,150,255']), drag: 0.99, sway: Math.random() * TAU });
       }
@@ -218,27 +218,34 @@
 
   // ---------- drawing: bird ----------
   function drawWing(ctx, side, o) {
-    const N = 7;
-    ctx.save(); ctx.scale(1, side);
-    for (let i = N - 1; i >= 0; i--) {
-      const f = i / (N - 1), t0 = (i / (N + 1)) * 0.7;
-      const open = sst(o.wing, t0, t0 + 0.35);
+    const N = 8, D = Math.PI / 180, armOpen = sst(o.wing, 0, 0.55);
+    const al = lerp(172, 104, armOpen) * D + o.bank * side * 0.2 + o.spd * 0.1, A = 58 * (0.2 + 0.8 * armOpen);
+    const ax = Math.cos(al), ay = Math.sin(al), sx = 6, sy = 5;
+    ctx.save(); ctx.scale(1, side); ctx.lineJoin = 'round';
+    for (let i = 0; i < N; i++) {
+      const f = i / (N - 1), open = sst(o.wing, f * 0.5, f * 0.5 + 0.4);
       if (open <= 0.01) continue;
-      const flap = Math.sin(o.T * 0.07 - f * 1.4 + (side > 0 ? 0 : 0.6)) * (0.03 + 0.08 * f);
-      const th = lerp(170, lerp(98, 158, Math.pow(f, 0.85)), open) * Math.PI / 180 + o.bank * side * 0.3 * (0.4 + f * 0.6) + o.spd * 0.17 * (1 - f * 0.5) + flap;
-      const L = lerp(14, lerp(54, 29, Math.pow(f, 0.8)), open), wd = lerp(6, 4.3, f);
-      const c = [lerp(44, 134, f), lerp(36, 88, f), lerp(146, 232, f)];
-      ctx.save(); ctx.translate(4 - i * 1.5, 5.5); ctx.rotate(th);
-      ctx.fillStyle = rgba([c[0] + 38, c[1] + 34, c[2] + 18], 1);
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -wd * 0.7); ctx.lineTo(L * 0.45, -wd); ctx.lineTo(L, 0); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = rgba([c[0] - 24, c[1] - 22, c[2] - 30], 1);
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(L, 0); ctx.lineTo(L * 0.45, wd); ctx.lineTo(0, wd * 0.7); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 0.9; ctx.lineJoin = 'round';
-      ctx.beginPath(); ctx.moveTo(0, -wd * 0.7); ctx.lineTo(L * 0.45, -wd); ctx.lineTo(L, 0); ctx.lineTo(L * 0.45, wd); ctx.lineTo(0, wd * 0.7); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,0.32)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(1, 0); ctx.lineTo(L * 0.96, 0); ctx.stroke();
-      if (open > 0.8 && i < 3) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(210,170,255,0.35)'; ctx.beginPath(); ctx.arc(L, 0, 3.2, 0, TAU); ctx.fill(); }
+      const flap = Math.sin(o.T * 0.07 - f * 1.6 + (side > 0 ? 0 : 0.7)) * (0.02 + 0.07 * f);
+      const phi = lerp(180, lerp(174, 134, f), open) * D + o.bank * side * 0.22 * (0.3 + f) + o.spd * 0.12 + flap;
+      const L = lerp(10, lerp(48, 22, f), open), wd = lerp(8.5, 6.5, f) * (0.4 + 0.6 * open);
+      const rx = sx + ax * A * (0.1 + 0.9 * f), ry = sy + ay * A * (0.1 + 0.9 * f);
+      const alt = i % 2 ? 26 : 0, c = [lerp(42, 128, f) + alt * 0.6, lerp(34, 84, f) + alt * 0.4, lerp(140, 228, f) + alt];
+      ctx.save(); ctx.translate(rx, ry); ctx.rotate(phi);
+      ctx.fillStyle = rgba([c[0] + 36, c[1] + 32, c[2] + 20], 1);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -wd / 2); ctx.lineTo(L * 0.78, -wd / 2); ctx.lineTo(L, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = rgba([c[0] - 22, c[1] - 20, c[2] - 28], 1);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(L, 0); ctx.lineTo(L * 0.78, wd / 2); ctx.lineTo(0, wd / 2); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.moveTo(0, -wd / 2); ctx.lineTo(L * 0.78, -wd / 2); ctx.lineTo(L, 0); ctx.lineTo(L * 0.78, wd / 2); ctx.lineTo(0, wd / 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(1, 0); ctx.lineTo(L * 0.94, 0); ctx.stroke();
+      if (open > 0.85 && i === N - 1) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(220,180,255,0.5)'; ctx.beginPath(); ctx.arc(L, 0, 3.4, 0, TAU); ctx.fill(); }
       ctx.restore();
     }
+    // leading edge strip
+    ctx.save(); ctx.translate(sx, sy); ctx.rotate(al);
+    ctx.fillStyle = '#c9b6ff'; ctx.beginPath(); ctx.moveTo(0, -2.4); ctx.lineTo(A * 0.92, -1.2); ctx.lineTo(A, 0); ctx.lineTo(A * 0.92, 1.4); ctx.lineTo(0, 3); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 0.9; ctx.stroke();
+    ctx.restore();
     ctx.restore();
   }
 
@@ -284,7 +291,7 @@
       const r = 3 + 21 * ch, ox = 54 + r * 0.5, pu = 0.9 + 0.1 * Math.sin(T * 0.8);
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
       const og = ctx.createRadialGradient(ox, 0, 0, ox, 0, r * 1.7 * pu);
-      og.addColorStop(0, 'rgba(255,255,255,1)'); og.addColorStop(0.3, 'rgba(255,170,255,0.9)'); og.addColorStop(0.65, 'rgba(170,80,255,0.4)'); og.addColorStop(1, 'rgba(120,60,255,0)');
+      og.addColorStop(0, 'rgba(255,235,255,0.95)'); og.addColorStop(0.18, 'rgba(255,120,240,0.85)'); og.addColorStop(0.55, 'rgba(160,70,255,0.45)'); og.addColorStop(1, 'rgba(120,60,255,0)');
       ctx.fillStyle = og; ctx.beginPath(); ctx.arc(ox, 0, r * 1.7 * pu, 0, TAU); ctx.fill();
       ctx.strokeStyle = `rgba(255,255,255,${0.5 + 0.4 * ch})`; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.ellipse(ox, 0, r * 0.95, r * 0.55, T * 0.2, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.ellipse(ox, 0, r * 0.95, r * 0.55, -T * 0.17 + 1, 0, TAU); ctx.stroke();
@@ -310,10 +317,10 @@
       const cols = ci === 0 ? ['255,120,235', '255,235,255'] : ['150,90,255', '230,200,255'];
       for (let j = 1; j < n; j++) {
         const k = j / n, a = ch[j - 1], b = ch[j];
-        const fl = Math.sin(o.T * 0.22 - j * 0.8 + ci * 2) * j * 0.35, dx = b[0] - a[0], dy = b[1] - a[1], dd = Math.hypot(dx, dy) || 1, nx = -dy / dd, ny = dx / dd;
-        ctx.strokeStyle = `rgba(${cols[0]},${0.5 * (1 - k) * o.alpha})`; ctx.lineWidth = (6.5 - ci) * (1 - k) + 1;
+        const fl = Math.sin(o.T * 0.11 - j * 0.42 + ci * 2) * j * 0.55, dx = b[0] - a[0], dy = b[1] - a[1], dd = Math.hypot(dx, dy) || 1, nx = -dy / dd, ny = dx / dd;
+        ctx.strokeStyle = `rgba(${cols[0]},${0.5 * (1 - k) * o.alpha})`; ctx.lineWidth = (9 - ci * 1.5) * (1 - k) + 1;
         ctx.beginPath(); ctx.moveTo(a[0] + nx * fl, a[1] + ny * fl); ctx.lineTo(b[0] + nx * (fl + 0.4), b[1] + ny * (fl + 0.4)); ctx.stroke();
-        ctx.strokeStyle = `rgba(${cols[1]},${0.9 * (1 - k) * o.alpha})`; ctx.lineWidth = (2.6 - ci * 0.4) * (1 - k) + 0.5;
+        ctx.strokeStyle = `rgba(${cols[1]},${0.9 * (1 - k) * o.alpha})`; ctx.lineWidth = (3.4 - ci * 0.6) * (1 - k) + 0.5;
         ctx.beginPath(); ctx.moveTo(a[0] + nx * fl, a[1] + ny * fl); ctx.lineTo(b[0] + nx * (fl + 0.4), b[1] + ny * (fl + 0.4)); ctx.stroke();
       }
     });
@@ -346,10 +353,11 @@
     const bx = p.x, by = p.y - lift;
     RL.bx = bx; RL.by = by;
     if (o.alpha > 0.01) {
+      drawBackWisps(ctx);
       drawRibbons(ctx, o);
       drawBird(ctx, bx, by, o);
     }
-    if (rd) drawEnergyBar(ctx, p, bx, by - 52);
+    if (rd) drawEnergyBar(ctx, p, bx, by - 66);
   }
 
   function drawEnergyBar(ctx, p, x, y) {
@@ -368,9 +376,9 @@
   // ---------- floor layer ----------
   function drawFloor(ctx, sim) {
     for (const c of RL.cracks) {
-      const a = Math.min(1, c.life / 300);
+      const a = Math.min(1, c.life / 200) * 0.7;
       ctx.save(); ctx.translate(c.x, c.y); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.globalAlpha = a;
-      for (const [col, w, ox, add2] of [['rgba(150,90,255,0.25)', 6, 0, true], ['rgba(5,3,15,0.7)', 3.4, 0, false], ['rgba(243,232,201,0.55)', 1.2, 1.4, false]]) {
+      for (const [col, w, ox, add2] of [['rgba(150,90,255,0.25)', 6, 0, true], ['rgba(5,3,15,0.42)', 2.4, 0, false], ['rgba(243,232,201,0.55)', 1.2, 1.4, false]]) {
         ctx.save(); if (add2) ctx.globalCompositeOperation = 'lighter';
         ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath();
         for (const pts of c.rays) { ctx.moveTo(pts[0][0] + ox, pts[0][1] + ox); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] + ox, pts[i][1] + ox); }
@@ -421,12 +429,12 @@
     const fl = 1 + 0.1 * Math.sin(T * 1.9) + 0.07 * Math.sin(T * 3.7 + 1.3) + 0.05 * Math.sin(T * 7.1), w = k * fl;
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
     const gr = (c, a0, a1) => { const g = ctx.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, `rgba(${c},${a0})`); g.addColorStop(1, `rgba(${c},${a1})`); return g; };
-    for (const [lw, c, a0, a1] of [[130, '110,70,255', 0.06, 0.04], [92, '135,70,255', 0.1, 0.07], [62, '175,60,250', 0.16, 0.12], [42, '235,60,225', 0.26, 0.2]]) {
+    for (const [lw, c, a0, a1] of [[190, '110,70,255', 0.08, 0.05], [130, '135,70,255', 0.13, 0.09], [86, '175,60,250', 0.2, 0.15], [54, '235,60,225', 0.3, 0.24]]) {
       ctx.strokeStyle = gr(c, a0 * k, a1 * k); ctx.lineWidth = lw * w; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
     }
-    ctx.strokeStyle = gr('255,80,225', 0.75 * k, 0.6 * k); ctx.lineWidth = 25 * w; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-    ctx.strokeStyle = gr('255,185,255', 0.95 * k, 0.8 * k); ctx.lineWidth = 14 * w; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-    ctx.strokeStyle = `rgba(255,255,255,${Math.min(1, k * 1.1)})`; ctx.lineWidth = 6.5 * w; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    ctx.strokeStyle = gr('255,80,225', 0.75 * k, 0.6 * k); ctx.lineWidth = 30 * w; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    ctx.strokeStyle = gr('255,185,255', 0.95 * k, 0.8 * k); ctx.lineWidth = 17 * w; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    ctx.strokeStyle = `rgba(255,255,255,${Math.min(1, k * 1.1)})`; ctx.lineWidth = 8 * w; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
     ctx.save(); ctx.translate(x0, y0); ctx.rotate(ang);
     ctx.strokeStyle = `rgba(255,215,255,${0.55 * k})`; ctx.lineWidth = 1.6; ctx.beginPath();
     const hw = 18 * w; ctx.moveTo(0, -hw); ctx.lineTo(L, -hw); ctx.moveTo(0, hw); ctx.lineTo(L, hw); ctx.stroke();
@@ -454,15 +462,21 @@
   }
 
   function drawWisp(ctx, q) {
-    const k = 1 - q.life / q.max, a = Math.sin(Math.min(1, k * 1.15) * Math.PI) * 0.5;
+    const k = 1 - q.life / q.max, a = Math.sin(Math.min(1, k * 1.15) * Math.PI) * 0.3 * (q.layer ? 0.7 : 1);
     if (a <= 0.01) return;
-    const h = q.size * (0.55 + 0.9 * Math.sin(Math.min(1, k * 1.3) * Math.PI * 0.75)), w = h * 0.34, c = [lerp(140, 195, k), lerp(80, 232, k), lerp(255, 255, k)];
+    const h = q.size * (0.55 + 0.9 * Math.sin(Math.min(1, k * 1.3) * Math.PI * 0.75)), w = h * 0.34, c = [lerp(135, 150, k), lerp(75, 205, k), 255];
     const jag = 1 + 0.18 * Math.sin(q.seed + fx.time * 0.4);
     ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(Math.sin(q.seed + k * 5) * 0.25);
     ctx.fillStyle = rgba(c, a);
     ctx.beginPath(); ctx.moveTo(0, -h); ctx.lineTo(w * 0.55, -h * 0.55 * jag); ctx.lineTo(w * 0.28, -h * 0.4); ctx.lineTo(w, -h * 0.05); ctx.lineTo(w * 0.4, h * 0.12); ctx.lineTo(0, h * 0.32);
     ctx.lineTo(-w * 0.4, h * 0.12); ctx.lineTo(-w, -h * 0.05); ctx.lineTo(-w * 0.28, -h * 0.4); ctx.lineTo(-w * 0.55, -h * 0.55 * jag); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = rgba([255, 255, 255], a * 0.5); ctx.beginPath(); ctx.moveTo(0, -h * 0.7); ctx.lineTo(w * 0.28, -h * 0.1); ctx.lineTo(0, h * 0.12); ctx.lineTo(-w * 0.28, -h * 0.1); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = rgba([225, 235, 255], a * 0.35); ctx.beginPath(); ctx.moveTo(0, -h * 0.7); ctx.lineTo(w * 0.28, -h * 0.1); ctx.lineTo(0, h * 0.12); ctx.lineTo(-w * 0.28, -h * 0.1); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBackWisps(ctx) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (const q of RL.parts) if (q.kind === 'wisp' && q.layer === 0 && !(q.delay > 0)) drawWisp(ctx, q);
     ctx.restore();
   }
 
@@ -485,7 +499,7 @@
       if (q.delay > 0) continue;
       const a = Math.max(0, q.life / q.max);
       switch (q.kind) {
-        case 'wisp': drawWisp(ctx, q); break;
+        case 'wisp': if (q.layer || !RL.on) drawWisp(ctx, q); break;
         case 'mote': ctx.fillStyle = `rgba(${q.col},${Math.min(1, a * 1.6) * 0.9})`; ctx.beginPath(); ctx.arc(q.x, q.y, q.size * (0.5 + 0.7 * a), 0, TAU); ctx.fill(); break;
         case 'ember':
           ctx.fillStyle = `rgba(${q.col},${Math.min(1, a * 1.8)})`; ctx.beginPath(); ctx.arc(q.x, q.y, q.size * (0.6 + a * 0.6), 0, TAU); ctx.fill();
@@ -569,7 +583,7 @@
     for (const f of RL.after) { const k = f.life / f.max; drawBeamLine(ctx, f, k * k * 0.55, T, false); }
     if (p && p.alive && p.beam) {
       const b = p.beam;
-      drawBeamLine(ctx, { x0: b.x0, y0: b.y0 - LIFT, x1: b.x1, y1: b.y1 }, Math.min(1, 0.35 + b.t * 0.2), T, true);
+      drawBeamLine(ctx, { x0: b.x0, y0: b.y0 - LIFT, x1: b.x1, y1: b.y1 }, Math.min(1, 0.6 + b.t * 0.2), T, true);
       const fl = 1 + 0.12 * Math.sin(T * 1.7) + 0.08 * Math.sin(T * 4.3);
       glowBloom(ctx, b.x0, b.y0 - LIFT, 46 * fl, 0.95, '255,170,255', '170,80,255');
       glowBloom(ctx, b.x1, b.y1, 96 * fl, 0.95, '255,150,255', '180,70,255');
@@ -594,6 +608,19 @@
     if (p && p.alive && p.morph && p.morph.from === 'lumen' && p.form === 'colossus') {
       const k = p.morph.t / p.morph.dur, o = { T, ang: RL.ang, bank: 0, spd: 0, body: 1, wing: 1 - k * 0.8, rib: 1 - k, core: 1 - k, alpha: (1 - k) * (1 - k), charge: 0, fire: 0 };
       drawRibbons(ctx, o); drawBird(ctx, p.x, p.y - LIFT * (1 - k), o);
+    }
+    drawDarts(ctx, sim);
+    if (p && p.alive && p.chg > 0 && ready(p)) {
+      // motes spiral into the prism
+      const ch = p.chg / LC.charge, c = Math.cos(RL.ang), sn = Math.sin(RL.ang), nx = p.x + c * 46 * BS, ny = p.y - LIFT + sn * 46 * BS;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 34; i++) {
+        const ph = ((T * 0.022 * (0.6 + 0.8 * ch) + i / 34 * 3.7) % 1), rr = (1 - ph) * (30 + 70 * ((i * 37) % 10) / 10), a = i * 2.399 + ph * 7.5 * (i % 2 ? 1 : -1);
+        ctx.fillStyle = `rgba(${i % 3 ? '255,190,255' : '255,255,255'},${Math.min(1, ph * 1.6) * 0.85})`;
+        ctx.beginPath(); ctx.arc(nx + Math.cos(a) * rr, ny + Math.sin(a) * rr * 0.8, 1.2 + ph * 1.8, 0, TAU); ctx.fill();
+      }
+      glowBloom(ctx, nx + c * 6, ny + sn * 6, 10 + 24 * ch, 0.3 + 0.25 * ch, '255,110,235', '150,70,255');
+      ctx.restore();
     }
     drawParts(ctx);
     if (p && p.alive && p.dash) {
@@ -710,15 +737,15 @@
     const W = COLS * CELL, slots = slotsFor(p), lum = p.form === 'lumen' && p.lxT >= LU.XF_DUR;
     // energy gauge in the top bar, or the lockout countdown
     if (lum || (p.lock > 0 && p.form !== 'lumen') || p.lxT > 0) {
-      const x = 826, y = 25, w = 98, k = clamp01(p.en / LU.EN_MAX);
+      const x = 814, y = 25, w = 98, k = clamp01(p.en / LU.EN_MAX);
       if (p.lock > 0 && p.form === 'tank') R.text(ctx, `LUMEN LOCK ${(p.lock / 60).toFixed(1)}s`, x, 31, { size: 13, color: '#ff8a6a' });
       else {
         R.text(ctx, 'ENERGY', x, 19, { size: 10, color: 'rgba(243,232,201,0.6)' });
+        R.text(ctx, String(Math.round(p.en)), x + w, 19, { size: 10, align: 'right', color: CREAM });
         ctx.fillStyle = 'rgba(243,232,201,0.14)'; R.rr(ctx, x, y, w, 12, 5); ctx.fill();
         const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, '#7b4fd6'); g.addColorStop(0.65, '#d85cf0'); g.addColorStop(1, '#ffffff');
         ctx.fillStyle = k * LU.EN_MAX < LC.min ? '#ff6a8a' : g; R.rr(ctx, x, y, Math.max(3, w * k), 12, 5); ctx.fill();
         ctx.strokeStyle = 'rgba(243,232,201,0.5)'; ctx.lineWidth = 1; R.rr(ctx, x, y, w, 12, 5); ctx.stroke();
-        R.text(ctx, String(Math.round(p.en)), x + w + 6, 36, { size: 12, color: CREAM });
       }
     }
     const sw = 60, gap = 8, x0 = W / 2 - (slots.length * sw + (slots.length - 1) * gap) / 2, y0 = ROWS * CELL + HUD - 54;

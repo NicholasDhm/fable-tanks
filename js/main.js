@@ -535,15 +535,18 @@
     card(30, 96, 980, 560);
     const ink = P.ink, dim2 = 'rgba(20,27,43,0.62)';
     const line = (k, v, x, y) => { R.text(ctx, k, x, y, { size: 14, color: P.coralDark }); R.text(ctx, v, x + 118, y, { size: 14, weight: 'normal', color: ink }); };
-    R.text(ctx, 'CAMPAIGN', 62, 140, { size: 15, color: dim2 });
-    [['WASD / Arrows', 'drive'], ['Mouse', 'aim'], ['Click', 'fire (1 ricochet)'], ['Space / R-click', 'drop a mine'], ['P / Esc', 'pause (Q quits to menu)']].forEach((l, i) => line(l[0], l[1], 62, 166 + i * 22));
-    R.text(ctx, "DIRECTOR'S CUT  (same, plus the Colossus)", 62, 300, { size: 15, color: dim2 });
-    [['F', 'unfold / fold back'], ['Click', 'Super Missile, instant'], ['Space', 'Jump, shockwave on landing'], ['Right-click', 'Teleport to the cursor'], ['Shift / E', 'Grapple: reel to a wall or tank']].forEach((l, i) => line(l[0], l[1], 62, 326 + i * 22));
-    R.text(ctx, 'The Colossus has 3 armour pips that slowly regrow.', 62, 456, { size: 13, weight: 'normal', color: dim2 });
-    R.text(ctx, 'Mines arm after 1 s and kill anything in 2 cells, you too.', 62, 476, { size: 13, weight: 'normal', color: dim2 });
-    ctx.save(); ctx.translate(0, 0);
-    R.drawColossus(ctx, { x: 250, y: 548, hull: -0.35, turret: -0.5, tread: 0, vx: 0, vy: 0, recoil: 0, z: 0, xf: 1, iframes: 0, armor: 3 }, { xf: 1 });
-    ctx.restore();
+    R.text(ctx, 'CAMPAIGN', 62, 134, { size: 15, color: dim2 });
+    [['WASD / Arrows', 'drive'], ['Mouse', 'aim'], ['Click', 'fire (1 ricochet)'], ['Space / R-click', 'drop a mine'], ['P / Esc', 'pause (Q quits to menu)']].forEach((l, i) => line(l[0], l[1], 62, 156 + i * 19));
+    R.text(ctx, "DIRECTOR'S CUT  -  F: the Colossus", 62, 266, { size: 15, color: dim2 });
+    [['Click', 'Super Missile, instant'], ['Space', 'Jump, shockwave on landing'], ['Right-click', 'Teleport to the cursor'], ['Shift / E', 'Grapple: reel to a wall or tank']].forEach((l, i) => line(l[0], l[1], 62, 288 + i * 19));
+    R.text(ctx, "DIRECTOR'S CUT  -  G: the Lumen", 62, 384, { size: 15, color: dim2 });
+    [['Hold click', 'Lumen Lance: charge, then sweep a beam'], ['Space', 'Comet Dash, burning trail'], ['Right-click', 'Time Fold: enemies at 20% speed'], ['Shift / E', 'Starfall: 8 homing darts']].forEach((l, i) => line(l[0], l[1], 62, 406 + i * 19));
+    [['Energy: aura deflects a shell for 12, a blast costs 40, the beam drains 22/s.', 486], ['Empty energy collapses the form (6 s lockout). +10 per kill, 14/s regen.', 503], ['Colossus: 3 armour pips that regrow. Mines arm after 1 s, kill anything in 2 cells, you too.', 520]].forEach((l) => R.text(ctx, l[0], 62, l[1], { size: 12, weight: 'normal', color: dim2 }));
+    R.drawColossus(ctx, { x: 280, y: 602, hull: -0.35, turret: -0.5, tread: 0, vx: 0, vy: 0, recoil: 0, z: 0, xf: 1, iframes: 0, armor: 3 }, { xf: 1 });
+    if (RY.RenderLumen) {
+      const o = { T: R.fx.time, ang: -0.3, bank: 0, spd: 0, body: 1, wing: 1, rib: 1, core: 1, alpha: 1, charge: 0, fire: 0 };
+      ctx.save(); ctx.translate(430, 598); ctx.scale(0.72, 0.72); RY.RenderLumen.drawRibbons(ctx, o); RY.RenderLumen.drawBird(ctx, 0, 0, o); ctx.restore();
+    }
     R.text(ctx, 'HOSTILES', 540, 140, { size: 15, color: dim2 });
     ENEMY_INFO.forEach(([tp, nm, ds], i) => {
       const y = 160 + i * 44, def = RY.TANKS[tp];

@@ -327,7 +327,7 @@
       }
       if (d.alive) {
         d.x += Math.cos(d.ang) * d.speed; d.y += Math.sin(d.ang) * d.speed;
-        d.trail.push({ x: d.x, y: d.y, z: d.z }); if (d.trail.length > 18) d.trail.shift();
+        d.trail.push({ x: d.x, y: d.y, z: d.z }); if (d.trail.length > 26) d.trail.shift();
         if (d.t > 300) d.alive = false;
       }
     }

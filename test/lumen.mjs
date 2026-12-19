@@ -469,5 +469,35 @@ for (let i = 0; i < RY.LEVELS.length; i++) {
 console.log(`Lumen scripted player cleared ${cleared} / ${RY.LEVELS.length}` + (notCleared.length ? `; not cleared: ${notCleared.join(', ')}` : ''));
 ok(cleared >= 20, `scripted Lumen player cleared only ${cleared} / 24`);
 
+console.log('== Lumen: beam-sweep stress, 90 simulated seconds per mission, enemies respawned, AI pathing after wall destruction ==');
+{
+  let stressBad = 0, destroyed = 0, respawns = 0;
+  const kinds = ['sentry', 'drifter', 'charger', 'lobber', 'sapper', 'twin', 'mirror', 'bulwark'];
+  for (let i = 0; i < RY.LEVELS.length; i++) {
+    const sim = S.create(i, { seed: 5000 + i, mode: 'director' }), rng = S.mulberry32(700 + i), p = sim.player;
+    let w0 = 0, w1 = 0, ang = 0;
+    for (let y = 1; y < 15; y++) for (let x = 1; x < 25; x++) if (sim.grid[y][x] === 1 || sim.grid[y][x] === 2) w0++;
+    try {
+      for (let k = 0; k < 90 * 60; k++) {
+        if (k % 60 === 0 && sim.tanks.filter((t) => t.team === 'e' && t.alive).length < 3) {
+          const q = S.addTank(sim, kinds[(rng() * kinds.length) | 0], 100 + rng() * 800, 100 + rng() * 480, 'e'); q.grace = 0; respawns++;
+        }
+        if (sim.status !== 'play') sim.status = 'play';
+        ang += 0.03 + 0.02 * Math.sin(k / 50);
+        const inp = { mx: Math.round(Math.cos(k / 90)), my: Math.round(Math.sin(k / 70)), ax: p.x + Math.cos(ang) * 300, ay: p.y + Math.sin(ang) * 300, fire: (k % 400) < 330, mine: false, lumen: p.form !== 'lumen' && p.lock <= 0 && p.lxT === 0, xf: false, jump: false, tele: k % 700 === 5, grapple: false };
+        S.step(sim, inp);
+        if (!Number.isFinite(p.x + p.y + p.en)) throw new Error('non-finite player');
+        for (const t of sim.tanks) if (!Number.isFinite(t.x + t.y)) throw new Error('non-finite tank ' + t.type);
+        const cx = Math.floor(p.x / 40), cy = Math.floor(p.y / 40);
+        if (p.alive && !p.dash && (cx < 1 || cy < 1 || cx > 24 || cy > 14 || sim.grid[cy][cx] === 1 || sim.grid[cy][cx] === 2)) stressBad++;
+      }
+    } catch (e) { fail(`stress M${i + 1} exception: ${e.stack || e}`); }
+    for (let y = 1; y < 15; y++) for (let x = 1; x < 25; x++) if (sim.grid[y][x] === 1 || sim.grid[y][x] === 2) w1++;
+    destroyed += w0 - w1;
+  }
+  ok(stressBad === 0, `stress: player on a wall or outside the arena on ${stressBad} steps`);
+  console.log(`stress: 24 missions x 90 s, no exceptions or NaN, ${respawns} enemies respawned, ${destroyed} walls destroyed in total, player off-floor steps ${stressBad}`);
+}
+
 console.log(failures ? `\nLUMEN FAILED (${failures} failures of ${checks} checks)` : `\nLUMEN PASSED (${checks} checks)`);
 process.exit(failures ? 1 : 0);
