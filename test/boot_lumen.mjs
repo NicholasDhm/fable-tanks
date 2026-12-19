@@ -103,6 +103,8 @@ const rect = (id) => { const r = RY.Main.rects().find((q) => q.id === id); must(
 const hover = (id) => { const r = rect(id); fire('mousemove', 'canvas', { clientX: r.x + r.w / 2, clientY: r.y + r.h / 2 }); run(3); };
 const clickRect = (id) => { hover(id); const r = rect(id); fire('mousedown', 'canvas', { clientX: r.x + r.w / 2, clientY: r.y + r.h / 2 }); fire('mouseup', 'window', {}); run(3); };
 const menu = () => RY.Main.menu;
+// select a main-menu item by id with bounded Down presses (no hard-coded counts)
+const pick = (id) => { for (let i = 0; i < 20 && menu().sel !== id; i++) key('ArrowDown'); must(menu().sel === id, 'could not reach menu item ' + id); key('Enter'); };
 const evSeen = new Set();
 const origStep = RY.Sim.step;
 RY.Sim.step = function (sim, inp) { origStep(sim, inp); for (const e of sim.events) evSeen.add(e.type + (e.dir ? e.dir : '')); };
@@ -114,7 +116,7 @@ must(RY.Main.state === 'title', 'expected title');
 fire('mousemove', 'canvas', { clientX: 700, clientY: 300 }); fire('mousedown', 'canvas', {}); fire('mouseup', 'window', {});
 run(60); must(RY.Main.state === 'menu', 'title click did not open the menu');
 // Director's Cut mission 1 via Mission Select
-key('ArrowDown'); key('ArrowDown'); key('ArrowDown'); key('Enter'); must(menu().page === 'missions', 'Mission Select did not open');
+pick('missions'); must(menu().page === 'missions', 'Mission Select did not open');
 for (let i = 0; i < 6; i++) key('ArrowUp');
 key('ArrowRight'); must(menu().mode === 'director', 'toggle to Director\'s Cut'); key('ArrowDown'); key('Enter');
 waitFor('intro', 200); waitFor('play', 400);

@@ -25,7 +25,7 @@
   let state = 'title', stateT = 0, paused = false, sim = null, trans = null, endT = 0, endDone = false, lostDone = false, hitStop = 0;
   let game = newGame('campaign'), bests = { campaign: loadBest('campaign'), director: loadBest('director') }, acc = 0, last = 0, demo = null, dangerT = 0, treadT = 0;
   let clearInfo = null;
-  const menu = { page: 'main', sel: 'campaign', mode: 'campaign', t: 0, px: -1, py: -1, hl: {} };
+  const menu = { page: 'main', sel: 'campaign', mode: 'campaign', t: 0, px: -1, py: -1, hl: {}, hp: 0 };
 
   let notice = null, picker = null;
 
@@ -251,14 +251,14 @@
   }
 
   // ---------- menu ----------
-  const MAIN = [
-    { id: 'campaign', label: 'Campaign', sub: 'The full yard, 24 missions' },
-    { id: 'director', label: "Director's Cut", sub: 'Same yard, with the paper Colossus' },
-    { id: 'coop', label: 'Co-op Online', sub: 'Campaign for two, on two computers' },
-    { id: 'missions', label: 'Mission Select', sub: 'Replay any mission you have reached' },
-    { id: 'howto', label: 'How to Play', sub: 'Controls and hostiles' },
-    { id: 'sound', label: 'Sound', sub: 'Mute and custom music' }
-  ];
+  const Menu = RY.Menu, HowTo = RY.HowTo;
+  const best = (m) => () => (bests[m] ? `best ${bests[m]} / ${TOTAL}` : '');
+  Menu.register({ id: 'campaign', label: 'Campaign', sub: 'The full yard, 24 missions', order: 10, enter: () => startRun('campaign', 0), badge: best('campaign') });
+  Menu.register({ id: 'director', label: "Director's Cut", sub: 'Same yard, with the paper Colossus', order: 20, enter: () => startRun('director', 0), badge: best('director') });
+  Menu.register({ id: 'coop', label: 'Co-op Online', sub: 'Campaign for two, on two computers', order: 30, enter: () => { A.init(); A.sfx('ui'); go('fade', () => { setState('coop'); RY.Coop.open(); }); } });
+  Menu.register({ id: 'missions', label: 'Mission Select', sub: 'Replay any mission you have reached', order: 80, enter: () => { A.sfx('ui'); setPage('missions'); } });
+  Menu.register({ id: 'howto', label: 'How to Play', sub: 'Controls and hostiles', order: 90, enter: () => { A.sfx('ui'); setPage('howto'); } });
+  Menu.register({ id: 'sound', label: 'Sound', sub: 'Mute and custom music', order: 100, enter: () => { A.sfx('ui'); setPage('sound'); } });
   const ENEMY_INFO = [
     ['sentry', 'Sentry', 'Stationary turret, slow shells.'], ['drifter', 'Drifter', 'Patrols the yard, fires on sight.'],
     ['twin', 'Twin', 'Chases; two fast parallel shells.'], ['sapper', 'Sapper', 'Fast; lays mines on its routes.'],
@@ -267,11 +267,37 @@
     ['splitter', 'Splitter', 'Splits into two Mites when destroyed.'], ['warden', 'Warden', 'Boss: 3 hit points, mines, fast shells.']
   ];
 
+  // rows keep the 6-item look; more items shrink the pitch so the card still ends above the hint lines
+  function mainGeom() { const step = Math.min(60, Math.floor(360 / Math.max(1, Menu.items().length))); return { step, h: step - 6 }; }
+
+  const HT = { x0: [62, 540], w: [450, 440], top: 120, bottom: 604 };
+  let htCache = null;
+  function howtoLayout() {
+    if (htCache && htCache.v === HowTo.version) return htCache;
+    const pages = [[]];
+    let col = 0, y = HT.top;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, 0, 0); ctx.clip();
+    for (const sec of HowTo.sections()) {
+      const h = Math.ceil(sec.draw(ctx, HT.x0[col], y, HT.w[col]) || 0);
+      if (y + h > HT.bottom && y > HT.top) {
+        if (col === 0) { col = 1; y = HT.top; } else { pages.push([]); col = 0; y = HT.top; }
+      }
+      pages[pages.length - 1].push({ sec, col, y });
+      y += h;
+    }
+    ctx.restore();
+    return (htCache = { v: HowTo.version, pages });
+  }
+
   function menuRects() {
     switch (menu.page) {
-      case 'main': return MAIN.map((it, i) => ({ id: it.id, x: 300, y: 196 + i * 60, w: 440, h: 54 }));
+      case 'main': { const g = mainGeom(); return Menu.items().map((it, i) => ({ id: it.id, x: 300, y: 196 + i * g.step, w: 440, h: g.h })); }
       case 'sound': return [{ id: 'mute', x: 300, y: 236, w: 440, h: 56 }, { id: 'load', x: 300, y: 304, w: 440, h: 56 }, { id: 'clear', x: 300, y: 372, w: 440, h: 56 }, { id: 'back', x: 300, y: 482, w: 440, h: 46 }];
-      case 'howto': return [{ id: 'back', x: 60, y: 610, w: 120, h: 38 }];
+      case 'howto': {
+        const r = [{ id: 'back', x: 60, y: 610, w: 120, h: 38 }];
+        if (howtoLayout().pages.length > 1) r.push({ id: 'prev', x: 800, y: 610, w: 44, h: 38 }, { id: 'next', x: 946, y: 610, w: 44, h: 38 });
+        return r;
+      }
       default: {
         const r = [{ id: 'tog:campaign', x: 400, y: 112, w: 120, h: 38 }, { id: 'tog:director', x: 524, y: 112, w: 150, h: 38 }];
         for (let i = 0; i < TOTAL; i++) r.push({ id: 'm' + i, x: 58 + (i % 6) * 154, y: 196 + ((i / 6) | 0) * 100, w: 146, h: 62 });
@@ -284,9 +310,14 @@
   function unlocked(mode, i) { return i < Math.max(1, bests[mode]); }
 
   function setPage(page, sel) {
-    menu.page = page; menu.t = 0; menu.hl = {}; menu.px = I.mouse.x; menu.py = I.mouse.y;
+    menu.page = page; menu.t = 0; menu.hl = {}; menu.hp = 0; menu.px = I.mouse.x; menu.py = I.mouse.y;
     menu.sel = sel || (page === 'main' ? 'campaign' : page === 'sound' ? 'mute' : page === 'howto' ? 'back' : 'm' + Math.max(0, Math.min(TOTAL - 1, bests[menu.mode] - 1)));
     if (page === 'missions') menu.mode = menu.mode || 'campaign';
+  }
+
+  function howtoPage(d) {
+    const n = howtoLayout().pages.length, p = Math.max(0, Math.min(n - 1, menu.hp + d));
+    if (p !== menu.hp) { menu.hp = p; A.sfx('tick'); }
   }
 
   function enterMenu() {
@@ -314,9 +345,8 @@
   }
 
   function activate(id) {
-    if (id === 'campaign' || id === 'director') { startRun(id, 0); return; }
-    if (id === 'coop') { A.init(); A.sfx('ui'); go('fade', () => { setState('coop'); RY.Coop.open(); }); return; }
-    if (id === 'missions' || id === 'howto' || id === 'sound') { A.sfx('ui'); setPage(id); return; }
+    if (menu.page === 'main') { const it = Menu.get(id); if (it) it.enter(); return; }
+    if (id === 'prev' || id === 'next') { howtoPage(id === 'next' ? 1 : -1); return; }
     if (id === 'back') { menuBack(); return; }
     if (id === 'mute') { A.toggleMute(); A.sfx('ui'); return; }
     if (id === 'load') { A.sfx('ui'); pickTrack(); return; }
@@ -343,7 +373,8 @@
         else if (dy < 0) next = rw === 0 ? 'tog:' + menu.mode : 'm' + (i - 6);
         else next = rw === 3 ? 'back' : 'm' + (i + 6);
       }
-    } else if (dy) next = ids[(cur + dy + ids.length) % ids.length];
+    } else if (menu.page === 'howto' && dx) { howtoPage(dx); return; }
+    else if (dy) next = ids[(cur + dy + ids.length) % ids.length];
     if (next !== menu.sel) { menu.sel = next; A.sfx('tick'); }
   }
 
@@ -445,21 +476,21 @@
   }
 
   function menuRow(r, label, sub, right) {
-    const h = menu.hl[r.id] || 0;
+    const h = menu.hl[r.id] || 0, sc = Math.min(1, r.h / 54), showSub = sub && r.h >= 42;
+    const ls = Math.round(22 * Math.max(sc, 0.78)), ss = Math.round(13 * sc), ty = showSub ? r.y + Math.round(r.h * 0.46) : r.y + r.h / 2 + Math.round(ls * 0.36), sy = r.y + Math.round(r.h * 0.83);
     ctx.fillStyle = 'rgba(20,27,43,0.07)'; R.rr(ctx, r.x, r.y, r.w, r.h, 9); ctx.fill();
     ctx.save(); ctx.globalAlpha = h; ctx.fillStyle = P.coral; R.rr(ctx, r.x - 6 * h, r.y, r.w + 12 * h, r.h, 9); ctx.fill();
     ctx.fillStyle = P.coralDark; ctx.beginPath(); ctx.moveTo(r.x - 22, r.y + r.h / 2 - 9); ctx.lineTo(r.x - 8, r.y + r.h / 2); ctx.lineTo(r.x - 22, r.y + r.h / 2 + 9); ctx.closePath(); ctx.fill();
     ctx.restore();
-    const ty = sub ? r.y + 25 : r.y + r.h / 2 + 8;
-    R.text(ctx, label, r.x + 22, ty, { size: 22, color: P.ink });
-    if (sub) R.text(ctx, sub, r.x + 22, r.y + 45, { size: 13, weight: 'normal', color: 'rgba(20,27,43,0.6)' });
+    R.text(ctx, label, r.x + 22, ty, { size: ls, color: P.ink });
+    if (showSub) R.text(ctx, sub, r.x + 22, sy, { size: ss, weight: 'normal', color: 'rgba(20,27,43,0.6)' });
     if (h > 0.02) {
       ctx.save(); ctx.globalAlpha = h;
-      R.text(ctx, label, r.x + 22, ty, { size: 22, color: P.paper });
-      if (sub) R.text(ctx, sub, r.x + 22, r.y + 45, { size: 13, weight: 'normal', color: 'rgba(255,250,240,0.85)' });
+      R.text(ctx, label, r.x + 22, ty, { size: ls, color: P.paper });
+      if (showSub) R.text(ctx, sub, r.x + 22, sy, { size: ss, weight: 'normal', color: 'rgba(255,250,240,0.85)' });
       ctx.restore();
     }
-    if (right) R.text(ctx, right, r.x + r.w - 20, ty, { size: 15, align: 'right', color: h > 0.5 ? P.paper : P.coralDark });
+    if (right) R.text(ctx, right, r.x + r.w - 20, ty, { size: Math.round(15 * Math.max(sc, 0.8)), align: 'right', color: h > 0.5 ? P.paper : P.coralDark });
   }
 
   function menuButton(r, label) {
@@ -480,10 +511,8 @@
   function drawMenuMain(rects) {
     card(250, 150, 540, 418);
     R.text(ctx, 'MENU', LW / 2, 184, { size: 16, align: 'center', color: 'rgba(20,27,43,0.5)' });
-    rects.forEach((r, i) => {
-      const it = MAIN[i], b = it.id === 'campaign' ? bests.campaign : it.id === 'director' ? bests.director : 0;
-      menuRow(r, it.label, it.sub, b ? `best ${b} / ${TOTAL}` : '');
-    });
+    const items = Menu.items();
+    rects.forEach((r, i) => menuRow(r, items[i].label, items[i].sub, items[i].badge ? items[i].badge() : ''));
   }
 
   function drawMenuSound(rects) {
@@ -536,32 +565,56 @@
 
   function drawMenuHowTo(rects) {
     card(30, 96, 980, 560);
-    const ink = P.ink, dim2 = 'rgba(20,27,43,0.62)';
-    const line = (k, v, x, y) => { R.text(ctx, k, x, y, { size: 14, color: P.coralDark }); R.text(ctx, v, x + 118, y, { size: 14, weight: 'normal', color: ink }); };
-    R.text(ctx, 'CAMPAIGN', 62, 134, { size: 15, color: dim2 });
-    [['WASD / Arrows', 'drive'], ['Mouse', 'aim'], ['Click', 'fire (1 ricochet)'], ['Space / R-click', 'drop a mine'], ['P / Esc', 'pause (Q quits to menu)']].forEach((l, i) => line(l[0], l[1], 62, 156 + i * 19));
-    R.text(ctx, "DIRECTOR'S CUT  -  F: the Colossus", 62, 266, { size: 15, color: dim2 });
-    [['Click', 'Super Missile, instant'], ['Space', 'Jump, shockwave on landing'], ['Right-click', 'Teleport to the cursor'], ['Shift / E', 'Grapple: reel to a wall or tank']].forEach((l, i) => line(l[0], l[1], 62, 288 + i * 19));
-    R.text(ctx, "DIRECTOR'S CUT  -  G: the Lumen", 62, 384, { size: 15, color: dim2 });
-    [['Hold click', 'Lumen Lance: charge, then sweep a beam'], ['Space', 'Comet Dash, burning trail'], ['Right-click', 'Time Fold: enemies at 20% speed'], ['Shift / E', 'Starfall: 8 homing darts']].forEach((l, i) => line(l[0], l[1], 62, 406 + i * 19));
-    [['Energy: aura deflects a shell for 12, a blast costs 40, the beam drains 22/s.', 486], ['Empty energy collapses the form (6 s lockout). +10 per kill, 14/s regen.', 503], ['Colossus: 3 armour pips that regrow. Mines arm after 1 s, kill anything in 2 cells, you too.', 520]].forEach((l) => R.text(ctx, l[0], 62, l[1], { size: 12, weight: 'normal', color: dim2 }));
-    R.drawColossus(ctx, { x: 280, y: 602, hull: -0.35, turret: -0.5, tread: 0, vx: 0, vy: 0, recoil: 0, z: 0, xf: 1, iframes: 0, armor: 3 }, { xf: 1 });
+    const lay = howtoLayout(), pg = Math.min(menu.hp, lay.pages.length - 1);
+    for (const e of lay.pages[pg]) e.sec.draw(ctx, HT.x0[e.col], e.y, HT.w[e.col]);
+    menuButton(rects[0], 'Back');
+    if (lay.pages.length > 1) {
+      menuButton(rects.find((q) => q.id === 'prev'), '<'); menuButton(rects.find((q) => q.id === 'next'), '>');
+      R.text(ctx, `page ${pg + 1}/${lay.pages.length}`, 895, 635, { size: 14, align: 'center', color: 'rgba(20,27,43,0.55)' });
+    }
+  }
+
+  const lineOf = (x, y) => (l, i) => HowTo.line(ctx, l[0], l[1], x, y + 36 + i * 19);
+  HowTo.register({ id: 'controls', title: 'Campaign', order: 10, draw(c, x, y) {
+    HowTo.heading(c, 'CAMPAIGN', x, y);
+    [['WASD / Arrows', 'drive'], ['Mouse', 'aim'], ['Click', 'fire (1 ricochet)'], ['Space / R-click', 'drop a mine'], ['P / Esc', 'pause (Q quits to menu)']].forEach(lineOf(x, y));
+    return 124;
+  } });
+  HowTo.register({ id: 'colossus', title: "Director's Cut: Colossus", order: 20, draw(c, x, y, w) {
+    HowTo.heading(c, "DIRECTOR'S CUT  -  F: the Colossus", x, y);
+    [['Click', 'Super Missile, instant'], ['Space', 'Jump, shockwave on landing'], ['Right-click', 'Teleport to the cursor'], ['Shift / E', 'Grapple: reel to a wall or tank']].forEach(lineOf(x, y));
+    c.save(); c.translate(x + w - 56, y + 64); c.scale(0.62, 0.62);
+    R.drawColossus(c, { x: 0, y: 0, hull: -0.35, turret: -0.5, tread: 0, vx: 0, vy: 0, recoil: 0, z: 0, xf: 1, iframes: 0, armor: 3 }, { xf: 1 });
+    c.restore();
+    return 110;
+  } });
+  HowTo.register({ id: 'lumen', title: "Director's Cut: Lumen", order: 30, draw(c, x, y, w) {
+    HowTo.heading(c, "DIRECTOR'S CUT  -  G: the Lumen", x, y);
+    [['Hold click', 'Lumen Lance: charge, then sweep a beam'], ['Space', 'Comet Dash, burning trail'], ['Right-click', 'Time Fold: enemies at 20% speed'], ['Shift / E', 'Starfall: 8 homing darts']].forEach(lineOf(x, y));
+    ['Energy: aura deflects a shell for 12, a blast costs 40, the beam drains 22/s.', 'Empty energy collapses the form (6 s lockout). +10 per kill, 14/s regen.', 'Colossus: 3 armour pips that regrow. Mines arm after 1 s, kill anything in 2 cells, you too.']
+      .forEach((t, i) => HowTo.note(c, t, x, y + 116 + i * 17));
     if (RY.RenderLumen) {
       const o = { T: R.fx.time, ang: -0.3, bank: 0, spd: 0, body: 1, wing: 1, rib: 1, core: 1, alpha: 1, charge: 0, fire: 0 };
-      ctx.save(); ctx.translate(430, 598); ctx.scale(0.72, 0.72); RY.RenderLumen.drawRibbons(ctx, o); RY.RenderLumen.drawBird(ctx, 0, 0, o); ctx.restore();
+      c.save(); c.translate(x + w - 22, y + 62); c.scale(0.5, 0.5); RY.RenderLumen.drawRibbons(c, o); RY.RenderLumen.drawBird(c, 0, 0, o); c.restore();
     }
-    R.text(ctx, 'HOSTILES', 540, 140, { size: 15, color: dim2 });
+    return 160;
+  } });
+  HowTo.register({ id: 'coop', title: 'Co-op Online', order: 40, draw(c, x, y) {
+    HowTo.heading(c, 'CO-OP ONLINE', x, y);
+    ['Host gets a 6-letter room code; partner picks Join and types it.', 'Same controls, shared lives; a mission fails only when both tanks', 'are down. Friendly fire is on. Both players open the game page.']
+      .forEach((t, i) => R.text(c, t, x, y + 36 + i * 18, { size: 13, weight: 'normal', color: P.ink }));
+    return 86;
+  } });
+  HowTo.register({ id: 'hostiles', title: 'Hostiles', order: 90, draw(c, x, y) {
+    HowTo.heading(c, 'HOSTILES', x, y);
     ENEMY_INFO.forEach(([tp, nm, ds], i) => {
-      const y = 160 + i * 44, def = RY.TANKS[tp];
-      R.drawTank(ctx, { x: 568, y: y + 14, r: Math.min(def.r, 14) * 0.95, hull: 0, turret: -0.35, def, type: tp, recoil: 0, tread: 0, hp: def.hp, maxHp: def.hp, alive: true }, true);
-      R.text(ctx, nm, 604, y + 12, { size: 16, color: ink });
-      R.text(ctx, ds, 604, y + 31, { size: 13, weight: 'normal', color: dim2 });
+      const ry = y + 26 + i * 44, def = RY.TANKS[tp];
+      R.drawTank(c, { x: x + 28, y: ry + 14, r: Math.min(def.r, 14) * 0.95, hull: 0, turret: -0.35, def, type: tp, recoil: 0, tread: 0, hp: def.hp, maxHp: def.hp, alive: true }, true);
+      R.text(c, nm, x + 64, ry + 12, { size: 16, color: P.ink });
+      R.text(c, ds, x + 64, ry + 31, { size: 13, weight: 'normal', color: 'rgba(20,27,43,0.62)' });
     });
-    R.text(ctx, 'CO-OP ONLINE', 210, 618, { size: 13, color: dim2 });
-    R.text(ctx, 'Host gets a 6-letter room code, partner picks Join and types it. Same controls, shared lives;', 316, 618, { size: 13, weight: 'normal', color: ink });
-    R.text(ctx, 'a mission fails only when both tanks are down. Friendly fire is on. Both players open the game page.', 316, 636, { size: 13, weight: 'normal', color: ink });
-    menuButton(rects[0], 'Back');
-  }
+    return 26 + ENEMY_INFO.length * 44;
+  } });
 
   function drawMenu() {
     R.drawWorld(ctx, demo);

@@ -103,6 +103,9 @@ const rect = (id) => { const r = RY.Main.rects().find((q) => q.id === id); must(
 const hover = (id) => { const r = rect(id); fire('mousemove', 'canvas', { clientX: r.x + r.w / 2, clientY: r.y + r.h / 2 }); run(3); };
 const clickRect = (id) => { hover(id); const r = rect(id); fire('mousedown', 'canvas', { clientX: r.x + r.w / 2, clientY: r.y + r.h / 2 }); fire('mouseup', 'window', {}); run(3); };
 const menu = () => RY.Main.menu;
+const ids = () => RY.Menu.items().map((q) => q.id);
+// select a main-menu item by id with bounded Down presses (no hard-coded counts)
+const pick = (id, enter = true) => { for (let i = 0; i < 20 && menu().sel !== id; i++) key('ArrowDown'); must(menu().sel === id, 'could not reach menu item ' + id); if (enter) key('Enter'); };
 const evSeen = new Set();
 const origStep = RY.Sim.step;
 RY.Sim.step = function (sim, inp) { origStep(sim, inp); for (const e of sim.events) evSeen.add(e.type + (e.dir ? e.dir : '')); };
@@ -116,10 +119,11 @@ fire('mouseup', 'window', {});
 run(60);
 must(RY.Main.state === 'menu' && menu().page === 'main', 'title click did not open the menu');
 // menu tour: every item and back
-key('ArrowDown'); must(menu().sel === 'director', 'Down did not move to Director\'s Cut');
-key('ArrowDown'); key('ArrowDown'); key('ArrowDown'); key('ArrowDown'); must(menu().sel === 'sound', 'Down x5 did not reach Sound');
-key('ArrowDown'); must(menu().sel === 'campaign', 'selection did not wrap');
-key('ArrowUp'); must(menu().sel === 'sound', 'Up did not wrap back');
+must(menu().sel === ids()[0], 'menu does not start on the first item');
+key('ArrowDown'); must(menu().sel === ids()[1], 'Down did not move to the second item');
+pick(ids()[ids().length - 1], false);
+key('ArrowDown'); must(menu().sel === ids()[0], 'selection did not wrap');
+key('ArrowUp'); must(menu().sel === ids()[ids().length - 1], 'Up did not wrap back'); must(menu().sel === 'sound', 'Sound should be the last item');
 key('Enter'); must(menu().page === 'sound', 'Enter did not open Sound');
 const muted0 = RY.Audio.isMuted(); key('Enter'); must(RY.Audio.isMuted() !== muted0, 'Sound page mute toggle did nothing'); key('Enter');
 must(RY.Audio.isMuted() === muted0, 'mute toggle not reversible');
@@ -127,10 +131,10 @@ key('ArrowDown'); must(menu().sel === 'load', 'Sound Down'); picker.files = [{ n
 must(RY.Audio.trackName() === 'menu-track.wav', 'Sound page Load button did not load the file');
 key('ArrowDown'); key('Enter'); must(!RY.Audio.trackName(), 'Sound page clear button did not clear');
 key('Escape'); must(menu().page === 'main', 'Esc did not go back from Sound');
-key('ArrowUp'); must(menu().sel === 'howto', 'Up from Sound'); key('Enter'); must(menu().page === 'howto', 'How to Play did not open');
+pick('howto'); must(menu().page === 'howto', 'How to Play did not open');
 run(30); key('Escape'); must(menu().page === 'main', 'Esc did not go back from How to Play');
 clickRect('howto'); must(menu().page === 'howto', 'mouse click on How to Play failed'); clickRect('back'); must(menu().page === 'main', 'Back button failed');
-key('ArrowUp'); must(menu().sel === 'missions', 'Up to Mission Select'); key('Enter'); must(menu().page === 'missions', 'Mission Select did not open');
+pick('missions'); must(menu().page === 'missions', 'Mission Select did not open');
 must(menu().sel === 'm0', 'Mission Select should start on the best mission reached');
 key('ArrowRight'); must(menu().sel === 'm1', 'Right in grid'); key('ArrowDown'); must(menu().sel === 'm7', 'Down in grid');
 menu().sel = 'm20'; key('Enter'); must(RY.Main.state === 'menu', 'locked mission started');
@@ -139,6 +143,29 @@ key('ArrowRight'); must(menu().mode === 'director', 'toggle did not switch to Di
 hover('tog:campaign'); must(menu().sel === 'tog:campaign', 'hover did not highlight'); clickRect('tog:campaign'); must(menu().mode === 'campaign', 'toggle click');
 clickRect('tog:director'); must(menu().mode === 'director', 'toggle click director');
 key('Escape'); must(menu().page === 'main', 'Esc from missions');
+// extensibility: 4 dummy menu items and 2 dummy How to Play sections, keyboard + mouse reachable, then removed
+{
+  const fired = {};
+  for (const [id, order] of [['dx40', 40], ['dx50', 50], ['dx60', 60], ['dx70', 70]]) RY.Menu.register({ id, label: 'Dummy ' + order, sub: 'sub ' + order, order, enter: () => { fired[id] = (fired[id] || 0) + 1; }, badge: () => 'b' + order });
+  must(ids().join() === 'campaign,director,coop,dx40,dx50,dx60,dx70,missions,howto,sound', 'registry order wrong: ' + ids());
+  run(3);
+  const rs = RY.Main.rects();
+  must(rs.length === 10 && rs.every((r, i) => r.y + r.h <= 568 && (i === 0 || r.y >= rs[i - 1].y + rs[i - 1].h)), 'main menu rows overflow or overlap');
+  for (const id of ids()) { pick(id, false); must(menu().sel === id, 'keyboard cannot reach ' + id); }
+  for (const id of ['dx40', 'dx50', 'dx60', 'dx70']) { pick(id); must(fired[id] === 1, 'keyboard Enter did not fire ' + id); clickRect(id); must(fired[id] === 2, 'mouse click did not fire ' + id); }
+  for (const id of ids()) { hover(id); must(menu().sel === id, 'hover did not select ' + id); }
+  RY.HowTo.register({ id: 'dh1', title: 'Dummy 1', order: 45, draw(c, x, y) { RY.HowTo.heading(c, 'DUMMY ONE', x, y); return 300; } });
+  RY.HowTo.register({ id: 'dh2', title: 'Dummy 2', order: 46, draw(c, x, y) { RY.HowTo.heading(c, 'DUMMY TWO', x, y); return 300; } });
+  pick('howto'); must(menu().page === 'howto', 'How to Play did not open with extra sections');
+  must(RY.Main.rects().some((r) => r.id === 'next') && menu().hp === 0, 'no page arrows with 2 extra sections');
+  key('ArrowRight'); must(menu().hp === 1, 'Right did not turn the page'); key('ArrowRight'); must(menu().hp === 1, 'page ran past the last page');
+  clickRect('prev'); must(menu().hp === 0, 'prev arrow did not turn back'); clickRect('next'); must(menu().hp === 1, 'next arrow did not turn the page');
+  clickRect('back'); must(menu().page === 'main', 'Back from paged How to Play');
+  for (const id of ['dx40', 'dx50', 'dx60', 'dx70']) RY.Menu.unregister(id);
+  RY.HowTo.unregister('dh1'); RY.HowTo.unregister('dh2'); menu().sel = 'campaign'; run(3);
+  must(ids().length === 6 && RY.Main.rects().length === 6, 'dummy menu items not removed');
+  pick('howto'); must(!RY.Main.rects().some((r) => r.id === 'next'), 'page arrows still shown after removing sections'); key('Escape'); menu().sel = 'campaign';
+}
 // Campaign mission 1 via mouse, then quit to menu from the pause overlay
 clickRect('campaign');
 waitFor0('intro', 200);
@@ -148,7 +175,7 @@ must(RY.Main.game.mode === 'campaign' && RY.Main.sim.mode === 'campaign', 'Campa
 run(20); key('KeyP'); must(RY.Main.paused, 'pause failed'); key('KeyQ'); waitFor0('menu', 100); run(20);
 must(!RY.Main.paused && menu().page === 'main', 'Q did not quit to the menu');
 // Director's Cut mission 1 via Mission Select, every ability
-key('ArrowDown'); key('ArrowDown'); key('ArrowDown'); key('Enter'); must(menu().page === 'missions', 'reopen Mission Select');
+pick('missions'); must(menu().page === 'missions', 'reopen Mission Select');
 key('ArrowUp'); key('ArrowUp'); key('ArrowRight'); must(menu().mode === 'director', 'toggle to Director\'s Cut'); key('ArrowDown'); key('Enter');
 waitFor0('intro', 200); waitFor0('play', 400);
 must(RY.Main.game.mode === 'director' && RY.Main.sim.mode === 'director', "Director's Cut did not start");
@@ -236,14 +263,14 @@ waitFor('menu', 200); run(20);
   const key = (code) => fire('keydown', 'window', { code });
   const fakeFile = { name: 'a-very-long-soundtrack-file-name-for-truncation.wav', type: 'audio/wav' };
   run(40); if (RY.Main.state !== 'menu') throw new Error('expected menu for track test');
-  key('ArrowUp'); run(2); key('Enter'); run(2); if (menu().page !== 'sound') throw new Error('sound page for track test');
+  pick('sound'); if (menu().page !== 'sound') throw new Error('sound page for track test');
   picker.files = [fakeFile]; key('KeyL');
   if (!picker.clicks) throw new Error('L did not open the picker');
   const el = audioEls[audioEls.length - 1];
   if (!el || !el.loop || RY.Audio.trackName() !== fakeFile.name) throw new Error('custom track not loaded');
   run(30);
   if (!el.paused) throw new Error('custom track plays on title');
-  key('Escape'); run(2); key('ArrowDown'); run(2); key('Enter'); waitFor('intro', 200); waitFor('play', 400);
+  key('Escape'); run(2); pick('campaign'); waitFor('intro', 200); waitFor('play', 400);
   run(5);
   if (el.paused) throw new Error('custom track not playing in play state');
   key('KeyM'); run(2); if (!el.muted) throw new Error('mute not applied to custom track'); key('KeyM'); run(2);

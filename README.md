@@ -102,3 +102,11 @@ node test/coop.mjs    # two-player rules + host/guest sessions over an in-memory
 node test/coop_live.mjs   # two headless Chromium instances, real PeerJS signalling and WebRTC (needs internet;
                           # finds Playwright's chrome-headless-shell, or pass its path as the first argument)
 ```
+
+## Adding a menu entry / How to Play section
+
+`js/menu_registry.js` loads right after `config.js`, so any feature file can register itself without touching `main.js`:
+
+- `RY.Menu.register({ id, label, sub, order, enter, badge })` adds a main-menu row. `enter()` runs when it is chosen; `badge()` (optional) returns the right-aligned text. Rows are sorted by `order` (built-ins: Campaign 10, Director's Cut 20, Co-op 30, Mission Select 80, How to Play 90, Sound 100; use 40-70 for new modes). Up to 10 rows fit; the card shrinks rows automatically past 6.
+- `RY.HowTo.register({ id, title, order, draw(ctx, x, y, w) })` adds a How to Play section; `draw` paints from the top `y` and returns the height used. Sections flow through two columns and extra pages (Left/Right or the arrows). Helpers: `RY.HowTo.heading/line/note`.
+- `unregister(id)` exists on both. Tests should select a menu item by id (`menu().sel === id`), never by counting key presses (see `pick()` in `test/boot.mjs`).
