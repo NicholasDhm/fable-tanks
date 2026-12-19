@@ -433,14 +433,14 @@
     lifeIcons(mid + 40, cy + 215, game.lives);
   }
 
-  function drawTally(kills, cx, y) {
+  function drawTally(kills, cx, y, maxW) {
     const types = Object.keys(kills);
     if (!types.length) { R.text(ctx, 'No hostiles recorded', cx, y + 10, { size: 16, align: 'center', color: 'rgba(20,27,43,0.5)', weight: 'normal' }); return; }
-    const gap = 78, x0 = cx - ((types.length - 1) * gap) / 2;
+    const gap = Math.min(78, (maxW || 500) / types.length), x0 = cx - ((types.length - 1) * gap) / 2, k = Math.min(1, gap / 56);
     types.forEach((tp, i) => {
       const def = RY.TANKS[tp], x = x0 + i * gap;
-      R.drawTank(ctx, { x, y: y + 6, r: Math.min(def.r, 14) * 0.95, hull: 0, turret: -0.4, def, type: tp, recoil: 0, tread: 0, hp: def.hp, maxHp: def.hp, alive: true }, true);
-      R.text(ctx, `x${kills[tp]}`, x, y + 42, { size: 17, align: 'center', color: P.ink });
+      R.drawTank(ctx, { x, y: y + 6, r: Math.min(def.r, 14) * 0.95 * k, hull: 0, turret: -0.4, def, type: tp, recoil: 0, tread: 0, hp: def.hp, maxHp: def.hp, alive: true }, true);
+      R.text(ctx, `x${kills[tp]}`, x, y + 42, { size: Math.round(17 * Math.max(k, 0.8)), align: 'center', color: P.ink });
     });
   }
 
@@ -471,7 +471,7 @@
     card(x, y, w, h);
     R.text(ctx, `MISSIONS CLEARED: ${game.cleared} / ${TOTAL}`, LW / 2, y + 52, { size: 24, align: 'center', color: P.ink });
     R.text(ctx, 'HOSTILES DESTROYED', LW / 2, y + 88, { size: 14, align: 'center', color: 'rgba(20,27,43,0.55)' });
-    drawTally(game.kills, LW / 2, y + 112);
+    drawTally(game.kills, LW / 2, y + 112, w - 70);
     if (stateT > 40 && ((stateT / 30) | 0) % 2 === 0) R.text(ctx, 'Click or Enter to return to the menu', LW / 2, y + h - 22, { size: 14, align: 'center', color: 'rgba(20,27,43,0.55)', weight: 'normal' });
   }
 

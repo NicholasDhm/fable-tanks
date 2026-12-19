@@ -409,7 +409,7 @@
       api().card(x, y, cw, ch);
       R().text(ctx, `MISSIONS CLEARED: ${info.cleared || 0} / ${TOTAL}`, mid, y + 52, { size: 24, align: 'center', color: P.ink });
       R().text(ctx, 'HOSTILES DESTROYED', mid, y + 88, { size: 14, align: 'center', color: 'rgba(20,27,43,0.55)' });
-      api().drawTally(info.kills || {}, mid, y + 112);
+      api().drawTally(info.kills || {}, mid, y + 112, cw - 70);
       perPlayer(ctx, mid, y + 196, info.pk || [0, 0]);
       if (t > 40 && ((t / 30) | 0) % 2 === 0) R().text(ctx, guest ? 'Waiting for host' + dots() : 'Click or Enter to return to the menu', mid, y + ch - 18, { size: 14, align: 'center', color: 'rgba(20,27,43,0.55)', weight: 'normal' });
     }
