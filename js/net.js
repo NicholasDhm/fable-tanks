@@ -58,7 +58,7 @@
   // ---------- link: { send(ch, msg), close(), onmessage(ch, msg), onclose(reason), stats } over two data channels ----------
   // 'ctl' is reliable and ordered (control + FX events); 'fast' is unordered with maxRetransmits 0 (snapshots + inputs).
   function rtcLink(pc, chans) {
-    const link = { onmessage: null, onclose: null, open: true, stats: { out: 0, in: 0, outMsgs: 0, inMsgs: 0, outBytes: {}, inBytes: {} } };
+    const link = { onmessage: null, onclose: null, open: true, stats: { out: 0, in: 0, outMsgs: 0, inMsgs: 0, outBytes: {}, inBytes: {}, outN: {}, inN: {} } };
     const st = link.stats;
     let done = false;
     const finish = (why) => {
@@ -75,7 +75,7 @@
         st.in += s.length; st.inMsgs++;
         let m;
         try { m = JSON.parse(s); } catch (e) { return; }
-        st.inBytes[m[0]] = (st.inBytes[m[0]] || 0) + s.length;
+        st.inBytes[m[0]] = (st.inBytes[m[0]] || 0) + s.length; st.inN[m[0]] = (st.inN[m[0]] || 0) + 1;
         if (link.onmessage) link.onmessage(k, m);
       };
       ch.onclose = () => finish('closed');
@@ -86,7 +86,7 @@
       if (done || !ch || ch.readyState !== 'open') return false;
       if (k === 'fast' && ch.bufferedAmount > 65536) return false;
       const s = JSON.stringify(m);
-      st.out += s.length; st.outMsgs++; st.outBytes[m[0]] = (st.outBytes[m[0]] || 0) + s.length;
+      st.out += s.length; st.outMsgs++; st.outBytes[m[0]] = (st.outBytes[m[0]] || 0) + s.length; st.outN[m[0]] = (st.outN[m[0]] || 0) + 1;
       try { ch.send(s); } catch (e) { return false; }
       return true;
     };
@@ -232,14 +232,14 @@
     const rng = o.rng || Math.random, lat = o.latency || 0, jit = o.jitter || 0, loss = o.loss || 0;
     const q = [];
     let now = 0, cut = false, seq = 0;
-    const mk = (name) => ({ name, onmessage: null, onclose: null, open: true, lastCtl: 0, stats: { out: 0, in: 0, outMsgs: 0, inMsgs: 0, outBytes: {}, inBytes: {}, dropped: 0 } });
+    const mk = (name) => ({ name, onmessage: null, onclose: null, open: true, lastCtl: 0, stats: { out: 0, in: 0, outMsgs: 0, inMsgs: 0, outBytes: {}, inBytes: {}, outN: {}, inN: {}, dropped: 0 } });
     const a = mk('a'), b = mk('b');
     a.peer = b; b.peer = a;
     for (const l of [a, b]) {
       l.send = (k, m) => {
         if (!l.open) return false;
         const s = JSON.stringify(m), st = l.stats;
-        st.out += s.length; st.outMsgs++; st.outBytes[m[0]] = (st.outBytes[m[0]] || 0) + s.length;
+        st.out += s.length; st.outMsgs++; st.outBytes[m[0]] = (st.outBytes[m[0]] || 0) + s.length; st.outN[m[0]] = (st.outN[m[0]] || 0) + 1;
         if (cut) return true;
         let at = now + lat + rng() * jit;
         if (k === 'fast') { if (rng() < loss) { st.dropped++; return true; } }
@@ -262,7 +262,7 @@
         if (!to.open) continue;
         to.stats.in += e.s.length; to.stats.inMsgs++;
         const m = JSON.parse(e.s);
-        to.stats.inBytes[m[0]] = (to.stats.inBytes[m[0]] || 0) + e.s.length;
+        to.stats.inBytes[m[0]] = (to.stats.inBytes[m[0]] || 0) + e.s.length; to.stats.inN[m[0]] = (to.stats.inN[m[0]] || 0) + 1;
         if (to.onmessage) to.onmessage(e.k, m);
       }
     }

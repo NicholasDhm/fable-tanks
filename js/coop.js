@@ -229,6 +229,7 @@
       if (!this.connected) return;
       this.connected = false;
       try { this.link.close(); } catch (e) { /* ignore */ }
+      this.deliver(this.evq); this.evq = [];
       if (!this.over) this.over = 'lost';
       this.notes.push({ type: 'hostLeft', why });
     },
