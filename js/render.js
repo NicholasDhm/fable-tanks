@@ -7,7 +7,7 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 
-  R.reset = function () { fx.parts.length = 0; fx.decals.length = 0; fx.marks.length = 0; fx.ghosts.length = 0; fx.shake = 0; fx.flash = 0; fx.last = {}; };
+  R.reset = function () { fx.parts.length = 0; fx.decals.length = 0; fx.marks.length = 0; fx.ghosts.length = 0; fx.shake = 0; fx.flash = 0; fx.last = {}; if (RY.RenderLumen) RY.RenderLumen.reset(); };
 
   function rr(ctx, x, y, w, h, r) {
     ctx.beginPath();
@@ -179,7 +179,7 @@
           break;
         case 'pipLost': spark(e.x, e.y, 14, '#53f0d8', 4, 16); ring(e.x, e.y, 50, '83,240,216', 14); fx.shake = Math.max(fx.shake, 6); fx.flash = Math.max(fx.flash, 0.18); break;
         case 'pipGain': spark(e.x, e.y, 8, '#53f0d8', 2.4, 16); break;
-        default: break;
+        default: if (RY.RenderLumen) RY.RenderLumen.consume(e, sim); break;
       }
     }
   };
@@ -231,6 +231,7 @@
       }
     }
     for (const s of sim.shells) if (fx.time % 2 === 0) fx.parts.push({ kind: 'smoke', x: s.x - s.vx * 0.5, y: s.y - s.vy * 0.5, vx: 0, vy: 0, life: 20, max: 20, size: 3, drag: 1, thin: true });
+    if (RY.RenderLumen) RY.RenderLumen.update(sim);
   };
 
   function drawTank(ctx, t) {
@@ -665,6 +666,7 @@
     ctx.fillStyle = 'rgba(8,12,24,0.28)';
     for (const m of fx.marks) { ctx.globalAlpha = Math.min(1, m.life / 160); ctx.fillRect(m.x - 1.5, m.y - 1.5, 3, 3); }
     ctx.globalAlpha = 1;
+    if (RY.RenderLumen) RY.RenderLumen.drawFloor(ctx, sim);
 
     for (const m of sim.mortars) {
       const k = m.t / m.dur;
@@ -679,9 +681,10 @@
       if (g.fold) { const k = 1 - g.life / g.max; drawGhost(ctx, g, 0.75 * (1 - k * k), 1 + k * 0.5, Math.max(0.06, 1 - k * 1.8)); }
       else drawGhost(ctx, g, 0.3 * (g.life / g.max), 1, 1);
     }
-    let pl = null;
+    let pl = null, plL = null;
     for (const t of sim.tanks) {
       if (!t.alive) continue;
+      if (t === sim.player && RY.RenderLumen && RY.RenderLumen.owns(t)) { plL = t; continue; }
       if (t === sim.player && t.xf > 0) { pl = t; continue; }
       drawTank(ctx, t);
     }
@@ -692,6 +695,7 @@
       ctx.strokeStyle = '#2a2f3d'; ctx.lineWidth = 1; ctx.stroke();
     }
     if (pl) drawPlayerColossus(ctx, pl);
+    if (plL) RY.RenderLumen.drawPlayer(ctx, plL, sim);
     drawGrapple(ctx, sim);
     for (const m of sim.mortars) {
       const k = m.t / m.dur, gx = m.x + (m.tx - m.x) * k, gy = m.y + (m.ty - m.y) * k, h = Math.sin(k * Math.PI) * 110;
@@ -700,6 +704,7 @@
       ctx.strokeStyle = '#58305f'; ctx.lineWidth = 1.5; ctx.stroke();
     }
 
+    if (RY.RenderLumen) RY.RenderLumen.drawAbove(ctx, sim);
     for (const p of fx.parts) {
       if (p.delay > 0 || p.kind === 'cb') continue;
       const a = Math.max(0, p.life / p.max);
@@ -756,6 +761,7 @@
       }
     }
     ctx.restore();
+    if (RY.RenderLumen) RY.RenderLumen.drawScreen(ctx, sim);
     if (fx.flash > 0.01) { ctx.fillStyle = `rgba(255,250,235,${Math.min(1, fx.flash)})`; ctx.fillRect(0, HUD, COLS * CELL, ROWS * CELL); }
   };
 
@@ -794,6 +800,7 @@
   }
 
   R.drawCrosshair = function (ctx, p, mx, my) {
+    if (p && p.alive && RY.RenderLumen && RY.RenderLumen.reticle(ctx, p, mx, my)) return;
     if (p && p.alive && p.xf >= 1) { drawReticle(ctx, p, mx, my); return; }
     ctx.save(); ctx.translate(0, HUD);
     if (p && p.alive) {
@@ -813,6 +820,7 @@
     ctx.fillStyle = K.coral; rr(ctx, 276, 12, 118, 24, 5); ctx.fill();
     ctx.fillStyle = K.cream; rr(ctx, 278, 14, 114, 20, 4); ctx.fill();
     R.text(ctx, "DIRECTOR'S CUT", 335, 29, { size: 12, align: 'center', color: K.coralD });
+    if (RY.RenderLumen && RY.RenderLumen.hud(ctx, p)) return;
     const col = p.xf >= 1, W = COLS * CELL;
     const slots = [
       { key: 'F', name: col ? 'FOLD' : 'COLOSSUS', cd: 0, on: !p.jump && !p.grap && !(p.xf > 0 && p.xf < 1), icon: 'xf' },

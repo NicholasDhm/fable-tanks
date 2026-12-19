@@ -66,7 +66,7 @@
       setState('intro');
       A.music(null);
       A.setTread(0);
-      A.setPower(false);
+      A.setPower(false); A.setLumen(false); A.lumenLoop(0, 0);
       A.jingle('intro');
     };
     if (withTransition) go(kind || 'slide', start); else start();
@@ -129,7 +129,9 @@
         case 'grappleAttach': case 'crush': A.sfx('clank'); break;
         case 'pipLost': A.sfx('pipLost'); break;
         case 'pipGain': A.sfx('pipGain'); break;
-        default: break;
+        case 'lumenXf': A.sfx('lumenXf', { dir: e.dir }); break;
+        case 'lumenBeamStart': A.sfx('lumenBeamStart'); hitStop = 2; break;
+        default: if (e.type.startsWith('lumen')) A.sfx(e.type, e); break;
       }
     }
   }
@@ -143,18 +145,21 @@
   function updatePlay() {
     if (I.take('pause')) { paused = !paused; A.sfx('ui'); if (paused) A.setTread(0); }
     if (paused) {
+      A.lumenLoop(0, 0);
       if (I.take('quit')) quitToMenu();
       return;
     }
     const ax = I.axis(), m = I.mouse;
     if (hitStop > 0) { hitStop--; return; }
-    const input = { mx: ax.x, my: ax.y, ax: m.x, ay: m.y - HUD, fire: I.firing(), mine: I.take('mine'), jump: I.take('jump'), tele: I.take('tele'), grapple: I.take('grapple'), xf: I.take('xf') };
+    const input = { mx: ax.x, my: ax.y, ax: m.x, ay: m.y - HUD, fire: I.firing(), mine: I.take('mine'), jump: I.take('jump'), tele: I.take('tele'), grapple: I.take('grapple'), xf: I.take('xf'), lumen: I.take('lumen') };
     S.step(sim, sim.status === 'play' ? input : { mx: 0, my: 0 });
     R.consume(sim.events, sim);
     playAudio(sim.events);
     R.update(sim);
     const pl = sim.player;
     A.setPower(sim.status === 'play' && pl.alive && pl.form === 'colossus');
+    A.setLumen(sim.status === 'play' && pl.alive && pl.form === 'lumen');
+    A.lumenLoop(pl.alive && pl.chg > 0 ? pl.chg / RY.LU.LANCE.charge : 0, pl.alive && pl.beam ? 1 : 0);
     if (pl.grap && pl.grap.state === 'reel') A.sfx('reel', { k: Math.min(1, pl.grap.reelT / 40) });
 
     if (--dangerT <= 0) { dangerT = 20; A.setDanger(dangerLevel()); }
@@ -168,7 +173,7 @@
     if (sim.status === 'play') return;
     endT++;
     if (endT === 1) {
-      A.music(null); A.setTread(0); A.setPower(false);
+      A.music(null); A.setTread(0); A.setPower(false); A.setLumen(false); A.lumenLoop(0, 0);
       if (sim.status === 'won') {
         game.cleared++; game.extra = false;
         if (game.cleared % C.EXTRA_LIFE_EVERY === 0) { game.lives++; game.extra = true; }
@@ -285,7 +290,7 @@
   function enterMenu() {
     paused = false; setState('menu'); I.clear();
     menu.page = 'main'; menu.sel = 'campaign'; menu.t = 0; menu.hl = {}; menu.px = I.mouse.x; menu.py = I.mouse.y;
-    A.music('title'); A.setTread(0); A.setPower(false);
+    A.music('title'); A.setTread(0); A.setPower(false); A.setLumen(false); A.lumenLoop(0, 0);
   }
 
   function quitToMenu() {

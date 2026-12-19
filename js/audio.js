@@ -6,7 +6,7 @@
   const layer = {};
   const last = {};
   let track = null, wantTrack = false, trackPending = false;
-  let mode = null, danger = 0, step = 0, nextTime = 0, powerOn = false, powerUntil = 0;
+  let mode = null, danger = 0, step = 0, nextTime = 0, powerOn = false, powerUntil = 0, lumenOn = false, lumenUntil = 0;
   try { muted = localStorage.getItem('ry_muted') === '1'; } catch (e) { /* file:// may block storage */ }
 
   const BPM = 124, STEP = 60 / BPM / 4;
@@ -76,7 +76,7 @@
       noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-      for (const n of ['kick', 'hat', 'snare', 'bass', 'chord', 'lead', 'counter', 'power']) {
+      for (const n of ['kick', 'hat', 'snare', 'bass', 'chord', 'lead', 'counter', 'power', 'lumen']) {
         layer[n] = ctx.createGain(); layer[n].gain.value = 0; layer[n].connect(musicBus);
       }
       treadGain = ctx.createGain(); treadGain.gain.value = 0; treadGain.connect(sfxBus);
@@ -104,7 +104,8 @@
     else if (mode === 'game') t = { kick: 0.3 + 0.7 * c(d * 4), hat: 0.4 + 0.6 * c(d * 3), snare: c((d - 0.2) * 3), bass: 0.75, chord: c((d - 0.1) * 3), lead: c((d - 0.3) * 3), counter: c((d - 0.55) * 3), power: powerOn ? 1 : 0 };
     else if (mode === 'title') t = { kick: 0, hat: 0.45, snare: 0, bass: 0.55, chord: 0, lead: 0.85, counter: 0.6, power: 0 };
     else t = { kick: 0, hat: 0, snare: 0, bass: 0, chord: 0, lead: 0, counter: 0, power: 0 };
-    for (const n in layer) layer[n].gain.setTargetAtTime(t[n], now(), n === 'power' ? 0.25 : 0.35);
+    t.lumen = !track && mode === 'game' && lumenOn ? 1 : 0;
+    for (const n in layer) layer[n].gain.setTargetAtTime(t[n], now(), n === 'power' ? 0.25 : n === 'lumen' ? 0.6 : 0.35);
   }
 
   A.music = function (m) {
@@ -117,6 +118,12 @@
     if (on === powerOn) return;
     powerOn = on;
     if (ctx) { powerUntil = now() + 1.8; applyLayers(); }
+  };
+  // extra shimmering layer while the Lumen is formed (see audio_lumen.js)
+  A.setLumen = function (on) {
+    if (on === lumenOn) return;
+    lumenOn = on;
+    if (ctx) { lumenUntil = now() + 3; applyLayers(); }
   };
   A.setDanger = function (d) {
     if (Math.abs(d - danger) < 0.02) return;
@@ -163,6 +170,7 @@
       if (i === 10 || i === 15) noise(layer.power, t, 0.05, 0.25, { type: 'bandpass', freq: 3200 });
       if (i % 2 === 1) noise(layer.power, t, 0.03, 0.14, { type: 'highpass', freq: 8000 });
     }
+    if (!title && (lumenOn || t < lumenUntil) && A.lumenStep) A.lumenStep(layer.lumen, ch, i, t);
     // counter-melody
     for (const [cs, ci, cl] of COUNTER) if (cs === i) tone(layer.counter, 'triangle', mtof(ch.stab[ci] + 12), t, cl * STEP, 0.16);
   }
@@ -272,7 +280,7 @@
         break;
       case 'pipLost': tone(B, 'triangle', 820, t, 0.2, 0.3, { slide: 220 }); noise(B, t, 0.12, 0.4, { freq: 2200, freqEnd: 300 }); break;
       case 'pipGain': tone(B, 'sine', 660, t, 0.08, 0.2); tone(B, 'sine', 990, t + 0.07, 0.14, 0.2); break;
-      default: break;
+      default: if (A.lumenSfx && name.startsWith('lumen')) A.lumenSfx(name, o); break;
     }
   };
 
@@ -350,4 +358,5 @@
   };
 
   A.dispose = function () { if (timer) clearInterval(timer); };
+  A.kit = { tone, noise, now, mtof, throttle, STEP, get ctx() { return ctx; }, get sfxBus() { return sfxBus; }, get noiseBuf() { return noiseBuf; } };
 })();
