@@ -190,7 +190,7 @@
   }
 
   function update() {
-    A.syncTrack(state === 'play' && !paused && !trans);
+    A.syncTrack(((state === 'play' && !paused) || (state === 'coop' && RY.Coop.inPlay())) && !trans);
     if (notice && --notice.t <= 0) notice = null;
     const confirm = I.take('confirm');
     if (I.take('mute')) A.toggleMute();
@@ -221,6 +221,7 @@
         if (stateT >= 150 || (confirm && stateT > 25)) { setState('play'); paused = false; A.music('game'); A.setDanger(dangerLevel()); I.clear(); }
         break;
       case 'play': updatePlay(); break;
+      case 'coop': RY.Coop.update(); break;
       case 'clear':
         R.update(sim);
         if (stateT === 70 && clearInfo && clearInfo.extra) A.jingle('extraLife');
@@ -248,6 +249,7 @@
   const MAIN = [
     { id: 'campaign', label: 'Campaign', sub: 'The full yard, 24 missions' },
     { id: 'director', label: "Director's Cut", sub: 'Same yard, with the paper Colossus' },
+    { id: 'coop', label: 'Co-op Online', sub: 'Campaign for two, on two computers' },
     { id: 'missions', label: 'Mission Select', sub: 'Replay any mission you have reached' },
     { id: 'howto', label: 'How to Play', sub: 'Controls and hostiles' },
     { id: 'sound', label: 'Sound', sub: 'Mute and custom music' }
@@ -262,7 +264,7 @@
 
   function menuRects() {
     switch (menu.page) {
-      case 'main': return MAIN.map((it, i) => ({ id: it.id, x: 300, y: 204 + i * 66, w: 440, h: 56 }));
+      case 'main': return MAIN.map((it, i) => ({ id: it.id, x: 300, y: 196 + i * 60, w: 440, h: 54 }));
       case 'sound': return [{ id: 'mute', x: 300, y: 236, w: 440, h: 56 }, { id: 'load', x: 300, y: 304, w: 440, h: 56 }, { id: 'clear', x: 300, y: 372, w: 440, h: 56 }, { id: 'back', x: 300, y: 482, w: 440, h: 46 }];
       case 'howto': return [{ id: 'back', x: 60, y: 610, w: 120, h: 38 }];
       default: {
@@ -308,6 +310,7 @@
 
   function activate(id) {
     if (id === 'campaign' || id === 'director') { startRun(id, 0); return; }
+    if (id === 'coop') { A.init(); A.sfx('ui'); go('fade', () => { setState('coop'); RY.Coop.open(); }); return; }
     if (id === 'missions' || id === 'howto' || id === 'sound') { A.sfx('ui'); setPage(id); return; }
     if (id === 'back') { menuBack(); return; }
     if (id === 'mute') { A.toggleMute(); A.sfx('ui'); return; }
@@ -470,8 +473,8 @@
   }
 
   function drawMenuMain(rects) {
-    card(250, 150, 540, 400);
-    R.text(ctx, 'MENU', LW / 2, 188, { size: 16, align: 'center', color: 'rgba(20,27,43,0.5)' });
+    card(250, 150, 540, 418);
+    R.text(ctx, 'MENU', LW / 2, 184, { size: 16, align: 'center', color: 'rgba(20,27,43,0.5)' });
     rects.forEach((r, i) => {
       const it = MAIN[i], b = it.id === 'campaign' ? bests.campaign : it.id === 'director' ? bests.director : 0;
       menuRow(r, it.label, it.sub, b ? `best ${b} / ${TOTAL}` : '');
@@ -622,6 +625,7 @@
       case 'menu': drawMenu(); break;
       case 'intro': drawIntro(); break;
       case 'play': drawPlay(); break;
+      case 'coop': RY.Coop.draw(ctx); break;
       case 'clear': drawClear(); break;
       case 'gameover': drawEndScreen('GAME OVER', P.coralDark, 'The yard claims another tank.'); break;
       case 'victory': drawEndScreen('VICTORY', P.gold, `All ${TOTAL} missions cleared.`); break;
@@ -629,7 +633,7 @@
     }
     drawTrans();
     if (notice) R.text(ctx, notice.text, LW / 2, LH - 24, { size: 18, align: 'center', color: P.coral, shadow: 'rgba(8,12,24,0.8)', sd: 2 });
-    canvas.style.cursor = state === 'play' && !paused ? 'none' : 'default';
+    canvas.style.cursor = (state === 'play' && !paused) || (state === 'coop' && RY.Coop.hideCursor()) ? 'none' : 'default';
   }
 
   function frame(ts) {
@@ -647,6 +651,7 @@
     window.addEventListener('resize', fit);
     I.attach(canvas);
     I.onKey = (code) => {
+      if (state === 'coop') { RY.Coop.onKey(code); return; }
       if (state !== 'title' && !(state === 'menu' && menu.page === 'sound') && !(state === 'play' && paused)) return;
       if (code === 'KeyL') pickTrack();
       else if (code === 'KeyK') A.clearTrack();
@@ -663,6 +668,10 @@
     window.requestAnimationFrame(frame);
   }
 
-  RY.Main = { start, rects: menuRects, get menu() { return menu; }, get bests() { return bests; }, get state() { return state; }, get game() { return game; }, get paused() { return paused; }, get sim() { return sim; } };
+  const coopApi = {
+    go, enterMenu, card, dim, ease, lifeIcons, drawTally, playAudio, updateDemo,
+    notify(text) { notice = { text, t: 300 }; }, get demo() { return demo; }, get bests() { return bests; }
+  };
+  RY.Main = { start, coopApi, rects: menuRects, get menu() { return menu; }, get bests() { return bests; }, get state() { return state; }, get game() { return game; }, get paused() { return paused; }, get sim() { return sim; } };
   start();
 })();

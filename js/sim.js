@@ -63,12 +63,43 @@
     };
     sim.player = addTank(sim, 'player', (lv.player.cx + 0.5) * CELL, (lv.player.cy + 0.5) * CELL, 'p');
     Object.assign(sim.player, { form: 'tank', xfT: 0, xf: 0, armor: DC.ARMOR, armorT: 0, cdMissile: 0, cdJump: 0, cdTele: 0, cdGrap: 0, jump: null, grap: null, teleT: 0 });
+    sim.players = [sim.player];
+    if (opts.players === 2) {
+      const c = spawnBeside(lv), p2 = addTank(sim, 'player', (c.cx + 0.5) * CELL, (c.cy + 0.5) * CELL, 'p');
+      p2.def = RY.TANKS.player2; p2.slot = 1;
+      Object.assign(p2, { form: 'tank', xfT: 0, xf: 0, armor: DC.ARMOR, armorT: 0, cdMissile: 0, cdJump: 0, cdTele: 0, cdGrap: 0, jump: null, grap: null, teleT: 0 });
+      sim.players.push(p2);
+    }
     for (const e of lv.enemies) {
       const t = addTank(sim, e.type, (e.cx + 0.5) * CELL, (e.cy + 0.5) * CELL, 'e');
       t.grace = C.GRACE;
       t.turret = t.hull = Math.atan2(sim.player.y - t.y, sim.player.x - t.x);
     }
     return sim;
+  }
+
+  // co-op: nearest floor cell to the level's player spawn that is reachable from it and holds no spawn
+  function spawnBeside(lv) {
+    const g = lv.grid, P = lv.player, taken = new Set(lv.enemies.map((e) => e.cy * COLS + e.cx));
+    const seen = new Set([P.cy * COLS + P.cx]), q = [[P.cx, P.cy]];
+    while (q.length) {
+      const [x, y] = q.shift();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy, k = ny * COLS + nx;
+        if (nx < 1 || ny < 1 || nx >= COLS - 1 || ny >= ROWS - 1 || seen.has(k) || g[ny][nx] !== TT.FLOOR) continue;
+        seen.add(k); q.push([nx, ny]);
+      }
+    }
+    let best = null, bd = 1e9;
+    for (let r = 1; r < 6 && !best; r++) {
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const cx = P.cx + dx, cy = P.cy + dy, k = cy * COLS + cx, d = dx * dx + dy * dy - (dx > 0 ? 0.2 : dx < 0 ? 0.1 : 0) - (dy > 0 ? 0.01 : 0);
+        if (!seen.has(k) || taken.has(k) || d >= bd) continue;
+        bd = d; best = { cx, cy };
+      }
+    }
+    return best || { cx: P.cx, cy: P.cy };
   }
 
   function addTank(sim, type, x, y, team) {
@@ -206,7 +237,7 @@
 
   function damageTank(sim, t, dmg) {
     if (!t.alive || t.iframes > 0) return;
-    if (t === sim.player) {
+    if (t.team === 'p') {
       if (sim.invulnerable || untouchable(t) || busy(t)) return;
       if (active(sim, t)) {
         t.armor--; t.iframes = DC.HIT_IFRAMES;
@@ -221,7 +252,7 @@
     }
     t.alive = false;
     if (t.team === 'e') sim.kills[t.type] = (sim.kills[t.type] || 0) + 1;
-    sim.events.push({ type: 'tankDestroyed', id: t.id, tankType: t.type, team: t.team, x: t.x, y: t.y, boss: !!t.def.boss, color: t.def.color });
+    sim.events.push({ type: 'tankDestroyed', id: t.id, tankType: t.type, team: t.team, x: t.x, y: t.y, boss: !!t.def.boss, color: t.def.color, by: sim.cause || 0 });
     if (t.def.splits) spawnMites(sim, t);
   }
 
@@ -247,6 +278,7 @@
   function detonateMine(sim, m, immune) {
     if (!m.alive) return;
     m.alive = false;
+    sim.cause = m.owner;
     explode(sim, m.x, m.y, C.MINE.blast, { dmg: 2, walls: true, immune });
   }
 
@@ -286,6 +318,7 @@
           }
           s.alive = false;
           sim.events.push({ type: 'shellHit', x: s.x, y: s.y });
+          sim.cause = s.owner;
           damageTank(sim, t, 1);
           break;
         }
@@ -318,6 +351,7 @@
       if (++m.t >= m.dur) {
         m.alive = false;
         sim.events.push({ type: 'mortarLand', x: m.tx, y: m.ty });
+        sim.cause = m.owner;
         explode(sim, m.tx, m.ty, C.MORTAR_BLAST, { dmg: 1, walls: false, small: true });
       }
     }
@@ -551,7 +585,7 @@
     if (cmd.mine && t.mineCool <= 0) layMine(sim, t);
   }
 
-  function step(sim, input) {
+  function step(sim, input, input2) {
     sim.events.length = 0;
     sim.tick++;
     const p = sim.player;
@@ -561,17 +595,19 @@
       if (sim.slowOn) sim.slowAcc -= 1;
     }
     if (p.alive) updatePlayer(sim, p, input || {});
+    const p2 = sim.players && sim.players[1];
+    if (p2 && p2.alive) updatePlayer(sim, p2, input2 || {});
     const n = sim.tanks.length;
     for (let i = 0; i < n; i++) {
       const t = sim.tanks[i];
-      if (t.alive && t !== p) updateEnemy(sim, t);
+      if (t.alive && t !== p && t !== p2) updateEnemy(sim, t);
     }
     separateTanks(sim);
     updateShells(sim);
     updateMortars(sim);
     updateMines(sim);
     if (sim.status === 'play') {
-      if (!p.alive) { sim.status = 'lost'; sim.endTick = sim.tick; }
+      if (!p.alive && !(p2 && p2.alive)) { sim.status = 'lost'; sim.endTick = sim.tick; }
       else if (!sim.tanks.some((t) => t.team === 'e' && t.alive)) { sim.status = 'won'; sim.endTick = sim.tick; }
     }
   }
@@ -585,10 +621,10 @@
     return true;
   }
 
-  // Predicts a shell's path including ricochets. `closest` = nearest approach to the player before the path ends.
-  function rayCast(sim, shooter, ang, ric, maxLen) {
+  // Predicts a shell's path including ricochets. `closest` = nearest approach to the target (default: the player) before the path ends.
+  function rayCast(sim, shooter, ang, ric, maxLen, target) {
     maxLen = maxLen || 1500;
-    const STEP = 4, p = sim.player;
+    const STEP = 4, p = target || sim.player;
     let dx = Math.cos(ang) * STEP, dy = Math.sin(ang) * STEP;
     let x = shooter.x + dx * ((shooter.r + 8) / STEP), y = shooter.y + dy * ((shooter.r + 8) / STEP);
     if (solidPx(sim, x, y)) { x = shooter.x; y = shooter.y; }
@@ -619,6 +655,7 @@
 
   RY.Sim = {
     create, step, addTank, spawnShell, fireWeapon, layMine, launchMortar, rayCast, lineClear, solidPx, tileAt, blockCell,
-    wrap, turnToward, shieldCovers, nearestFree, busy, active, untouchable, liveShells, liveMines, mulberry32, damageTank, TAU, WPX, HPX
+    wrap, turnToward, shieldCovers, nearestFree, busy, active, untouchable, liveShells, liveMines, mulberry32, damageTank, TAU, WPX, HPX,
+    drive, resolveWalls, spawnBeside
   };
 })();

@@ -52,15 +52,28 @@
     return path.reverse();
   }
 
-  function scanBank(sim, t, ric) {
-    const p = sim.player, N = 120, off = TAU / N;
+  // nearest living player; sim.player when it is the only one
+  function target(sim, t) {
+    const ps = sim.players;
+    if (!ps || ps.length < 2) return sim.player;
+    let best = null, bd = 1e12;
+    for (const p of ps) {
+      if (!p.alive) continue;
+      const d = (p.x - t.x) * (p.x - t.x) + (p.y - t.y) * (p.y - t.y);
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best || sim.player;
+  }
+
+  function scanBank(sim, t, ric, tgt) {
+    const p = tgt || sim.player, N = 120, off = TAU / N;
     let best = null, bestScore = 1e9;
     for (let i = 0; i < N; i++) {
       const a = i * off - Math.PI;
-      const r = S().rayCast(sim, t, a, ric);
+      const r = S().rayCast(sim, t, a, ric, 0, p);
       if (r.closest > 46) continue;
       for (let k = -6; k <= 6; k++) {
-        const aa = a + (k * off) / 6, rr = k === 0 ? r : S().rayCast(sim, t, aa, ric);
+        const aa = a + (k * off) / 6, rr = k === 0 ? r : S().rayCast(sim, t, aa, ric, 0, p);
         if (rr.hit !== p) continue;
         const score = Math.abs(S().wrap(aa - t.turret)) + rr.bounces * 0.5;
         if (score < bestScore) { bestScore = score; best = { ang: aa, bounces: rr.bounces }; }
@@ -69,10 +82,10 @@
     return best;
   }
 
-  // Does a shot along the turret's current heading end up near the player before hitting itself or an ally?
-  function shotOk(sim, t, ang, tol) {
-    const r = S().rayCast(sim, t, ang, t.def.ric);
-    if (r.hit) return r.hit === sim.player;
+  // Does a shot along the turret's current heading end up near the target before hitting itself or an ally? Any player is a valid hit.
+  function shotOk(sim, t, ang, tol, tgt) {
+    const r = S().rayCast(sim, t, ang, t.def.ric, 0, tgt);
+    if (r.hit) return r.hit.team === 'p';
     return r.closest < tol;
   }
 
@@ -141,13 +154,15 @@
   }
 
   function think(sim, t) {
-    const d = t.def, ai = t.ai, p = sim.player, rng = sim.rng;
+    const d = t.def, ai = t.ai, p = target(sim, t), rng = sim.rng;
     const cmd = { mx: 0, my: 0, aim: t.turret, fire: false, mine: false, mortar: null, speed: 1 };
     if (!ai.init) {
       Object.assign(ai, { init: true, n: 0, base: t.turret, strafe: rng() < 0.5 ? 1 : -1, strafeT: 60 + rng() * 60, path: null, repath: 0,
         scanT: (rng() * 10) | 0, noSol: 0, sol: null, dodgeT: 0, dodgeOn: false, mineT: 120 + rng() * 120, los: false, losT: (rng() * 5) | 0, pg: null, patrolT: 0 });
     }
     ai.n++;
+    if (ai.tid != null && ai.tid !== p.id) ai.losT = 0;
+    ai.tid = p.id;
     if (!p.alive) { if (!d.speed) cmd.aim = ai.base + Math.sin(ai.n * 0.02); return cmd; }
 
     const dx = p.x - t.x, dy = p.y - t.y, dist = Math.hypot(dx, dy);
@@ -208,12 +223,12 @@
       let want = null;
       if (los && (d.burst !== 'fan' || dist < d.fanRange)) want = direct;
       else if (d.bank) {
-        if (--ai.scanT <= 0) { ai.scanT = d.scan || 30; ai.sol = scanBank(sim, t, d.ric); }
+        if (--ai.scanT <= 0) { ai.scanT = d.scan || 30; ai.sol = scanBank(sim, t, d.ric, p); }
         if (ai.sol) { want = ai.sol.ang; ai.noSol = 0; } else ai.noSol++;
       }
       if (want !== null) {
         cmd.aim = want;
-        if (armed && t.cool <= 0 && Math.abs(S().wrap(want - t.turret)) < 0.07 && shotOk(sim, t, t.turret, p.r + 3 + (d.lead ? 22 : 0))) cmd.fire = true;
+        if (armed && t.cool <= 0 && Math.abs(S().wrap(want - t.turret)) < 0.07 && shotOk(sim, t, t.turret, p.r + 3 + (d.lead ? 22 : 0), p)) cmd.fire = true;
       } else if (!d.speed || d.move === 'mirror') cmd.aim = ai.base + Math.sin(ai.n * (d.speed ? 0.02 : 0.012)) * 1.1;
       else cmd.aim = (cmd.mx || cmd.my) ? Math.atan2(cmd.my, cmd.mx) : direct;
     }
@@ -236,5 +251,5 @@
     return cmd;
   }
 
-  RY.AI = { think, astar, scanBank, shotOk };
+  RY.AI = { think, astar, scanBank, shotOk, target };
 })();
