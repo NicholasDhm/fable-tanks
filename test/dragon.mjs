@@ -254,7 +254,9 @@ section('Fire Breath: reach, walls shape the flame');
   const reach = p.dgCone.reach, expect = 1000 - p.dgCone.ox;
   ok(reach >= expect - 10, `the stream reaches ${reach.toFixed(0)}px, the far wall is ${expect.toFixed(0)}px away`);
   run(sim, 20, a);
-  ok(!far.alive, 'a tank at the far end of an open room was not burnt');
+  ok(far.heat > 0, 'a tank at the far end of an open room was not set alight');
+  run(sim, DG.IGNITE, a);
+  ok(!far.alive, 'a tank at the far end of an open room did not burn to death');
   const mouthW = 2 * BR.h0, lumenW = 2 * LU.LANCE.half;
   ok(mouthW > lumenW, `mouth width ${mouthW} not larger than the Lumen beam ${lumenW}`);
   ok(near(mouthW, CELL, 1), 'mouth is not about 1 cell wide');
@@ -268,8 +270,10 @@ section('Fire Breath: reach, walls shape the flame');
   for (let y = 1; y < 15; y++) wall(sim, 10, y);
   const front = dummy(sim, 'sentry', 330, 300), behind = dummy(sim, 'sentry', 560, 300);
   run(sim, 40, a);
-  ok(!front.alive, 'a tank in front of the wall was not burnt');
-  ok(behind.alive, 'a tank directly behind a wall was burnt: walls must block the breath');
+  ok(front.heat > 0, 'a tank in front of the wall was not set alight');
+  ok(behind.alive && !(behind.heat > 0), 'a tank directly behind a wall was set alight: walls must block the breath');
+  run(sim, DG.IGNITE, a);
+  ok(!front.alive && behind.alive && !(behind.heat > 0), 'front tank did not burn down, or the tank behind the wall was hurt');
   ok(p.dgCone.reach < 400 && sim.grid[7][10] === TT.WALL, 'the breath passed through or destroyed a wall');
   // breakable scorched, not destroyed
   wall(sim, 10, 7, TT.BREAK);
@@ -284,8 +288,10 @@ section('Fire Breath: reach, walls shape the flame');
   wall(sim, 10, 7);
   const behind = dummy(sim, 'sentry', 540, 300), up = dummy(sim, 'sentry', 540, 258), dn = dummy(sim, 'sentry', 540, 342);
   run(sim, 40, a);
-  ok(behind.alive, 'the tank behind the pillar was burnt: no flame shadow');
-  ok(!up.alive && !dn.alive, `tanks either side of the pillar: up ${up.alive ? 'alive' : 'burnt'}, down ${dn.alive ? 'alive' : 'burnt'}`);
+  ok(behind.alive && !(behind.heat > 0), 'the tank behind the pillar was set alight: no flame shadow');
+  ok(up.heat > 0 && dn.heat > 0, `tanks either side of the pillar: up ${up.heat}, down ${dn.heat}`);
+  run(sim, DG.IGNITE, a);
+  ok(!up.alive && !dn.alive && behind.alive && !(behind.heat > 0), `tanks either side of the pillar: up ${up.alive ? 'alive' : 'burnt'}, down ${dn.alive ? 'alive' : 'burnt'}, behind ${behind.alive}`);
   // shadow measured
   let shadow = 0, lit = 0;
   for (let y = 240; y <= 360; y += 2) { if (D.inCone(p.dgCone, 540, y, 0)) lit++; else shadow++; }
@@ -309,16 +315,30 @@ section('Fire Breath: reach, walls shape the flame');
   say(`doorway: flame ${wd}px wide in the 2-cell (${gate}px) doorway, ${wn}px just beyond it, ${wo}px in an open room at that distance`);
 }
 {
-  // damage cadence 0.25 s on the Warden, destroys no walls
+  // the Warden burns for 1 s per hit: exactly 1 damage per completed burn under sustained breath, destroys no walls
   const sim = dbare(), p = dragon(sim), a = AIM(1000, 300, { secondaryHeld: true });
   const w = dummy(sim, 'warden', 600, 300), log = [];
   wall(sim, 22, 4, TT.BREAK); wall(sim, 22, 9, TT.WALL);
-  let prev = w.hp;
-  for (let k = 0; k < 60 && w.alive; k++) { S.step(sim, a); if (w.hp !== prev || !w.alive) log.push(sim.tick); prev = w.hp; }
-  ok(log.length === 3 && log[1] - log[0] === BR.tick && log[2] - log[1] === BR.tick, `breath cadence on the Warden ${log.join(',')} (expected every ${BR.tick})`);
+  let prev = w.hp, ign = 0, done = 0;
+  const hp0 = w.hp;
+  for (let k = 0; k < 140 && w.alive; k++) {
+    S.step(sim, a); ign += evs(sim, 'dragonIgnite').length; done += evs(sim, 'dragonBurnDone').length;
+    if (w.hp !== prev || !w.alive) log.push(sim.tick); prev = w.hp;
+  }
+  ok(log.length === 2 && log[1] - log[0] === DG.IGNITE, `breath on the Warden: hits at ${log.join(',')} (expected one every ${DG.IGNITE})`);
+  ok(w.hp === hp0 - 2 && ign === 3 && done === 2, `Warden hp ${hp0} -> ${w.hp}, ignitions ${ign}, burn-outs ${done}`);
+  // stops burning once the breath stops after a burn completed
+  const sim2 = dbare(), p2 = dragon(sim2), w2 = dummy(sim2, 'warden', 600, 300);
+  let n2 = 0; while (!(w2.burnT >= DG.IGNITE - 6) && n2 < 200) { S.step(sim2, a); n2++; }
+  run(sim2, 1, {});
+  let burnsDone = 0; for (let k = 0; k < 10; k++) { S.step(sim2, {}); burnsDone += evs(sim2, 'dragonBurnDone').length; }
+  ok(burnsDone === 1 && w2.hp === hp0 - 1 && !(w2.heat > 0) && w2.alive, `breath stopped mid-burn: burn-outs ${burnsDone}, hp ${w2.hp}, heat ${w2.heat}`);
+  run(sim2, 200, {});
+  ok(w2.hp === hp0 - 1 && !(w2.heat > 0), 'the Warden kept burning after the breath stopped');
+  run(sim, 1, {}); p.dgBr = BR.max;
   run(sim, 120, a);
   ok(sim.grid[4][22] === TT.BREAK && sim.grid[9][22] === TT.WALL, 'breath destroyed a wall');
-  say(`breath damage cadence: Warden hit at ticks ${log.join(', ')} (every ${BR.tick} ticks = 0.25 s)`);
+  say(`breath on the Warden: 1 damage per completed 1 s burn (hits at ticks ${log.join(', ')}), ${ign} ignitions and ${done} burn-outs, stops burning once the breath stops`);
   // shells and mines inside the stream
   const s = shell(sim, 500, 300, 0.05, 0); S.step(sim, a); ok(!sim.shells.includes(s), 'a shell in the breath survived');
   const m = { id: sim.nextId++, x: 700, y: 300, owner: 99, team: 'e', age: 0, alive: true, nextBeep: 60 }; sim.mines.push(m);
@@ -465,8 +485,68 @@ section('Flight');
   run(sim, 30, a);
   ok(p.dgFl >= 1 && p.dgCone && p.dgCone.air, 'no breath from the air');
   ok(Math.hypot(p.dgCone.ox - p.x, p.dgCone.oy - p.y) < 12, 'the air breath does not start under the Dragon');
+  run(sim, DG.IGNITE + 5, a);
   ok(!front.alive && behind.alive, 'air breath: walls do not block it');
   say('breath from the air: starts under the Dragon, strafes the floor, still blocked by walls');
+}
+
+section('Fire Breath: ignites, burns for 1 s, then costs a hit');
+{
+  const a = AIM(1000, 300, { secondaryHeld: true });
+  // a one-hit tank: alive and burning at 0.5 s, dead at 1.0 s (+-1 tick) after first contact
+  const sim = dbare(), p = dragon(sim), t = dummy(sim, 'sentry', 500, 300);
+  const heats = []; let t0 = -1, dead = -1, ign = 0, out = 0, hitEv = 0;
+  for (let k = 0; k < 90; k++) {
+    S.step(sim, a);
+    ign += evs(sim, 'dragonIgnite').length; out += evs(sim, 'dragonBurnDone').length; hitEv += evs(sim, 'dragonBurnHit').length;
+    if (t0 < 0 && t.heat > 0) t0 = sim.tick;
+    if (t.alive && t.heat > 0) heats.push(t.heat);
+    if (dead < 0 && !t.alive) dead = sim.tick - t0;
+    if (k === 0) ok(t.alive && t.heat > 0 && t.heat < 0.05, `no tiny positive heat at ignition (${t.heat})`);
+    if (t0 > 0 && sim.tick - t0 === 30) ok(t.alive && t.heat > 0.45 && t.heat < 0.55, `at 0.5 s: alive ${t.alive}, heat ${t.heat}`);
+  }
+  ok(dead >= DG.IGNITE - 1 && dead <= DG.IGNITE + 1, `died ${dead} ticks after first contact (expected ${DG.IGNITE})`);
+  ok(heats.every((h, i) => i === 0 || h > heats[i - 1]) && heats[0] > 0 && heats[heats.length - 1] > 0.97, `heat not monotonic from >0 to ~1: ${heats[0]} .. ${heats[heats.length - 1]}`);
+  ok(ign === 1 && out === 1 && hitEv === 1, `events: ignite ${ign}, burn-out ${out}, burn hit ${hitEv}`);
+  ok(t.heat === 1 || t.heat === undefined, 'a dead tank kept a partial heat');
+  say(`ignition: tank alive and burning at 0.5 s (heat 0.5), dead ${dead} ticks after first contact (1.0 s); heat rose ${heats[0].toFixed(3)} -> ${heats[heats.length - 1].toFixed(3)} monotonically; ignite/burn-out events once each`);
+  // one tick of flame is enough; the burn runs on after the breath stops, folds back or collapses
+  for (const how of ['release', 'fold', 'collapse']) {
+    const s2 = dbare(), q = dragon(s2), u = dummy(s2, 'sentry', 500, 300);
+    S.step(s2, a); ok(u.heat > 0, `${how}: no ignition on the first tick`);
+    if (how === 'release') S.step(s2, {});
+    else if (how === 'fold') S.step(s2, { formKey: 'dragon' });
+    else { S.step(s2, {}); q.iframes = 0; q.dgEm = 0; S.damageTank(s2, q, 1, 'shell'); }
+    ok(how !== 'fold' || q.form === 'tank', 'fold-back did not happen');
+    ok(how !== 'collapse' || q.form === 'tank', 'collapse did not happen');
+    let d = -1; for (let k = 0; k < 90 && d < 0; k++) { if (how === 'fold' && q.form === 'dragon') break; S.step(s2, {}); if (!u.alive) d = k + 2; }
+    ok(!u.alive && near(d, DG.IGNITE, 3), `${how}: the burning tank died after ${d} ticks (expected ~${DG.IGNITE})`);
+  }
+  say('a single tick of flame ignites; the burn runs to the end after the breath stops, after fold-back and after a collapse');
+  // moves and fires while burning
+  const s3 = dbare(); s3.invulnerable = true; const q3 = dragon(s3), dr = S.addTank(s3, 'drifter', 600, 300, 'e'); dr.grace = 0;
+  const sn = S.addTank(s3, 'sentry', 700, 120, 'e'); sn.grace = 0; sn.hull = sn.turret = Math.PI;
+  S.step(s3, a); const x0 = dr.x, y0 = dr.y; let moved = 0, burnSeen = 0, shot = 0;
+  for (let k = 0; k < 40; k++) { S.step(s3, {}); if (dr.alive && dr.heat > 0) { burnSeen++; moved = Math.max(moved, Math.hypot(dr.x - x0, dr.y - y0)); } }
+  ok(burnSeen > 30 && moved > 3 && !dr.frozen, `a burning tank did not move (moved ${moved.toFixed(1)}px over ${burnSeen} burning ticks, frozen ${dr.frozen})`);
+  const s4 = dbare(); s4.invulnerable = true; const q4 = dragon(s4), gun = S.addTank(s4, 'sentry', 600, 300, 'e'); gun.grace = 0; gun.cool = 0; gun.turret = gun.hull = Math.PI;
+  S.step(s4, AIM(1000, 300, { secondaryHeld: true })); let fired = 0;
+  for (let k = 0; k < 57 && gun.alive; k++) { S.step(s4, {}); if (gun.heat > 0 && s4.shells.some((q) => q.owner === gun.id)) { fired = 99; break; } }
+  ok(fired === 99, 'a burning tank stopped firing');
+  say(`a burning tank keeps driving (${moved.toFixed(0)}px in 40 ticks) and shooting`);
+  // the Warden: 1 hit per second, covered above; the mission is not won while the last enemies burn
+  const s5 = S.create(0, { seed: 3, mode: 'director' }); s5.tanks.length = 1; s5.shells = []; s5.mines = [];
+  for (let y = 1; y < 15; y++) for (let x = 1; x < 25; x++) s5.grid[y][x] = 0;
+  const last = dummy(s5, 'sentry', 500, 300), q5 = dragon(s5);
+  S.step(s5, AIM(1000, 300, { secondaryHeld: true })); run(s5, 40, {});
+  ok(last.alive && last.heat > 0 && s5.status === 'play', `status ${s5.status} while the last enemy burns`);
+  run(s5, 40, {});
+  ok(!last.alive && s5.status === 'won', `status ${s5.status} after the last enemy burned out`);
+  say('the mission is not won while the last enemy is still burning, and is won the tick it burns out');
+  // shells and mines in the flame are still destroyed at once
+  const s6 = dbare(), q6 = dragon(s6), sh = shell(s6, 500, 300, 0.05, 0), mi = { id: s6.nextId++, x: 700, y: 300, owner: 99, team: 'e', age: 0, alive: true, nextBeep: 60 }; s6.mines.push(mi);
+  S.step(s6, a); ok(!s6.shells.includes(sh) && !mi.alive, 'a shell or mine in the flame was not destroyed at once');
+  say('shells and mines in the flame are still destroyed on the first tick');
 }
 
 section('Wing Guard');
@@ -596,7 +676,7 @@ for (let i = 0; i < RY.LEVELS.length; i++) {
       for (const k2 of ['dgEm', 'dgBr', 'dgStam', 'dgFz', 'dg', 'dgGd']) if (!fin(p[k2])) throw new Error(`${label}: non-finite ${k2}`);
       if (p.alive && p.dgFl === 0 && !p.jump && !(p.grap && p.grap.state === 'reel')) {
         const cx = Math.floor(p.x / CELL), cy = Math.floor(p.y / CELL);
-        if (cx < 1 || cy < 1 || cx > 24 || cy > 14 || sim.grid[cy][cx] !== 0) floorBad++;
+        if (!p.bur && (cx < 1 || cy < 1 || cx > 24 || cy > 14 || sim.grid[cy][cx] !== 0)) floorBad++;
       }
       if (sim.status !== 'play' && ++tail > 120) break;
     }

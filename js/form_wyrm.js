@@ -20,7 +20,7 @@
       title: "DIRECTOR'S CUT  -  H: the Wyrm", artX: 56, artY: 54, minHeight: 150,
       lines: [
         ['Passive', 'Constrict: loop over your body'],
-        ['Hold Space', 'Burrow: untouchable, under walls'],
+        ['Space', 'Burrow / surface (tap): untouchable, under walls'],
         ['Click', 'Tail Whip: 360 deg sweep'],
         ['Right-click', 'Sinkhole: swallows enemies'],
         ['', 'Health is 8 body segments: a hit removes one, they regrow over time.'],

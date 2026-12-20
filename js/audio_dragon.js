@@ -4,23 +4,22 @@
   const { tone, noise, mtof, throttle } = K;
   const rnd = (a, b) => a + Math.random() * (b - a);
 
-  // music: low war drums and a brassy riff in open fifths over the built-in progression
+  // music: a warm root-and-fifth drone, a soft plucked chord-tone ostinato and a bell on every other bar start,
+  // all on the built-in progression's own chord tones and 16th-step grid
+  const PLUCK = { 0: 0, 3: 1, 6: 2, 8: 1, 11: 0, 14: 1 };
+  let bars = 0;
   function step(dest, ch, i, t) {
-    const S = K.STEP, root = ch.stab[0];
-    if (i % 8 === 0) {
-      tone(dest, 'sine', mtof(root - 12), t, S * 2.4, 0.2, { slide: mtof(root - 12) * 0.55 });
-      noise(dest, t, 0.09, 0.1, { freq: 500, freqEnd: 150 });
+    const S = K.STEP, r = ch.root, tri = ch.stab;
+    if (i === 0) {
+      bars++;
+      tone(dest, 'sine', mtof(r), t, S * 16, 0.06, { attack: 0.5 });
+      tone(dest, 'sine', mtof(r + 7), t, S * 16, 0.03, { attack: 0.8 });
+      if (bars % 2 === 1) {
+        tone(dest, 'sine', mtof(tri[2] + 12), t, S * 10, 0.03, { attack: 0.01 });
+        tone(dest, 'sine', mtof(tri[2] + 31), t, S * 4, 0.008, { attack: 0.01 });
+      }
     }
-    if (i % 8 === 6 || i === 11) tone(dest, 'sine', mtof(root - 5), t, S * 1.6, 0.14, { slide: mtof(root - 5) * 0.6 });
-    if (i === 0 || i === 8) {
-      for (const n of [root + 12, root + 19]) tone(dest, 'sawtooth', mtof(n), t, S * 7, 0.035, { attack: 0.05, lp: 1200 });
-    }
-    const riff = { 3: 0, 5: 7, 10: 5, 13: 3 };
-    if (riff[i] !== undefined) {
-      const n = root + 24 + riff[i];
-      tone(dest, 'sawtooth', mtof(n), t, S * 1.6, 0.05, { attack: 0.02, lp: 1800 });
-      tone(dest, 'sawtooth', mtof(n + 7), t, S * 1.6, 0.035, { attack: 0.02, lp: 1800 });
-    }
+    if (PLUCK[i] !== undefined) tone(dest, 'triangle', mtof(tri[PLUCK[i]]), t, S * 2.6, 0.04, { lp: 1400 });
   }
 
   const L = { ready: false };
@@ -131,6 +130,7 @@
       case 'dragonBurnHit':
         if (throttle('dgbh', 60)) { noise(B, t, 0.14, 0.35, { type: 'bandpass', freq: 3000, freqEnd: 900 }); tone(B, 'sine', 160, t, 0.12, 0.3, { slide: 70 }); }
         break;
+      case 'dragonIgnite':
       case 'dragonSizzle':
         if (throttle('dgsz', 90)) for (let i = 0; i < 4; i++) noise(B, t + i * 0.02 + rnd(0, 0.02), 0.04, 0.3, { type: 'highpass', freq: rnd(4500, 8000) });
         break;
@@ -175,5 +175,5 @@
     }
   }
 
-  RY.AudioDragon = { music: { tail: 3, tc: 0.5, step }, sfx, loops, hitStop: { dragonFlame: 3, dragonLand: 2 } };
+  RY.AudioDragon = { music: { tail: 1.5, tc: 0.33, step }, sfx, loops, hitStop: { dragonFlame: 3, dragonLand: 2 } };
 })();

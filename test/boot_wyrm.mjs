@@ -144,8 +144,10 @@ hold(0); run(3); release(0); run(4); must(evSeen.has('wyrmWhip'), 'click did not
 hold(2); release(2); run(4); must(evSeen.has('wyrmHole'), 'right-click did not open a sinkhole'); run(200);
 key('ShiftLeft'); key('KeyE'); run(4); must(!p.whip && p.cdHole > 0, 'Shift/E did something');
 // burrow and erupt
-keyDown('Space'); keyDown('KeyD'); run(30); must(p.bur && evSeen.has('wyrmDive'), 'Space did not burrow'); keyUp('KeyD'); keyUp('Space'); run(6);
-must(!p.bur && evSeen.has('wyrmErupt'), 'releasing Space did not erupt'); run(40);
+keyDown('Space'); run(2); keyUp('Space'); keyDown('KeyD'); run(30); must(p.bur && evSeen.has('wyrmDive'), 'tapping Space did not burrow'); keyUp('KeyD'); run(6);
+must(p.bur && !evSeen.has('wyrmErupt'), 'releasing Space surfaced');
+keyDown('Space'); run(2); keyUp('Space'); run(6);
+must(!p.bur && evSeen.has('wyrmErupt'), 'tapping Space again did not erupt'); run(40);
 // segment loss and collapse
 sim.invulnerable = false;
 for (const t of sim.tanks) if (t.team === 'e') { t.frozen = true; t.x = 960; t.y = 600; }

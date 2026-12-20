@@ -32,7 +32,7 @@
       title: "DIRECTOR'S CUT  -  J: the Dragon", artX: 62, artY: 58, minHeight: 190,
       lines: [
         ['Click', 'Fire Shot: fireball, burning trail'],
-        ['Hold right-click', 'Fire Breath: a flame walls shape'],
+        ['Hold right-click', 'Fire Breath: tanks burn 1 s, then fall'],
         ['Space', 'Take off / land, slam on landing'],
         ['Hold Shift / E', 'Wing Guard: bats shells away'],
         ['', 'Embers: 4 hearts, one regrows every 5 s.'],

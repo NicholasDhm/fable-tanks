@@ -144,7 +144,9 @@ hold(2); release(2); run(40); must(evSeen.has('behemothBellow'), 'right-click di
 // dive, swim, breach
 key('Space'); run(30); must(p.bhSub === 2 && evSeen.has('behemothDive'), 'Space did not submerge');
 keyDown('KeyD'); run(40); keyUp('KeyD');
+const wc = Math.floor(p.x / 40), wr = Math.floor(p.y / 40); sim.grid[wr][wc] = 1;
 key('Space'); run(60); must(p.bhSub === 0 && evSeen.has('behemothBreach'), 'Space did not breach');
+must(evSeen.has('bhWallBreak') && sim.grid[wr][wc] === 0 && sim.grid[Math.floor(p.y / 40)][Math.floor(p.x / 40)] === 0, 'surfacing under a wall did not break it');
 run(120);
 // plate loss then collapse
 keep = false; sim.invulnerable = false; p.iframes = 0; p.bhPl = 1;
