@@ -254,7 +254,7 @@
     R().text(ctx, 'MODE', 372, 486, { size: 11, color: 'rgba(243,232,201,0.6)' });
     button(ctx, rs.find((r) => r.id === 'go'), 'Start expedition', false);
     button(ctx, rs.find((r) => r.id === 'back'), 'Back', false);
-    hint(ctx, 'Left / Right choose  ·  Up / Down Tank or Director\'s Cut  ·  Enter start  ·  Esc back', 590 + 54);
+    hint(ctx, 'Left / Right choose  ·  Up / Down Tank or Director\'s Cut  ·  Enter start  ·  Esc back', 590 + 34);
   }
 
   function wrap(ctx, s, maxW, size) {
@@ -459,7 +459,7 @@
     ];
     notes.forEach(([k, v], i) => RY.HowTo.line(c, k, v, x, y + 36 + i * 19));
     const kinds = ['triple', 'shield', 'speed', 'ric'], k0 = x + w - 4 * 40 - 8;
-    kinds.forEach((k, i) => RX().drawPickupIcon(c, { x: k0 + i * 40 + 14, y: y + 14, kind: k }));
+    kinds.forEach((k, i) => RX().drawPickupIcon(c, { x: k0 + i * 40 + 14, y: y + 6, kind: k }));
     return 36 + notes.length * 19 + 6;
   } });
 })();

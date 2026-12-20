@@ -16,7 +16,7 @@
     audio: AB,
     hud: { slots: RB.slots, iconColor: '#12455a', costColor: '#c27a14', tint: 'rgba(240,166,58,0.16)' },
     howto: {
-      title: "DIRECTOR'S CUT  -  B: the Reefjaw", artX: 70, artY: 62, minHeight: 170,
+      title: "DIRECTOR'S CUT  -  B: the Reefjaw", artK: 1.5, artDx: -8,
       lines: [
         ['Hold click', 'Tide Beam: charge tail to jaws, then sweep'],
         ['Space', 'Dive / surface: swim 4x faster, untouchable, then Breach (breaks walls above)'],

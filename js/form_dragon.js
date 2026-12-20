@@ -29,7 +29,7 @@
     audio: AD,
     hud: { slots: RD.slots, iconColor: '#8a1f10', costColor: '#c8341c', tint: 'rgba(232,69,44,0.13)' },
     howto: {
-      title: "DIRECTOR'S CUT  -  J: the Dragon", artX: 62, artY: 58, minHeight: 190,
+      title: "DIRECTOR'S CUT  -  J: the Dragon", artK: 1.25, artDx: -14,
       lines: [
         ['Click', 'Fire Shot: fireball, burning trail'],
         ['Hold right-click', 'Fire Breath: tanks burn 1 s, then fall'],

@@ -74,8 +74,9 @@
     },
     hud: { slots },
     howto: {
-      title: "DIRECTOR'S CUT  -  F: the Colossus", artX: 56, minHeight: 110,
-      lines: [['Click', 'Super Missile, instant'], ['Space', 'Jump, shockwave on landing'], ['Right-click', 'Teleport to the cursor'], ['Shift / E', 'Grapple: reel to a wall or tank']]
+      title: "DIRECTOR'S CUT  -  F: the Colossus", artK: 1,
+      lines: [['Click', 'Super Missile, instant'], ['Space', 'Jump, shockwave on landing'], ['Right-click', 'Teleport to the cursor'], ['Shift / E', 'Grapple: reel to a wall or tank'],
+        ['', '3 armour pips that regrow. Mines arm after 1 s and kill anything in 2 cells, you too.']]
     }
   });
 })();

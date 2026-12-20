@@ -603,12 +603,12 @@
     [['WASD / Arrows', 'drive'], ['Mouse', 'aim'], ['Click', 'fire (1 ricochet)'], ['Space / R-click', 'drop a mine'], ['P / Esc', 'pause (Q quits to menu)']].forEach(lineOf(x, y));
     return 124;
   } });
-  HowTo.register({ id: 'coop', title: 'Co-op Online', order: 40, draw(c, x, y) {
+  HowTo.register({ id: 'coop', title: 'Co-op Online', order: 40, draw(c, x, y, w) {
     HowTo.heading(c, 'CO-OP ONLINE', x, y);
-    ['Host gets a 6-letter room code; partner picks Join and types it.', 'Host picks Campaign, an Expedition or a Survival arena. Friendly fire on.',
+    const end = ['Host gets a 6-letter room code; partner picks Join and types it.', 'Host picks Campaign, an Expedition or a Survival arena. Friendly fire on.',
       'Expeditions: shared lives; either tank through the exit moves you both on.', 'Survival: bigger waves, own scraps and combo, an upgrade each between waves.']
-      .forEach((t, i) => R.text(c, t, x, y + 36 + i * 18, { size: 13, weight: 'normal', color: P.ink }));
-    return 112;
+      .reduce((ry, t) => { const rows = HowTo.wrap(c, t, w - 8, 13, 'normal'); rows.forEach((r, i) => R.text(c, r, x, ry + i * 16, { size: 13, weight: 'normal', color: P.ink })); return ry + 18 + (rows.length - 1) * 16; }, y + 36);
+    return end - y + 6;
   } });
   HowTo.register({ id: 'hostiles', title: 'Hostiles', order: 90, draw(c, x, y) {
     HowTo.heading(c, 'HOSTILES', x, y);
