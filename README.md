@@ -13,7 +13,7 @@ Double-click `index.html` (works from `file://`).
 Title (click) leads to a menu with animated demo tanks behind it. Navigate with the mouse (hover + click) or Up/Down/Left/Right + Enter; Esc goes back one level.
 
 - **Campaign**: the original game, mission 1 onward.
-- **Director's Cut**: the same 50 missions and enemies, with three transformations, the Colossus (F), the Lumen (G) and the Wyrm (H) (below). Every form is a registered module (see Adding a form).
+- **Director's Cut**: the same 50 missions and enemies, with four transformations, the Colossus (F), the Lumen (G), the Wyrm (H) and the Behemoth (B) (below). Every form is a registered module (see Adding a form).
 - **Co-op Online**: two players on two computers play the Campaign missions together (below).
 - **Expeditions**: three self-contained five-room expeditions, one machine at the end of each (below).
 - **Mission Select**: grid of the 50 missions by district, two pages of four districts (tabs at the top right, or Left/Right on them). A toggle at the top picks Campaign or Director's Cut; missions up to the best reached in that mode are open, the rest are locked.
@@ -72,6 +72,20 @@ The body is 8 segments that follow the head's path. A hit destroys the last segm
 | Right click | Sinkhole at the cursor: 3 s, radius about 2.5 cells, drags and swallows tanks, shells and mines. The Warden is dragged, not swallowed, and takes 1 per second. 8 s cooldown |
 
 The HUD adapts: the form selector, the three ability slots (Tail Whip, Burrow, Sinkhole), the segment chain and breath gauge, with a distinct crosshair. The built-in music gains a stalking bass layer in Wyrm form (not with a custom track); all sound is synthesized.
+
+#### The Behemoth (B)
+
+**B** turns the tank into the Behemoth, a low, wide deep-sea lantern beast about 2.8 times the tank's size (the wall collision radius is the tank's): a domed shell of overlapping navy and slate plates with barnacles and kelp streamers, four rowing flippers, a blunt head with a heavy underbite, a short rudder tail and an amber paper lantern on a curved stalk. The transformation takes about 1.6 s, is invulnerable and starts in slow motion: the floor turns to paper water, the tank sinks, a shadow circles, and the Behemoth breaches in a crown of shards; the shock ring clears shells within 3 cells. B again folds back (quicker). **F**, **G**, **H** and **B** morph directly between all four forms. Campaign, Survival and co-op ignore B and every Behemoth input.
+
+It has 5 shell plates, shown above it and in the HUD. A hit removes one (0.7 s of invulnerability), one regrows every 6 s, and at 0 the form collapses: you survive as the tank with 1.5 s of invulnerability and a 6 s lockout on B. On land it moves at about 45% of the tank's speed with heavy momentum, and its footfalls shake the floor. Submerged it swims at about 170%.
+
+| Input (Behemoth) | Ability |
+| --- | --- |
+| Hold left click | Lantern Beam: the Lumen's beam rules (read from the same constants), drawn as an amber-white core in a seafoam sheath. Slow turn, movement at most 25% of the tank's speed while firing |
+| Space | Submerge (toggle): a 0.4 s dive; only a wake, shadow and bobbing lantern glow show. Immune to shells and blasts, passes under tanks, mines and pits but not walls, cannot attack. 5 s of breath, refilled in 4 s; at 0 it surfaces by itself. Surfacing erupts: about 1.7 cells kills tanks (the Warden takes 2), breaks breakables and sets off mines; about 2.5 cells swats shells |
+| Right click | Bellow (land only): a pressure wave out to 5 cells. Stuns tanks for 2.5 s (the Warden 1 s), shatters enemy shells, detonates mines, cracks breakables and breaks those within 1.5 cells. No direct damage. 7 s cooldown |
+
+Shift is unbound. In Expeditions' Director's Cut the Lance Gate beams cost a plate, also when submerged; submerged it ignores conveyors, ice and barrels, but walls and sliding walls block it. The HUD adds the form selector, the three ability slots and the plate, beam and breath gauges with a distinct reticle. The built-in music gains a swaying bass and distant bells in Behemoth form; all sound is synthesized.
 
 Mines arm after 1 s, blow after about 9 s, when an enemy comes close, or when any shell hits them. The blast (about 2 cells) kills any tank, including yours, removes breakable walls and chains other mines. Shells never break walls.
 
