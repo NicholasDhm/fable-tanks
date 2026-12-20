@@ -103,14 +103,21 @@
     cmd.aim = Math.atan2(dy, dx);
     if (rt.st === 'spin') {
       t.spin = Math.min(1, 1 - rt.k / R.spin);
-      if (--rt.k <= 0) { rt.st = 'burst'; rt.k = 0; const b = t.def.burst || R.burst; rt.n = b[0] + Math.floor(sim.rng() * (b[1] - b[0] + 1)); }
+      if (--rt.k <= 0) { rt.st = 'burst'; rt.k = 0; const b = Array.isArray(t.def.burst) ? t.def.burst : R.burst; rt.n = b[0] + Math.floor(sim.rng() * (b[1] - b[0] + 1)); }
     }
   }
 
   function janusVolley(sim, t, ang) {
-    const d = t.def, a = S().rayCast(sim, t, ang, d.ric, 0, AI().target(sim, t)), b = S().rayCast(sim, t, ang + Math.PI, d.ric, 0, AI().target(sim, t));
+    const d = t.def, tg = AI().target(sim, t), w = (d.aimErr || 0) + 0.03;
+    const a = S().rayCast(sim, t, ang, d.ric, 0, tg), b = S().rayCast(sim, t, ang + Math.PI, d.ric, 0, tg);
     const bad = (r) => r.hit && r.hit.team === 'e';
-    return { front: a, back: b, safe: !bad(a) && !bad(b) && !a.deflect };
+    let safe = !bad(a) && !bad(b) && !a.deflect;
+    // shots spread by the aim error: a grazing return that the centre ray misses still counts
+    for (let i = 0; safe && i < 4; i++) {
+      const o = (i & 1 ? w : -w) * (i < 2 ? 1 : 0.5), r = S().rayCast(sim, t, ang + o, d.ric, 0, tg), q = S().rayCast(sim, t, ang + o + Math.PI, d.ric, 0, tg);
+      if (bad(r) || bad(q)) safe = false;
+    }
+    return { front: a, back: b, safe };
   }
   // would the volley fire right now? Returns { fire, safe, misjudged }
   function janusDecide(sim, t) {
@@ -420,6 +427,7 @@
       } else if (t.type === 'skater') {
         if (t.charges < t.maxCharges && --t.chargeT <= 0) { t.charges++; t.chargeT = t.charges < t.maxCharges ? E.SKATER.recharge : 0; sim.events.push({ type: 'e2charge', id: t.id, x: t.x, y: t.y }); }
       } else if (t.type === 'mirage') {
+        if (t.frozen) continue;
         if (!t.cloned) { t.cloned = true; spawnClones(sim, t, t.def.clones || E.MIRAGE.clones[0]); }
         else if (t.cl.length === 0 && !t.resplit) { if (++t.splitT >= E.MIRAGE.resplit) { t.resplit = true; spawnClones(sim, t, t.def.clones || E.MIRAGE.clones[0]); } }
         else t.splitT = 0;

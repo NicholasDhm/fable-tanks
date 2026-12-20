@@ -218,7 +218,7 @@ say('== Portals ==');
 
   // rhythm over a whole wave: portals arrive in staggered groups, never all at once
   const sim2 = mk(0, 5); sim2.invulnerable = true; sim2.sv.groupT = 0;
-  sim2.sv.plan = V.plan(5, 6); sim2.sv.queue = sim2.sv.plan.groups.map((g) => ({ types: g.types.slice(), delay: g.delay })); sim2.sv.wave = 6; sim2.sv.t = SV.BREATHER;
+  sim2.sv.plan = V.plan(5, 6); sim2.sv.queue = sim2.sv.plan.groups.map((g) => ({ types: g.types.slice(), lvls: g.lvls.slice(), delay: g.delay })); sim2.sv.wave = 6; sim2.sv.t = SV.BREATHER;
   const ticks = [];
   for (let k = 0; k < 2200; k++) { S.step(sim2, {}); for (const e of sim2.events) if (e.type === 'svPortal') ticks.push(sim2.tick); }
   const distinct = new Set(ticks).size;
