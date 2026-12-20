@@ -27,7 +27,7 @@
   // the five types keep their run state here; it belongs to the grid it was built on (an expedition room change drops it)
   function state(sim) {
     let st = sim.e3;
-    if (!st) st = sim.e3 = { wrecks: [], blocks: [], grid: sim.grid };
+    if (!st) st = sim.e3 = { wrecks: [], blocks: [], grid: sim.grid, keys: new Set() };
     if (st.grid !== sim.grid) { st.grid = sim.grid; st.wrecks.length = 0; st.blocks.length = 0; }
     return st;
   }

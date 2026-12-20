@@ -246,6 +246,7 @@
   function layered(ctx, alpha, fn) {
     if (alpha >= 0.999 || typeof document === 'undefined' || !ctx.getTransform) { ctx.save(); ctx.globalAlpha *= alpha; fn(ctx); ctx.restore(); return; }
     const c = layered.c || (layered.c = document.createElement('canvas'));
+    if (!c || !c.getContext) { ctx.save(); ctx.globalAlpha *= alpha; fn(ctx); ctx.restore(); return; }
     if (c.width !== ctx.canvas.width || c.height !== ctx.canvas.height) { c.width = ctx.canvas.width; c.height = ctx.canvas.height; }
     const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); x.setTransform(ctx.getTransform()); fn(x);
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha *= alpha; ctx.drawImage(c, 0, 0); ctx.restore();

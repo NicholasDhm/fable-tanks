@@ -23,9 +23,11 @@
   const fxOf = (sb) => sb.fx || (sb.fx = { ripples: [], remains: [], dust: 0, lastFoot: 0, bars: 0, hitT: 0, drops: [], scars: 0 });
 
   // ---------- events ----------
-  function consume(e, sim) {
-    const sb = sim.sb, f = sb && fxOf(sb);
-    switch (e.type) {
+  // events arrive as expTidewaterSb*; o.sb is the creature's state
+  function consume(e, sim, sb) {
+    if (!sb) return;
+    const f = fxOf(sb), EV = SBM().SB.EV, type = e.type.startsWith(EV) ? 'sb' + e.type.slice(EV.length) : e.type;
+    switch (type) {
       case 'sbFoot':
         f.ripples.push({ x: e.x, y: e.y, t: 0, r: e.r });
         dust(e.x, e.y, 9, 2.6, 1.3); ring(e.x, e.y, e.r, '243,232,201', 18); ring(e.x, e.y, e.r * 0.6, '255,150,90', 14, 2); chunks(e.x, e.y, 4, 3, ['#cdbf96', '#f3e8c9']);
@@ -59,7 +61,6 @@
         bloom(e.x, e.y, 120, 14); scraps(e.x, e.y, 30, 9, TEAL.concat(SAILC)); shake(24); R().fx.flash = Math.max(R().fx.flash, 0.3); break;
       case 'sbDrop': ring(e.x, e.y, 34, '255,230,170', 16); dust(e.x, e.y, 8, 2.2); scraps(e.x, e.y, 8, 3, ['#c8e66a', '#f3e8c9']); break;
       case 'sbSmash': dust(e.x, e.y, 6, 2.4, 1.3); break;
-      case 'sbRespawn': ring(e.x, e.y, 46, '83,240,216', 18); scraps(e.x, e.y, 10, 3.4, ['#f26b3a', '#f3e8c9', '#53f0d8']); break;
       case 'sbDeath': deathFx(e, sb, f); break;
       default: break;
     }
@@ -84,8 +85,7 @@
   }
 
   // ---------- per-tick effects ----------
-  function update(sim) {
-    const sb = sim.sb;
+  function update(sim, sb) {
     if (!sb) return;
     const f = fxOf(sb);
     for (const r of f.ripples) r.t++;
@@ -97,8 +97,9 @@
       scraps(c.x + rnd(-c.r, c.r) * 0.5, c.y + rnd(-c.r, c.r) * 0.5, 2, 2.6, TEAL.concat(SAILC));
       if (sb.st % 12 === 0) dust(c.x, c.y, 3, 2.4, 1.2);
     }
-    if (sb.sink > 0.4 && sb.state === 'atk' && sim.tick % 5 === 0) ring(sb.x, sb.y, 40, '63,149,147', 18);
-    if (sb.beam && sim.tick % 2 === 0) {
+    if (sb.sink > 0.4 && sb.state === 'atk' && sb.T % 5 === 0) ring(sb.x, sb.y, 40, '63,149,147', 18);
+    if (sb.state === 'wade' && sb.T % 9 === 0) ring(sb.x, sb.y, 70, '190,230,225', 22);
+    if (sb.beam && sb.T % 2 === 0) {
       const b = sb.beam, d = Math.random() * b.len;
       fxp().push({ kind: 'ember', x: b.x + Math.cos(b.a) * d, y: b.y + Math.sin(b.a) * d, z: rnd(0, 6), vz: rnd(1, 3), g: 0.1, vx: rnd(-1, 1), vy: rnd(-1, 1), life: 30, max: 30, size: rnd(1.4, 2.6), color: pick(['#ffe08a', '#53f0d8', '#fff3c4']), drag: 0.96 });
       fxp().push({ kind: 'ember', x: b.x + Math.cos(b.a) * b.len, y: b.y + Math.sin(b.a) * b.len, z: 0, vz: rnd(2, 5), g: 0.2, vx: rnd(-2, 2), vy: rnd(-2, 2), life: 26, max: 26, size: rnd(1.6, 3), color: '#ffe08a', drag: 0.95 });
@@ -108,7 +109,7 @@
   // ---------- drawing the creature ----------
   const warmTint = (ph) => (ph - 1) * 0.045;
   function sprite(ctx, sb, sim, o) {
-    const T = sim.tick, flinch = o.flinch ? Math.sin(T * 1.9) * 2.2 * o.flinch : 0, bob = Math.sin(sb.walk * TAU * 2) * 1.6;
+    const T = sb.T, flinch = o.flinch ? Math.sin(T * 1.9) * 2.2 * o.flinch : 0, bob = Math.sin(sb.walk * TAU * 2) * 1.6;
     ctx.save(); ctx.translate(sb.x + flinch, sb.y + bob * (1 - sb.sink)); ctx.rotate(sb.a);
     ART().draw(ctx, SBM().pose(sb, T));
     ctx.restore();
@@ -116,7 +117,7 @@
   function shadowOf(ctx, sb, sim) {
     const c = Math.cos(-sb.a), s = Math.sin(-sb.a), wx = 15, wy = 27;
     ctx.save(); ctx.translate(sb.x, sb.y); ctx.rotate(sb.a);
-    ART().shadow(ctx, Object.assign(SBM().pose(sb, sim.tick), { shx: wx * c - wy * s, shy: wx * s + wy * c }));
+    ART().shadow(ctx, Object.assign(SBM().pose(sb, sb.T), { shx: wx * c - wy * s, shy: wx * s + wy * c }));
     ctx.restore();
   }
 
@@ -129,10 +130,9 @@
   }
   const circPath = (ctx, x, y, r) => () => { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); };
 
-  function drawFloor(ctx, sim) {
-    const sb = sim.sb;
+  function drawFloor(ctx, sim, sb) {
     if (!sb) return;
-    const f = fxOf(sb), T = sim.tick, G = sb.G;
+    const f = fxOf(sb), T = sb.T, G = sb.G;
     // footfall ripples in the floor grid
     for (const r of f.ripples) {
       const k = r.t / 40, rad = r.r * (0.35 + 1.15 * k), a = 1 - k;
@@ -145,7 +145,7 @@
     if (sb.sink < 0.96) shadowOf(ctx, sb, sim);
     if (sb.sink > 0.05) drawPaperWater(ctx, sb, sim);
     // stomp preview of the fore foot about to land
-    if (sb.state === 'walk' && sb.mv != null && T - sb.mv <= 2 && !sb.over) {
+    if (sb.state === 'walk' && sb.moving && !sb.over) {
       const side = sb.walk % 1 >= 0.25 && sb.walk % 1 < 0.75 ? 1 : -1, tgt = side > 0 ? 0.75 : 0.25, rem = (((tgt - sb.walk) % 1) + 1) % 1, adv = rem * 4 * SBM().SB.STRIDE[sb.phase - 1];
       const ghost = Object.assign({}, sb, { x: sb.x + Math.cos(sb.a) * adv, y: sb.y + Math.sin(sb.a) * adv, walk: tgt });
       const fo = SBM().worldGeom(ghost, T).feet.find((q) => q.fore && q.side === side), prog = 1 - rem * 2;
@@ -155,7 +155,7 @@
       }
     }
     const A = sb.atk;
-    if (A && A.k === 'club') {
+    if (A && A.k === 'club' && A.path) {
       const C = SBM().SB.CLUB, a = sst(0, C.wind, A.t), live = A.t > C.wind && A.t <= C.wind + C.swing;
       hazard(ctx, () => { ctx.beginPath(); for (const c of A.path) { ctx.moveTo(c.x + c.r, c.y); ctx.arc(c.x, c.y, c.r, 0, TAU); } for (let i = 0; i < A.path.length - 1; i++) { const p = A.path[i], q = A.path[i + 1], n = Math.atan2(q.y - p.y, q.x - p.x) + Math.PI / 2, r = p.r; ctx.moveTo(p.x + Math.cos(n) * r, p.y + Math.sin(n) * r); ctx.lineTo(q.x + Math.cos(n) * r, q.y + Math.sin(n) * r); ctx.lineTo(q.x - Math.cos(n) * r, q.y - Math.sin(n) * r); ctx.lineTo(p.x - Math.cos(n) * r, p.y - Math.sin(n) * r); ctx.closePath(); } }, live ? 1 : a * 0.8);
       const e = A.path[A.path.length - 1], b = A.path[A.path.length - 3];
@@ -202,14 +202,14 @@
     ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.arc(m.x, m.y, Math.min(len + 80, 760), m.a, a1, dir < 0); ctx.closePath();
     ctx.fillStyle = `rgba(242,107,58,${0.05 + 0.08 * k})`; ctx.fill(); ctx.setLineDash([8, 8]); ctx.strokeStyle = `rgba(255,214,150,${0.2 + 0.3 * k})`; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
     ctx.restore();
-    ctx.strokeStyle = `rgba(255,236,190,${0.4 + 0.55 * k})`; ctx.lineWidth = 2 + 2 * k; ctx.setLineDash([14, 8]); ctx.lineDashOffset = -sim.tick * 1.5;
+    ctx.strokeStyle = `rgba(255,236,190,${0.4 + 0.55 * k})`; ctx.lineWidth = 2 + 2 * k; ctx.setLineDash([14, 8]); ctx.lineDashOffset = -sb.T * 1.5;
     ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x + Math.cos(m.a) * len, m.y + Math.sin(m.a) * len); ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
     ctx.fillStyle = `rgba(255,246,214,${0.5 + 0.5 * k})`; ctx.beginPath(); ctx.arc(m.x + Math.cos(m.a) * len, m.y + Math.sin(m.a) * len, 6 + 5 * k, 0, TAU); ctx.fill();
   }
 
   // the diving body: a long shadow, the sail tip cutting the surface like a fin, paper ripples
   function drawPaperWater(ctx, sb, sim) {
-    const k = sb.sink, c = Math.cos(sb.a), s = Math.sin(sb.a), T = sim.tick;
+    const k = sb.sink, c = Math.cos(sb.a), s = Math.sin(sb.a), T = sb.T;
     ctx.save(); ctx.translate(sb.x, sb.y); ctx.rotate(sb.a);
     ctx.fillStyle = `rgba(4,12,20,${0.5 * k})`; ctx.beginPath(); ctx.ellipse(-8, 0, 150 * (0.6 + 0.4 * k), 46 * (0.6 + 0.4 * k), 0, 0, TAU); ctx.fill();
     ctx.fillStyle = `rgba(4,12,20,${0.4 * k})`; ctx.beginPath(); ctx.ellipse(-120, 0, 60, 14, 0, 0, TAU); ctx.fill();
@@ -244,7 +244,7 @@
   function drawBeam(ctx, sb, sim) {
     const b = sb.beam;
     if (!b) return;
-    const T = sim.tick, len = b.len, ca = Math.cos(b.a), sa = Math.sin(b.a), pulse = 1 + 0.08 * Math.sin(T * 0.9), fade = sst(0, 8, sb.atk ? sb.atk.t - SBM().SB.BEAM.charge : 99);
+    const T = sb.T, len = b.len, ca = Math.cos(b.a), sa = Math.sin(b.a), pulse = 1 + 0.08 * Math.sin(T * 0.9), fade = sst(0, 8, sb.atk ? sb.atk.t - SBM().SB.BEAM.charge : 99);
     ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.a); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
     const L = len + 4;
     for (const [w, col] of [[46 * pulse, `rgba(83,240,216,${0.16 * fade})`], [32 * pulse, `rgba(83,240,216,${0.4 * fade})`], [20, `rgba(190,255,240,${0.7 * fade})`], [11, `rgba(255,210,120,${0.95 * fade})`], [4.5, `rgba(255,252,236,${fade})`]]) {
@@ -260,7 +260,7 @@
 
   function drawStars(ctx, sb, sim) {
     const G = sb.G; if (!G) return;
-    const h = G.head, T = sim.tick;
+    const h = G.head, T = sb.T;
     for (let i = 0; i < 5; i++) {
       const a = T * 0.07 + i * TAU / 5, x = h.x + Math.cos(a) * 46, y = h.y - 54 + Math.sin(a) * 12;
       ctx.save(); ctx.translate(x, y); ctx.rotate(T * 0.1 + i); ctx.fillStyle = '#ffe08a'; ctx.strokeStyle = '#3a2a10'; ctx.lineWidth = 1.2; ctx.beginPath();
@@ -269,11 +269,11 @@
     }
   }
 
-  function drawAbove(ctx, sim) {
-    const sb = sim.sb;
+  // bones: ids of the bone shards in flight (the co-op guest's shells carry no kind)
+  function drawAbove(ctx, sim, sb, bones) {
     if (!sb) return;
     const f = fxOf(sb);
-    for (const s of sim.shells) if (s.bone) drawShard(ctx, s, sim.tick);
+    for (const s of sim.shells) if (s.bone || (bones && bones.includes(s.id))) drawShard(ctx, s, sb.T);
     if (sb.state !== 'dead' && sb.sink < 0.97) {
       const flinch = f.hitT > 0 ? f.hitT / 14 : 0;
       if (sb.state === 'dying' && sb.st > 160) { ctx.save(); ctx.globalAlpha = 1; }
@@ -284,7 +284,7 @@
     drawBeam(ctx, sb, sim);
     if (sb.state === 'stagger') drawStars(ctx, sb, sim);
     const wt = warmTint(sb.phase);
-    if (wt > 0 && sb.rules) { ctx.fillStyle = `rgba(255,110,40,${wt})`; ctx.fillRect(0, 0, W, H); }
+    if (wt > 0 && sb.state !== 'dead') { ctx.fillStyle = `rgba(255,110,40,${wt})`; ctx.fillRect(0, 0, W, H); }
   }
 
   function drawShard(ctx, s, T) {
@@ -297,27 +297,6 @@
     ctx.restore();
   }
 
-  // ---------- boss bar (the look of the Pulper bar) ----------
-  function drawBar(ctx, sim) {
-    const sb = sim.sb;
-    if (!sb || sb.state === 'wake' && false) return;
-    const w = 560, x = (W - w) / 2, y = HUD + 6, hp = sb.max ? clamp01(sb.hp / sb.max) : 0, f = fxOf(sb);
-    ctx.save(); ctx.globalAlpha = sb.state === 'dead' ? 0.4 : 1;
-    ctx.fillStyle = 'rgba(8,12,24,0.78)'; R().rr(ctx, x - 12, y - 4, w + 24, 44, 10); ctx.fill();
-    ctx.fillStyle = '#c9a15a'; R().rr(ctx, x - 12, y - 4, 150, 16, 6); ctx.fill();
-    R().text(ctx, 'THE SAILBACK', x - 4, y + 9, { size: 12, color: '#1a1f33' });
-    R().text(ctx, sb.state === 'stagger' ? 'STAGGERED  x2 damage' : `phase ${sb.phase}`, x + w + 8, y + 9, { size: 11, align: 'right', color: sb.state === 'stagger' ? '#ffe08a' : 'rgba(243,232,201,0.7)' });
-    ctx.fillStyle = '#10222a'; R().rr(ctx, x, y + 16, w, 16, 5); ctx.fill();
-    const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, '#d8431f'); g.addColorStop(1, '#ff9a3a');
-    ctx.fillStyle = g; R().rr(ctx, x, y + 16, Math.max(0, w * hp), 16, 5); ctx.fill();
-    if (f.hitT > 0) { ctx.fillStyle = `rgba(255,255,255,${f.hitT / 20})`; R().rr(ctx, x, y + 16, Math.max(0, w * hp), 16, 5); ctx.fill(); }
-    ctx.strokeStyle = 'rgba(243,232,201,0.8)'; ctx.lineWidth = 2;
-    for (const k of [1 / 3, 2 / 3]) { ctx.beginPath(); ctx.moveTo(x + w * k, y + 14); ctx.lineTo(x + w * k, y + 34); ctx.stroke(); }
-    ctx.strokeStyle = 'rgba(243,232,201,0.5)'; ctx.lineWidth = 1.5; R().rr(ctx, x, y + 16, w, 16, 5); ctx.stroke();
-    ctx.restore();
-    if (sb.rules && SBM().mouthOpen(sb) && sb.state === 'atk') R().text(ctx, 'MOUTH OPEN: shoot it', W / 2, y + 56, { size: 14, align: 'center', color: '#ffe08a', shadow: 'rgba(8,12,24,0.8)', sd: 2 });
-  }
-
   // the creature at any spot (menu cards, how to play)
   function drawIcon(ctx, x, y, scale, o) {
     ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
@@ -326,5 +305,5 @@
     ctx.restore();
   }
 
-  RY.RenderSB = { consume, update, drawFloor, drawAbove, drawBar, drawIcon };
+  RY.RenderSB = { consume, update, drawFloor, drawAbove, drawIcon, fxOf };
 })();

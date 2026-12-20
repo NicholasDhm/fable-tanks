@@ -3,11 +3,10 @@
   const A = RY.Audio, K = A.kit;
   const { tone, noise, mtof, throttle } = K;
 
-  // ---------- music: a slow, heavy layer in the base key and tempo (drone, stomp pulse, a low bone-flute figure) ----------
-  const prevBoss = A.bossStep;
-  A.sbMusic = false; A.sbPhase = 1;
-  function step(dest, ch, i, bar, t) {
-    const S = K.STEP, r = ch.root - 12, ph = A.sbPhase || 1;
+  // ---------- music: a slow, heavy layer in the base key and tempo (drone, stomp pulse, a low bone-flute figure); ph is its barrier ----------
+  function step(dest, ch, i, bar, t, ph) {
+    const S = K.STEP, r = ch.root - 12;
+    ph = ph || 1;
     if (i === 0) {
       tone(dest, 'sine', mtof(r), t, S * 15, 0.3, { attack: 0.35 });
       tone(dest, 'triangle', mtof(r + 12) * 1.004, t, S * 15, 0.1, { attack: 0.5, lp: 600 });
@@ -23,7 +22,7 @@
     }
     if (i === 0 && bar % 4 === 3) tone(dest, 'sine', mtof(r - 12), t, S * 12, 0.34, { slide: mtof(r - 13), attack: 0.4 });
   }
-  A.bossStep = function (dest, ch, i, bar, t) { if (A.sbMusic) step(dest, ch, i, bar, t); else if (prevBoss) prevBoss(dest, ch, i, bar, t); };
+  A.sbStep = step;
 
   // ---------- held loops: the beam's rising charge and its steady drone ----------
   const L = { ready: false };
@@ -49,10 +48,10 @@
     for (const d of L.drone) { d.g.gain.setTargetAtTime(b * d.vol, t, tc); d.o.frequency.setTargetAtTime(73.4 * d.m * wob, t, tc); }
   };
 
-  // ---------- one-shots ----------
-  A.sbSfx = function (name, o) {
+  // ---------- one-shots (names without the expTidewater prefix: sbFoot, sbBeam, ...) ----------
+  A.sbSfx = function (name, o, bus) {
     o = o || {};
-    const t = K.now() + 0.005, B = K.sfxBus;
+    const t = K.now() + 0.005, B = bus || K.sfxBus;
     if (!B) return;
     switch (name) {
       case 'sbFoot':
@@ -90,7 +89,6 @@
         break;
       case 'sbDrop': tone(B, 'sine', 900, t, 0.3, 0.12, { slide: 200 }); noise(B, t + 0.25, 0.12, 0.3, { freq: 600, freqEnd: 120 }); break;
       case 'sbSmash': if (throttle('sbSmash', 90)) noise(B, t, 0.25, 0.4, { freq: 1500, freqEnd: 200 }); break;
-      case 'sbRespawn': tone(B, 'sine', 500, t, 0.1, 0.18); tone(B, 'sine', 750, t + 0.08, 0.2, 0.18); break;
       case 'sbDeath':
         if (o.stage === 0) { tone(B, 'sine', 60, t, 1.6, 0.9, { slide: 24 }); tone(B, 'sawtooth', 120, t, 1.2, 0.16, { slide: 40, lp: 500 }); noise(B, t, 0.8, 0.4, { freq: 800, freqEnd: 80 }); }
         else if (o.stage === 1) { tone(B, 'sine', 70, t, 0.7, 0.8, { slide: 26 }); noise(B, t, 0.5, 0.5, { freq: 1200, freqEnd: 120 }); }
