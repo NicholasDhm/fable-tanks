@@ -90,7 +90,7 @@ Shift is unbound. In Expeditions' Director's Cut the Lance Gate beams cost a cor
 
 #### The Dragon (J)
 
-**J** turns the tank into the Dragon, a stocky four-legged winged paper dragon in crimson and vermilion with gilt edges and a cream belly (the collision radius is the tank's). The transformation takes about 1.4 s, is invulnerable and starts in slow motion: the hull cracks open like an egg of folded panels, the wings unfan spoke by spoke, neck, head and tail unroll, gilt races along the folds, and the Dragon rears and sends a column of flame straight up. A shock ring then deletes shells within 3 cells and leaves a scorch decal. J again folds back, faster. **F**, **G**, **H** and **J** morph directly between all four forms. Campaign, Survival and co-op ignore J and every Dragon input.
+**J** turns the tank into the Dragon, a two-legged armoured paper dragon in crimson and gold whose wings are its front limbs: it walks on the wing knuckles and its hind legs (the collision radius is the tank's). The transformation takes about 1.4 s, is invulnerable and starts in slow motion: the hull cracks open like an egg of folded panels, the wings unfan spoke by spoke, neck, head and tail unroll, gilt races along the folds, and the Dragon rears and sends a column of flame straight up. A shock ring then deletes shells within 3 cells and leaves a scorch decal. J again folds back, faster. **F**, **G**, **H** and **J** morph directly between all four forms. Campaign, Survival and co-op ignore J and every Dragon input.
 
 The Dragon has 4 ember-hearts. A hit removes one (0.7 s of invulnerability), one regrows every 5 s, and a hit at 0 collapses the form: you survive as the tank with 1.5 s of invulnerability and a 6 s lockout on J.
 

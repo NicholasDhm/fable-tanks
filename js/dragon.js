@@ -8,8 +8,8 @@
     XF_DUR: 84, XF_SLOW: 30, XF_FLAME: 50, XF_RING: 54, XF_BACK: 3, XF_FROM: 36, SPEED: 1.15,
     EMBERS: 4, HIT_IFRAMES: 42, REGROW: 300, LOCK: 360, IFRAMES: 90,
     BURN: 180, BURN_TICK: 30, FADE: 24, STRIPS: 8, IGNITE: 60,
-    SHOT: { cd: 36, speed: 7, hw: 16, patch: 20, piece: 22, lag: 30, mouth: 50, range: 1400, boss: 2 },
-    BREATH: { max: 240, refill: 180, min: 0.15, rays: 41, h0: 20, flare: 0.1, len: 1250, turn: (140 * Math.PI / 180) / 60, slow: 0.6, mouth: 50, step: 4, scorch: 6 },
+    SHOT: { cd: 36, speed: 7, hw: 16, patch: 20, piece: 22, lag: 30, mouth: 108, range: 1400, boss: 2 },
+    BREATH: { max: 240, refill: 180, min: 0.15, rays: 41, h0: 20, flare: 0.1, len: 1250, turn: (140 * Math.PI / 180) / 60, slow: 0.6, mouth: 108, step: 4, scorch: 6 },
     FLY: { rise: 24, land: 18, fast: 1.5, stam: 360, refill: 240, min: 0.2, gust: 80, gustPush: 36, drop: 24, dropR: 56, dropHit: 24, hover: 38 },
     SLAM: { r: 64, dmg: 2 },
     GUARD: { max: 120, cd: 300, slow: 0.3, r: 36 }
