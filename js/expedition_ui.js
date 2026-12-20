@@ -291,7 +291,7 @@
     R().text(ctx, 'EXPEDITIONS', LW / 2, 78, { size: 46, align: 'center', color: P.paper, shadow: 'rgba(8,12,24,0.7)', sd: 4 });
     ctx.fillStyle = P.coral; R().rr(ctx, LW / 2 - 150, 90, 300, 7, 3); ctx.fill();
     const five = defs().every((d) => d.rooms.length === 5);
-    R().text(ctx, five ? 'Five rooms, one machine at the end. Three lives per expedition.' : 'A chain of rooms, a boss at the end. Three lives per expedition.', LW / 2, 124, { size: 16, align: 'center', color: 'rgba(243,232,201,0.8)', weight: 'normal' });
+    R().text(ctx, five ? 'Five rooms, one boss at the end. Three lives per expedition.' : 'A chain of rooms, a boss at the end. Three lives per expedition.', LW / 2, 124, { size: 16, align: 'center', color: 'rgba(243,232,201,0.8)', weight: 'normal' });
     const e = api().ease(ui.t / 16), sl = ui.slide, k = sl ? api().ease(sl.t / EX.PAGE_SLIDE) : 1;
     ctx.save(); ctx.globalAlpha = e; ctx.translate(0, (1 - e) * 24);
     if (sl) cards(ctx, sl.from, -sl.dir * LW * k);
