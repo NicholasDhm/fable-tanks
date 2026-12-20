@@ -53,8 +53,7 @@
   const GROUPS = [
     { id: 'you', title: 'YOUR TANK' },
     { id: 'form', title: "DIRECTOR'S CUT FORMS" },
-    { id: 'hostile', title: 'HOSTILES' },
-    { id: 'hostile2', title: 'NEWER HOSTILES' }
+    { id: 'hostile', title: 'HOSTILES' }
   ];
 
   function formEntry(f) {
@@ -69,7 +68,7 @@
     const d = RY.TANKS[type], tx = TEXT[type];
     const tr = d.move === 'static' ? 'stationary' : d.move === 'patrol' ? 'patrols' : d.move === 'kite' ? 'keeps its distance' : 'chases you';
     return {
-      id: 't:' + type, kind: 'hostile', group: d.e2 ? 'hostile2' : 'hostile', type, name: d.name || type, color: d.color,
+      id: 't:' + type, kind: 'hostile', group: 'hostile', type, name: d.name || type, color: d.color,
       line: tx ? tx[0] : `${tr[0].toUpperCase() + tr.slice(1)}; shells at ${(d.shellSpeed * 60 / CELL).toFixed(1)} cells/s.`,
       how: tx ? tx[1] : [`It ${tr} and fires ${d.maxShells > 1 ? 'up to ' + d.maxShells + ' shells' : 'one shell'} at a time.`, 'Test it on the practice range.']
     };

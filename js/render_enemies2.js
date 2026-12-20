@@ -492,7 +492,7 @@
   if (RY.HowTo) {
     const HT = RY.HowTo, P = RY.PALETTE;
     HT.register({ id: 'hostiles2', title: 'More hostiles', order: 91, draw(c, x, y) {
-      HT.heading(c, 'MORE HOSTILES', x, y);
+      HT.heading(c, 'HOSTILES', x, y);
       INFO.forEach(([tp, nm, ds], i) => {
         const ry = y + 26 + i * STEP, t = dummy(tp); t.x = x + 28; t.y = ry + 14;
         R.drawTank(c, t, true);

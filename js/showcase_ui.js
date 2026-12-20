@@ -33,13 +33,13 @@
     for (const g of groups) {
       const list = ents.map((e, i) => ({ e, i })).filter((q) => q.e.group === g.id);
       if (!list.length) continue;
-      if (fresh0 || g.id === 'hostile' || g.id === 'hostile2') { fresh(); fresh0 = false; }
+      if (fresh0 || g.id === 'hostile') { fresh(); fresh0 = false; }
       else if (col.y + COL.head + COL.row > COL.bottom) fresh();
       let title = g.title;
       for (let k = 0; k < list.length; k++) {
-        if (title && col.y + COL.head + COL.row > COL.bottom) { fresh(); title = g.title + ' (CONT.)'; }
+        if (title && col.y + COL.head + COL.row > COL.bottom) { fresh(); title = g.title; }
         if (title) { col.items.push({ head: title, y: col.y }); col.y += COL.head; title = null; }
-        if (col.y + COL.row > COL.bottom) { fresh(); title = g.title + ' (CONT.)'; col.items.push({ head: title, y: col.y }); col.y += COL.head; title = null; }
+        if (col.y + COL.row > COL.bottom) { fresh(); title = g.title; col.items.push({ head: title, y: col.y }); col.y += COL.head; title = null; }
         col.items.push({ idx: list[k].i, y: col.y }); col.y += COL.row;
       }
       col.y += 10;
@@ -322,7 +322,7 @@
     const X = 698, W = 288;
     drawIcon(ctx, e, 952, 150, 1.5, ui.level, ui.demo ? ui.demo.t * 0.6 : 0);
     T(ctx, fit(ctx, e.name, 238, 30), X, 148, { size: 30, color: P.ink });
-    const tag = e.kind === 'player' ? 'YOUR TANK' : e.kind === 'form' ? "DIRECTOR'S CUT FORM  ·  KEY " + e.key : e.group === 'hostile2' ? 'HOSTILE  ·  NEWER' : 'HOSTILE';
+    const tag = e.kind === 'player' ? 'YOUR TANK' : e.kind === 'form' ? "DIRECTOR'S CUT FORM  ·  KEY " + e.key : 'HOSTILE';
     T(ctx, tag, X, 168, { size: 11.5, color: P.coralDark });
     let y = 192;
     for (const ln of wrap(ctx, e.line, W, 13.5, 'bold').slice(0, 2)) { T(ctx, ln, X, y, { size: 13.5, color: P.ink }); y += 17; }

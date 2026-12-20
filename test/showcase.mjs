@@ -20,7 +20,7 @@ const forms = RY.Forms.list().map((f) => f.id);
 let es = SC.entries();
 ok(es.length === 1 + forms.length + types.length, `entry count ${es.length} = 1 + ${forms.length} forms + ${types.length} hostiles`);
 ok(types.length === 21, `21 hostile types in config: ${types.length}`);
-ok(es.filter((e) => e.group === 'hostile').length === 10 && es.filter((e) => e.group === 'hostile2').length === 11, 'ten original and eleven newer hostiles');
+ok(es.filter((e) => e.group === 'hostile').length === types.length && SC.GROUPS.filter((g) => /HOSTILE/.test(g.title)).length === 1, 'every hostile sits in the one HOSTILES group');
 for (const t of types) ok(es.some((e) => e.id === 't:' + t), 'hostile entry ' + t);
 for (const f of forms) ok(es.some((e) => e.id === 'f:' + f), 'form entry ' + f);
 ok(es[0].id === 'you', 'your tank first');
