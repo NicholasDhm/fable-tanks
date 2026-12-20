@@ -321,15 +321,6 @@
       ctx.fillStyle = sg < 0 ? '#2fb88a' : '#1f8f6a'; poly(ctx, [[-8, sg * 17], [-18, sg * (26 + sw * 0.6)], [-26, sg * 21], [-16, sg * 14]]); ctx.fill();
       ctx.strokeStyle = BRASS; ctx.lineWidth = 0.9; ctx.stroke();
     }
-    // lower jaws: two tusked halves that splay open
-    for (const sg of [-1, 1]) {
-      const op = jaw * 15, tipY = sg * (3 + op), midY = sg * (9 + op * 0.55);
-      ctx.fillStyle = BRASS; ctx.beginPath(); ctx.moveTo(2, sg * 7); ctx.quadraticCurveTo(26, midY, 50, tipY); ctx.lineTo(47, tipY - sg * 2.6); ctx.quadraticCurveTo(24, sg * (5 + op * 0.4), 2, sg * 2); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = BRASS_D; ctx.lineWidth = 1; ctx.stroke();
-      ctx.fillStyle = '#fff3d0';
-      for (const tx of [30, 39]) { const ty = sg * (6 + op * (tx / 50) * 0.75); ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + 4, ty - sg * 3.4); ctx.lineTo(tx + 5.5, ty); ctx.closePath(); ctx.fill(); }
-      ctx.fillStyle = ember(0.55 + 0.45 * glow); ctx.beginPath(); ctx.moveTo(44, tipY - sg * 0.4); ctx.lineTo(50, tipY); ctx.lineTo(46.5, tipY - sg * 2.4); ctx.closePath(); ctx.fill();
-    }
     // maw glow
     if (jaw > 0.05) {
       const gr = ctx.createRadialGradient(40, 0, 0, 40, 0, 18);
