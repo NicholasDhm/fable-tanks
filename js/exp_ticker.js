@@ -433,7 +433,7 @@
   }
 
   const BOSS = {
-    title: () => ({ name: 'The Regulator', sub: 'great clock of the counting yard' }),
+    title: () => ({ name: 'The Regulator', sub: 'the great clock' }),
     label: () => 'THE REGULATOR',
     wake: 40, at: { x: RG.face, y: 300 }, bar: { x0: 40, x1: RG.face },
     phases: (cfg) => [{ hp: cfg.hp1 || 7, trans: 170 }, { hp: cfg.hp2 || 8, trans: 190 }, { hp: cfg.hp3 || 8 }],
