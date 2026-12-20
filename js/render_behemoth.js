@@ -12,24 +12,24 @@
   const rgba = (c, a) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${a})`;
   const backOut = (k) => { const s = 1.9, q = k - 1; return 1 + q * q * ((s + 1) * q + s); };
 
-  // deep-navy, slate and sea-teal card with pale seafoam edges; warm amber for the lantern
-  const NAVY = '#16233f', NAVY2 = '#1e3358', SLATE = '#4a5d78', SLATE_L = '#6f86a2', TEAL = '#238a8e', TEAL_L = '#3fb7b0', TEAL_D = '#176168';
-  const FOAM = '#d3f0e2', FOAM_D = '#9fd6c4', AMBER = '#ffb13b', AMBER_L = '#ffd98a', HOT = '#fff4d6', CREAM = '#f3e8c9', INK = '#0e1626';
+  // slate hide, seafoam edges, living coral; warm amber for the beam
+  const FOAM = '#d3f0e2', FOAM_D = '#9fd6c4', TEAL = '#238a8e', TEAL_L = '#3fb7b0', AMBER = '#ffb13b', CREAM = '#f3e8c9';
   const TISSUE = [[58, 120, 196], [96, 158, 224], [139, 190, 238], [190, 220, 248]];
   const DROP = ['#bfe3ff', '#8fc8f4', '#e9f6ff', '#6fb0e8', '#fffaf0'];
   const SHARD = ['#5b9fe0', '#8cc4f2', '#bfe0fa', '#e6f4ff', '#3f7fc4'];
-  const LH = 22, SPINE = [24, 9.5, -5, -19.5, -34], SPW = [11, 13, 13.5, 12.5, 10];
-  const FEET = [[34, -34], [-30, 32], [34, 34], [-30, -32]];  // FL, BR, FR, BL shoulders in body space
-  const BARN = [[14, -26, 2.5], [11, -29.5, 1.8], [-12, 26, 2.4], [-14.5, 29, 1.8], [-27, -20, 2.2], [30, 12, 2], [32, 16.5, 1.5], [-31, 9, 2.2], [6, 23, 1.9], [-2, -25, 2], [19, 26, 1.7], [-23, -26, 1.6], [41, -19, 1.8], [45, 20, 2.2], [-8, 16.5, 1.4]];
+  const CORAL_C = ['#e5603a', '#f6865c', '#b8401f', '#ffb48e'];
+  const TREES = 5;
 
   const RB = {
-    parts: [], floor: [], wet: [], cuts: [], cracks: [], waves: [], ripples: [], warps: [], on: false,
-    aimA: 0, lo: 34, lv: 0, spin: 0, spinV: 0, ign: 0, flare: 0, warn: 0, flash: 0, hitFlash: 0, subK: 0, jaw: 0, yaw: 0, tail: 0, lastHull: 0, recoil: 0, pop: [0, 0, 0, 0, 0], plates: 5, charge: 0, fire: 0, after: [], wake: [], wx: 0, wy: 0, blink: 0, drips: 0
+    parts: [], floor: [], wet: [], cuts: [], cracks: [], scars: [], waves: [], warps: [], after: [], wake: [], on: false, o: null,
+    aimA: 0, ign: 0, flare: 0, warn: 0, flash: 0, hitFlash: 0, subK: 0, roar: 0, heave: 0, flinch: 0, mv: 0, rock: 0, neck: 0, tail: 0, lastHull: 0, recoil: 0,
+    reefK: [1, 1, 1, 1, 1], seen: new WeakSet(), plates: 5, charge: 0, fire: 0, wave: 0, drips: 0
   };
 
   function reset() {
-    for (const k of ['parts', 'floor', 'wet', 'cuts', 'cracks', 'waves', 'ripples', 'warps', 'after', 'wake']) RB[k].length = 0;
-    RB.on = false; RB.flare = RB.warn = RB.flash = RB.hitFlash = RB.subK = RB.jaw = RB.recoil = RB.ign = RB.charge = RB.fire = 0; RB.pop = [0, 0, 0, 0, 0]; RB.plates = 5; RB.drips = 0;
+    for (const k of ['parts', 'floor', 'wet', 'cuts', 'cracks', 'scars', 'waves', 'warps', 'after', 'wake']) RB[k].length = 0;
+    RB.on = false; RB.o = null; RB.flare = RB.warn = RB.flash = RB.hitFlash = RB.subK = RB.roar = RB.heave = RB.flinch = RB.recoil = RB.ign = RB.charge = RB.fire = RB.wave = 0;
+    RB.reefK = [1, 1, 1, 1, 1]; RB.plates = 5; RB.drips = 0;
   }
   const owns = (p) => !!p && (p.form === 'behemoth' || p.bhT > 0);
   const ready = (p) => p.form === 'behemoth' && p.bhT >= BH.XF_DUR;
@@ -65,19 +65,439 @@
   function dust(x, y, n, speed) {
     for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = rnd(0.4, 1) * speed; fx.parts.push({ kind: 'smoke', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rnd(22, 40), max: 40, size: rnd(4, 8), drag: 0.93 }); }
   }
-  function flyPlate(x, y, ang, n) {
+  // a broken-off piece of coral, tumbling
+  function flyCoral(x, y, ang, n, size) {
     for (let i = 0; i < n; i++) {
-      const a = ang + rnd(-0.7, 0.7), v = rnd(2, 4.2);
-      add({ kind: 'plate', x, y, z: rnd(6, 14), vz: rnd(4, 7), g: 0.36, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 70, max: 70, size: rnd(11, 14), rot: rnd(0, TAU), vr: rnd(-0.35, 0.35), drag: 0.985 });
+      const a = ang + rnd(-0.8, 0.8), v = rnd(2, 4.4);
+      add({ kind: 'coral', x, y, z: rnd(8, 16), vz: rnd(4, 7), g: 0.36, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 76, max: 76, size: (size || 1) * rnd(0.8, 1.15), rot: rnd(0, TAU), vr: rnd(-0.35, 0.35), drag: 0.985, color: pick(CORAL_C) });
     }
+  }
+  // chunks of a broken wall cell, thrown away from the beast, and the cracks left in the floor
+  function wallChunks(e, sim) {
+    const p = sim && sim.player, D = (sim && sim.palette) || (RY.DISTRICTS && RY.DISTRICTS[(sim && sim.district) || 0]) || {};
+    const top = e.breakable ? D.brkTop || '#f4937c' : D.wallTop || '#f8ead0', side = e.breakable ? D.brkSide || '#a8432f' : D.wallSide || '#bda47e', mid = e.breakable ? D.brk || '#e5705a' : D.wall || '#e2cfae';
+    const base = p ? Math.atan2(e.y - p.y, e.x - p.x) : rnd(0, TAU);
+    for (let i = 0; i < 8; i++) {
+      const a = base + rnd(-1, 1) + (i % 3 === 0 ? rnd(-2, 2) : 0), v = rnd(2.4, 6.5), cx = e.x + rnd(-14, 14), cy = e.y + rnd(-14, 14);
+      add({ kind: 'chunk', x: cx, y: cy, z: rnd(6, 16), vz: rnd(4, 9), g: 0.38, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rnd(90, 140), max: 120, size: rnd(7, 13), rot: rnd(0, TAU), vr: rnd(-0.3, 0.3), drag: 0.97, top, side, mid });
+    }
+    dust(e.x, e.y, 6, 1.8); dust(e.x, e.y, 3, 0.8);
+    RB.scars.push({ cx: e.cx, cy: e.cy, t: 0, seed: Math.random() * 50, mid, side }); if (RB.scars.length > 60) RB.scars.shift();
   }
   function wetPatch(x, y, r, life) { RB.wet.push({ x, y, r, t: 0, life: life || 330, seed: Math.random() * 50 }); if (RB.wet.length > 10) RB.wet.shift(); }
   function gridWarp(x, y, R0, R1, life, amp, band) { RB.warps.push({ x, y, r0: R0, r1: R1, t: 0, life, amp, band }); if (RB.warps.length > 8) RB.warps.shift(); }
 
+
+  // ---------- the Reefjaw: art in body space (nominal px, origin on the spine between shoulders and hips, snout along +x) ----------
+  // pose o: T, rot (body world angle: lighting), up (local height lean), shx/shy (shadow offset), gt/mv (gait cycle 0..1, moving 0..1), rock, tail, neck,
+  // jaw, fan (frills), glow, wave (charge light, tail to head), fire, rear (bellow), look, blink, flash, sink, reefK[5]
+  const RJ = (function () {
+    const ss = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+    const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const ramp = (stops) => { const c = stops.map(hex); return (b) => { b = clamp01(b) * (c.length - 1); const i = Math.min(c.length - 2, Math.floor(b)), k = b - i; return `rgb(${c[i].map((v, j) => Math.round(v + (c[i + 1][j] - v) * k)).join(',')})`; }; };
+    const path = (ctx, pts) => { ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.closePath(); };
+    const poly = (ctx, pts) => { ctx.beginPath(); path(ctx, pts); };
+    const fillPoly = (ctx, pts, c) => { ctx.fillStyle = c; poly(ctx, pts); ctx.fill(); };
+    const addPoly = (ctx, pts) => { let a = 0; for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; } path(ctx, a < 0 ? pts.slice().reverse() : pts); };
+    const mirror = (pts) => pts.concat(pts.slice(0, -1).reverse().map(([x, y]) => [x, -y]));
+
+    // dusky slate hide, seafoam edges and spots, coral crown, frills and reef
+    const SKIN = ramp(['#161f33', '#25344f', '#364b6c', '#4d6688', '#6f8daf', '#a9c2d8']);
+    const CORAL = ramp(['#7c2414', '#b8401f', '#e5603a', '#f6865c', '#ffb48e', '#ffe1cc']);
+    const EDGE = '#9ff2dc', FOAM_C = '#8ff0d6', FOAM_RGB = [143, 240, 214], BONE = '#f6ecd2', INK_C = 'rgba(8,14,30,0.5)', MOUTH = '#3a0d14', EW = 2;
+    const HEAD_S = 62, NECK0 = 34, TAIL0 = 36, TAIL_S = -148, GA = 17, U0 = [-0.16, -0.7];
+    const BODY = [[68, 16], [58, 22], [46, 31], [34, 37], [20, 37], [6, 33], [-8, 30], [-20, 31], [-30, 29], [-40, 23], [-54, 19], [-70, 16], [-84, 14], [-96, 14.5], [-108, 20], [-120, 23], [-132, 19], [-141, 10], [-146, 2]];
+    const mixc = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+    const hwAt = (s) => { for (let i = 0; i < BODY.length - 1; i++) if (s <= BODY[i][0] && s >= BODY[i + 1][0]) { const k = (BODY[i][0] - s) / (BODY[i][0] - BODY[i + 1][0]); return BODY[i][1] + (BODY[i + 1][1] - BODY[i][1]) * k; } return 2; };
+
+    function spine(o) {
+      const T = o.T || 0, tail = o.tail || 0, neck = o.neck || 0, rock = o.rock || 0, mv = o.mv || 0, yaw = rock * 0.1, step = 2;
+      const F = [{ x: 0, y: 0, a: yaw }], B = [{ x: 0, y: 0, a: yaw }];
+      let x = 0, y = 0;
+      for (let s = step; s <= 80; s += step) { const a = yaw + neck * 0.6 * ss(NECK0, HEAD_S, s); x += Math.cos(a) * step; y += Math.sin(a) * step; F.push({ x, y, a }); }
+      x = 0; y = 0;
+      for (let s = -step; s >= TAIL_S - 30; s -= step) {
+        const u = clamp01((-s - TAIL0) / (-TAIL_S - TAIL0)), a = yaw - (tail * 1.05 * u + Math.sin(T * 0.06 - u * 4.2) * 0.16 * u * (1 + 0.5 * mv) + rock * 0.4 * u);
+        x -= Math.cos(a) * step; y -= Math.sin(a) * step; B.push({ x, y, a });
+      }
+      return (s) => {
+        const arr = s >= 0 ? F : B, f = Math.abs(s) / step, i = Math.min(arr.length - 2, Math.floor(f)), k = f - i, p = arr[i], q = arr[i + 1];
+        return { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, a: p.a + (q.a - p.a) * k };
+      };
+    }
+    const nrm = (a) => [Math.sin(a), -Math.cos(a)];
+    const side = (P, hw, sg) => { const n = nrm(P.a); return [P.x + n[0] * hw * sg, P.y + n[1] * hw * sg]; };
+    function lightOf(o) { const r = -(o.rot || 0), lx = -0.6, ly = -0.8; return [lx * Math.cos(r) - ly * Math.sin(r), lx * Math.sin(r) + ly * Math.cos(r)]; }
+    const litAt = (L, a) => { const n = nrm(a); return 0.5 + 0.5 * (n[0] * L[0] + n[1] * L[1]); };
+    const outline = (P, st) => st.map(([s, hw]) => side(P(s), hw, 1)).concat(st.map(([s, hw]) => side(P(s), hw, -1)).reverse());
+    function edged(ctx, pts, c) { ctx.strokeStyle = c || EDGE; ctx.lineWidth = EW * 2; poly(ctx, pts); ctx.stroke(); }
+
+    // charge light: 0..1 behind the wave front (which runs from the tail fin to the snout), pulsing along the body while firing
+    function lvl(o, s) {
+      const w = o.wave || 0, f = o.fire || 0;
+      let v = w > 0 ? ss(0, 26, (TAIL_S - 2 + w * 232) - s) : 0;
+      if (f > 0) v = Math.max(v, f * (0.78 + 0.22 * Math.sin((o.T || 0) * 0.35 - s * 0.045)));
+      return v;
+    }
+    const heat = (l) => `rgb(${mixc(FOAM_RGB, [255, 190, 70], clamp01(l)).map(Math.round).join(',')})`;
+
+    function tube(ctx, P, st, L, pal) {
+      for (let i = st.length - 2; i >= 0; i--) {
+        const A = P(st[i][0]), B = P(st[i + 1][0]), ha = st[i][1], hb = st[i + 1][1];
+        const alt = (i % 2 ? 0.03 : -0.03) - 0.14 * clamp01((-st[i][0] - 30) / 100) + 0.05 * clamp01((st[i][0] - 10) / 30), l = litAt(L, (A.a + B.a) / 2);
+        for (const [sg, lt] of [[1, l], [-1, 1 - l]]) {
+          fillPoly(ctx, [[A.x, A.y], side(A, ha * 0.55, sg), side(B, hb * 0.55, sg), [B.x, B.y]], pal(lt * 0.6 + 0.26 + alt));
+          fillPoly(ctx, [side(A, ha * 0.55, sg), side(A, ha, sg), side(B, hb, sg), side(B, hb * 0.55, sg)], pal(lt * 0.6 + 0.04 + alt));
+        }
+        ctx.strokeStyle = INK_C; ctx.lineWidth = 0.7; const a1 = side(A, ha * 0.55, 1), a2 = side(A, ha * 0.55, -1);
+        ctx.beginPath(); ctx.moveTo(a1[0], a1[1]); ctx.lineTo(A.x, A.y); ctx.lineTo(a2[0], a2[1]); ctx.stroke();
+      }
+    }
+    function rails(pts, ws) {
+      const Lr = [], Rr = [];
+      pts.forEach((p, i) => {
+        const a0 = i > 0 ? Math.atan2(p[1] - pts[i - 1][1], p[0] - pts[i - 1][0]) : null, a1 = i < pts.length - 1 ? Math.atan2(pts[i + 1][1] - p[1], pts[i + 1][0] - p[0]) : null;
+        const a = a0 == null ? a1 : a1 == null ? a0 : Math.atan2(Math.sin(a0) + Math.sin(a1), Math.cos(a0) + Math.cos(a1)), n = nrm(a), w = ws[i] / 2;
+        Lr.push([p[0] + n[0] * w, p[1] + n[1] * w]); Rr.push([p[0] - n[0] * w, p[1] - n[1] * w]);
+      });
+      return { L: Lr, R: Rr, pts, out: Lr.concat(Rr.slice().reverse()) };
+    }
+    function shadeRails(ctx, r, L, pal, k) {
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const a = Math.atan2(r.pts[i + 1][1] - r.pts[i][1], r.pts[i + 1][0] - r.pts[i][0]), lt = litAt(L, a), alt = i % 2 ? 0.04 : 0;
+        fillPoly(ctx, [r.L[i], r.L[i + 1], r.pts[i + 1], r.pts[i]], pal(lt * 0.55 + 0.22 + k + alt));
+        fillPoly(ctx, [r.pts[i], r.pts[i + 1], r.R[i + 1], r.R[i]], pal((1 - lt) * 0.55 + 0.08 + k + alt));
+      }
+    }
+    function mass(c, rx, ry, a) { const out = []; for (let i = 0; i < 8; i++) { const t = (i / 8) * TAU + Math.PI / 8; out.push([c[0] + Math.cos(t) * rx * Math.cos(a) - Math.sin(t) * ry * Math.sin(a), c[1] + Math.cos(t) * rx * Math.sin(a) + Math.sin(t) * ry * Math.cos(a)]); } return out; }
+    function shadeMass(ctx, m, c, L, pal, k) {
+      for (let i = 0; i < 8; i++) {
+        const p = m[i], q = m[(i + 1) % 8], mx = (p[0] + q[0]) / 2 - c[0], my = (p[1] + q[1]) / 2 - c[1], d = Math.hypot(mx, my) || 1;
+        fillPoly(ctx, [c, p, q], pal((0.5 + 0.5 * (mx / d * L[0] + my / d * L[1])) * 0.62 + 0.12 + k));
+      }
+    }
+
+    // ---------- limbs: a walking gait, each foot plants on its own footfall (k: 0 front left, 1 back right, 2 front right, 3 back left) ----------
+    function foot(o, k) {
+      const mv = o.mv || 0;
+      if (mv < 0.01) return { dx: 0, up: 0 };
+      const f = ((((o.gt || 0) - k / 4) % 1) + 1) % 1;
+      let dx, up;
+      if (f < 0.75) { dx = GA * (1 - 2 * f / 0.75); up = 0; }
+      else { const q = (f - 0.75) / 0.25, e = q * q * (3 - 2 * q); up = Math.pow(Math.sin(Math.PI * q), 0.6); dx = -GA + 2 * GA * e + 4 * up; }
+      return { dx: dx * mv, up: up * mv };
+    }
+    function limbGeo(sg, fore, g, U) {
+      const lx = U[0] * g.up * 18, ly = U[1] * g.up * 18, sc = 1 + g.up * 0.36;
+      if (fore) {
+        const pts = [[30, 32 * sg], [38, 54 * sg], [56 + g.dx + lx, 58 * sg + ly], [64 + g.dx + lx, 54 * sg + ly]];
+        return { arm: rails(pts, [28, 22, 17, 15]), foot: pts[3], ground: [64 + g.dx, 54 * sg], ang: -0.25 * sg, r: 18, sc, up: g.up };
+      }
+      const c = [-16, 33 * sg], ft = [8 + g.dx + lx, 52 * sg + ly];
+      return { leg: rails([[-10, 42 * sg], [-2 + g.dx * 0.5 + lx * 0.4, 50 * sg + ly * 0.4], ft], [20, 16, 13]), c, m: mass(c, 24, 18, 0.3 * sg), foot: ft, ground: [8 + g.dx, 52 * sg], ang: 0.2 * sg, r: 19, sc, up: g.up };
+    }
+    function limbs(o) {
+      const U = o.up || U0, f = [foot(o, 0), foot(o, 1), foot(o, 2), foot(o, 3)];
+      return { fore: [limbGeo(-1, true, f[0], U), limbGeo(1, true, f[2], U)], hind: [limbGeo(-1, false, f[3], U), limbGeo(1, false, f[1], U)] };
+    }
+    function webFoot(ctx, g2, pal, mode) {
+      ctx.save(); ctx.translate(g2.foot[0], g2.foot[1]); ctx.rotate(g2.ang); ctx.scale(g2.sc, g2.sc);
+      const r = g2.r, toes = [-0.75, -0.25, 0.25, 0.75].map((a) => [Math.cos(a) * r, Math.sin(a) * r]);
+      const web = [[0, -r * 0.35]].concat(toes.map(([x, y], i) => [x * (i % 3 ? 1 : 0.95), y]), [[0, r * 0.35]]);
+      if (mode === 'edge') { edged(ctx, web); ctx.restore(); return; }
+      fillPoly(ctx, web, 'rgba(143,240,214,0.55)');
+      ctx.strokeStyle = 'rgba(20,60,70,0.5)'; ctx.lineWidth = 0.8; ctx.beginPath(); for (let i = 1; i < web.length - 2; i++) { const m = [(web[i][0] + web[i + 1][0]) * 0.42, (web[i][1] + web[i + 1][1]) * 0.42]; ctx.moveTo(web[i][0], web[i][1]); ctx.lineTo(m[0], m[1]); ctx.lineTo(web[i + 1][0], web[i + 1][1]); } ctx.stroke();
+      toes.forEach(([x, y]) => {
+        const a = Math.atan2(y, x), n = [-Math.sin(a) * 2.6, Math.cos(a) * 2.6];
+        fillPoly(ctx, [[n[0], n[1]], [x * 0.92 + n[0] * 0.6, y * 0.92 + n[1] * 0.6], [x * 0.92 - n[0] * 0.6, y * 0.92 - n[1] * 0.6], [-n[0], -n[1]]], pal(y < 0 ? 0.62 : 0.36));
+        fillPoly(ctx, [[x * 0.88 + n[0] * 0.7, y * 0.88 + n[1] * 0.7], [x * 1.18, y * 1.18], [x * 0.88 - n[0] * 0.7, y * 0.88 - n[1] * 0.7]], BONE);
+      });
+      const pad = [[-r * 0.45, -r * 0.42], [r * 0.25, -r * 0.5], [r * 0.45, 0], [r * 0.25, r * 0.5], [-r * 0.45, r * 0.42]];
+      fillPoly(ctx, pad, pal(0.58)); fillPoly(ctx, [[-r * 0.45, 0], [r * 0.45, 0], [r * 0.25, r * 0.5], [-r * 0.45, r * 0.42]], pal(0.32));
+      ctx.restore();
+    }
+
+    // ---------- broad finned tail: coral membrane with seafoam ribs on both sides of the paddle ----------
+    function tailFin(ctx, P, o, mode) {
+      const S = [-92, -100, -108, -116, -124, -132, -139, -145], ext = [3, 9, 15, 19, 18, 14, 9, 3], lit = lvl(o, -118);
+      for (const sg of [-1, 1]) {
+        const inner = S.map((s) => side(P(s), hwAt(s) - 2, sg)), outer = S.map((s, i) => side(P(s - 3), hwAt(s) + ext[i], sg));
+        const shape = inner.concat(outer.slice().reverse());
+        if (mode === 'edge') { edged(ctx, shape); continue; }
+        const lt = sg < 0 ? 0.8 : 0.45;
+        fillPoly(ctx, shape, CORAL(lt));
+        for (let i = 0; i < S.length - 1; i++) if (i % 2) fillPoly(ctx, [inner[i], outer[i], outer[i + 1], inner[i + 1]], CORAL(lt - 0.25));
+        if (lit > 0.02) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; fillPoly(ctx, shape, `rgba(255,170,60,${0.5 * lit})`); ctx.restore(); }
+        ctx.strokeStyle = lit > 0.02 ? heat(lit) : FOAM_C; ctx.lineWidth = 1.1; ctx.beginPath(); S.forEach((s, i) => { ctx.moveTo(inner[i][0], inner[i][1]); ctx.lineTo(outer[i][0], outer[i][1]); }); ctx.stroke();
+      }
+    }
+
+    // ---------- reef on the back: staghorn coral trees, rising toward the viewer ----------
+    // [s, lateral offset, size, lean (-1..1 across the back)]; one tree per coral point of health, the biggest at the shoulder goes first
+    const REEF = [[38, -5, 1.0, -0.5], [18, 6, 1.25, 0.45], [-4, -6, 1.1, -0.35], [-26, 5, 0.85, 0.5], [-46, -2, 0.55, -0.2]];
+    function reefGeo(P, o) {
+      const up = o.up || U0, T = o.T || 0, out = [];
+      REEF.forEach(([s, off, k0, lean], i) => {
+        const g = o.reefK ? o.reefK[i] : 1, k = k0 * (0.16 + 0.84 * clamp01(g));
+        const B = P(s), n = nrm(B.a), t = [Math.cos(B.a), Math.sin(B.a)], base = [B.x + n[0] * off, B.y + n[1] * off], sw = Math.sin(T * 0.05 + i * 1.3) * 1.2 * k;
+        const dir = (a, b) => [up[0] + t[0] * a - n[0] * b, up[1] + t[1] * a - n[1] * b];
+        const at = (p, d, h) => [p[0] + d[0] * h + sw * h / 30, p[1] + d[1] * h];
+        const d0 = dir(0.15, lean * 0.5), trunk = at(base, d0, 14 * k);
+        const d1 = dir(0.55, lean * 0.6 + 0.35), d2 = dir(-0.45, lean * 0.6 - 0.35);
+        const b1 = at(trunk, d1, 20 * k), b2 = at(trunk, d2, 17 * k);
+        const t1 = at(b1, dir(0.2, lean + 0.6), 11 * k), t2 = at(b2, dir(-0.4, lean - 0.5), 9 * k), t3 = at(b1, dir(0.9, lean * 0.2), 8 * k);
+        out.push({ s, base, k, h: 34 * k, segs: [[base, trunk, 6.5 * k, 5.2 * k], [trunk, b1, 5 * k, 3.6 * k], [trunk, b2, 4.6 * k, 3.2 * k], [b1, t1, 3.4 * k, 2.2 * k], [b2, t2, 3 * k, 2 * k], [b1, t3, 3 * k, 2 * k]], tips: [t1, t2, t3] });
+      });
+      return out;
+    }
+    function branch(ctx, a, b, wa, wb, c1, c2) {
+      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), n = nrm(ang);
+      fillPoly(ctx, [[a[0] + n[0] * wa, a[1] + n[1] * wa], [b[0] + n[0] * wb, b[1] + n[1] * wb], b, a], c1);
+      fillPoly(ctx, [a, b, [b[0] - n[0] * wb, b[1] - n[1] * wb], [a[0] - n[0] * wa, a[1] - n[1] * wa]], c2);
+      ctx.fillStyle = c1; ctx.beginPath(); ctx.arc(b[0], b[1], wb, 0, TAU); ctx.fill();
+    }
+    function reef(ctx, P, o) {
+      const R_ = reefGeo(P, o);
+      ctx.fillStyle = 'rgba(6,10,24,0.32)';
+      R_.forEach((r) => r.segs.forEach(([a, b, wa]) => { ctx.beginPath(); ctx.ellipse((a[0] + b[0]) / 2 + r.h * 0.16, (a[1] + b[1]) / 2 + r.h * 0.42, wa + 1, wa + 1, 0, 0, TAU); ctx.fill(); }));
+      R_.forEach((r) => {
+        ctx.lineCap = 'round'; ctx.strokeStyle = CORAL(0.08);
+        r.segs.forEach(([a, b, wa]) => { ctx.lineWidth = wa * 2 + 2.4; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); });
+        r.segs.forEach(([a, b, wa, wb], i) => branch(ctx, a, b, wa, wb, CORAL(0.72 + i * 0.03), CORAL(0.4 + i * 0.03)));
+        r.tips.forEach((t) => { ctx.fillStyle = CORAL(1); ctx.beginPath(); ctx.arc(t[0], t[1], 2.6 * r.k, 0, TAU); ctx.fill(); });
+        ctx.fillStyle = BONE; ctx.beginPath(); ctx.arc(r.base[0], r.base[1], Math.max(2.4, 3.5 * r.k), 0, TAU); ctx.fill();
+        const l = lvl(o, r.s + 8);
+        if (l > 0.02) {
+          ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+          r.segs.forEach(([a, b, wa]) => { ctx.strokeStyle = `rgba(255,176,70,${0.55 * l})`; ctx.lineWidth = wa * 2 + 1; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); });
+          r.tips.forEach((t) => { const R2 = 9 * r.k + 4, g = ctx.createRadialGradient(t[0], t[1], 0, t[0], t[1], R2); g.addColorStop(0, `rgba(255,246,214,${0.95 * l})`); g.addColorStop(1, 'rgba(255,170,60,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(t[0], t[1], R2, 0, TAU); ctx.fill(); });
+          ctx.restore();
+        }
+      });
+    }
+    // the reef's upper branches alone: what still cuts the surface while the beast swims under it
+    function tips(ctx, P, o, T) {
+      const R_ = reefGeo(P, o);
+      R_.forEach((r, ri) => {
+        r.segs.slice(3).forEach(([a, b, wa, wb], i) => {
+          const a2 = [a[0] + (b[0] - a[0]) * 0.4, a[1] + (b[1] - a[1]) * 0.4], w = Math.max(1.2, wa * 0.8), ph = T * 0.06 + ri * 1.7 + i;
+          ctx.strokeStyle = `rgba(235,252,245,${0.7})`; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.ellipse(b[0], b[1] + 2, 8 * r.k + 3 + Math.sin(ph) * 1.2, 4.5 * r.k + 2, 0, 0, TAU); ctx.stroke();
+          ctx.strokeStyle = 'rgba(235,252,245,0.35)'; ctx.beginPath(); ctx.ellipse(b[0], b[1] + 2, 13 * r.k + 5 + Math.sin(ph + 1) * 1.5, 7.5 * r.k + 3, 0, 0, TAU); ctx.stroke();
+          branch(ctx, a2, b, w, wb * 0.9, CORAL(0.72), CORAL(0.4));
+          ctx.fillStyle = CORAL(1); ctx.beginPath(); ctx.arc(b[0], b[1], 2.4 * r.k, 0, TAU); ctx.fill();
+        });
+      });
+    }
+
+    // ---------- head: long narrow snout with a spoon tip, fanned frills at the jaw, a crown of coral horns ----------
+    const HS = 1.0, SK = [[-4, 14], [6, 21], [18, 22], [28, 17], [40, 11.5], [54, 9.5], [64, 9.5], [72, 11], [78, 7], [80, 0]];
+    const hsOf = (o) => HS * (1 + 0.18 * (o.rear || 0));
+    function headFrame(P, o) { const H = P(HEAD_S), b = -7 * (o.rear || 0); return { x: H.x + Math.cos(H.a) * b, y: H.y + Math.sin(H.a) * b, a: H.a }; }
+    function mouth(o) { const h = headFrame(spine(o), o), mx = (70 + 6 * (o.jaw || 0)) * hsOf(o); return { x: h.x + Math.cos(h.a) * mx, y: h.y + Math.sin(h.a) * mx, a: h.a }; }
+    function frillPts(sg, fan, T) {
+      const c = [14, 16 * sg], R_ = 25 + 7 * fan, n = 10, sweep = Math.PI * (0.78 + 0.2 * fan), pts = [];
+      for (let i = 0; i <= n; i++) { const t = Math.PI * 0.95 - (i / n) * sweep, r = R_ * (i % 2 ? 0.78 : 1) + Math.sin(T * 0.07 + i) * 0.6; pts.push([c[0] + Math.cos(t) * r, c[1] + Math.sin(t) * r * sg]); }
+      return { c, pts };
+    }
+    const fanOf = (o) => clamp01(Math.max(o.fan || 0, (o.jaw || 0) * 0.85));
+    const CROWN = [[[-2, 9], [-22, 22], [-40, 26]], [[-22, 22], [-30, 36]], [[-12, 16], [-14, 30]], [[-31, 25], [-44, 18]]];
+    // the tall features (crown, frills) lean with the scene's fixed height direction: offset from where the flat drawing already sits
+    function leanOf(o, a) {
+      const up = o.up || U0, c = Math.cos(a), s = Math.sin(a), dx = up[0] - U0[0], dy = up[1] - U0[1];
+      return [dx * c + dy * s, -dx * s + dy * c];
+    }
+    function head(ctx, P, o, L) {
+      const h = headFrame(P, o), jaw = o.jaw || 0, glow = o.glow || 0, T = o.T || 0, fan = fanOf(o), look = o.look || 0, bl = o.blink || 0, ln = leanOf(o, h.a), hs = hsOf(o);
+      ctx.save(); ctx.translate(h.x, h.y); ctx.rotate(h.a); ctx.scale(hs, hs);
+      const lt = litAt(L, h.a), fs = (x) => (x > 24 ? 24 + (x - 24) * (1 - 0.3 * jaw) : x), skull = SK.map(([x, y]) => [fs(x), y]);
+      const fr = [-1, 1].map((sg) => frillPts(sg, fan, T));
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.save(); ctx.translate(ln[0] * 9, ln[1] * 9);
+      const crownPass = (w, col) => { for (const sg of [-1, 1]) CROWN.forEach((br, bi) => { ctx.strokeStyle = col(sg, bi); ctx.lineWidth = w(bi); ctx.beginPath(); br.forEach(([x, y], i) => (i ? ctx.lineTo(x, y * sg) : ctx.moveTo(x, y * sg))); ctx.stroke(); }); };
+      crownPass((bi) => (bi ? 5.5 : 8.5) + EW * 2, () => EDGE);
+      ctx.restore();
+      ctx.save(); ctx.translate(ln[0] * 5, ln[1] * 5); fr.forEach((f) => edged(ctx, [f.c].concat(f.pts))); ctx.restore();
+      ctx.save(); ctx.translate(ln[0] * 9, ln[1] * 9);
+      crownPass((bi) => (bi ? 5.5 : 8.5), (sg, bi) => CORAL(sg < 0 ? 0.7 - bi * 0.04 : 0.38));
+      crownPass((bi) => (bi ? 2 : 3), (sg) => CORAL(sg < 0 ? 0.92 : 0.6));
+      for (const sg of [-1, 1]) [[-40, 26], [-30, 36], [-14, 30], [-44, 18]].forEach(([x, y]) => { ctx.fillStyle = CORAL(1); ctx.beginPath(); ctx.arc(x, y * sg, 2.4, 0, TAU); ctx.fill(); });
+      ctx.restore();
+      ctx.save(); ctx.translate(ln[0] * 5, ln[1] * 5);
+      fr.forEach((f, si) => {
+        const sg = si ? 1 : -1;
+        for (let i = 0; i < f.pts.length - 1; i++) fillPoly(ctx, [f.c, f.pts[i], f.pts[i + 1]], i % 2 ? CORAL(sg < 0 ? 0.55 : 0.3) : (sg < 0 ? '#ffe9d6' : '#d9bfae'));
+        ctx.strokeStyle = 'rgba(120,40,20,0.45)'; ctx.lineWidth = 0.7; ctx.beginPath(); f.pts.forEach((p) => { ctx.moveTo(f.c[0], f.c[1]); ctx.lineTo(p[0], p[1]); }); ctx.stroke();
+        const wl = lvl(o, 60);
+        if (wl > 0.02) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < f.pts.length - 1; i += 2) fillPoly(ctx, [f.c, f.pts[i], f.pts[i + 1]], `rgba(255,180,70,${0.4 * wl})`); ctx.restore(); }
+      });
+      ctx.restore();
+      // lower jaw and open maw
+      let J = null;
+      const tipX = 80 + 8 * jaw;
+      if (jaw > 0.02) {
+        J = mirror([[10, 20], [24, 18 + 2 * jaw], [40, 12 + 3 * jaw], [56, 10 + 2 * jaw], [70, 10 + 2 * jaw], [tipX - 4, 8 + jaw], [tipX, 0]]);
+        edged(ctx, J);
+      }
+      edged(ctx, mirror(skull));
+      if (J) {
+        fillPoly(ctx, J, SKIN(0.25));
+        const M = J.map(([x, y]) => [x + 2, y * 0.62]);
+        fillPoly(ctx, M, MOUTH);
+        fillPoly(ctx, [[26, -4], [tipX - 14, -3], [tipX - 10, 0], [tipX - 14, 3], [26, 4]], '#7d2a34');
+        for (let i = 0; i < M.length; i++) {
+          const a = M[i], b = M[(i + 1) % M.length]; if (a[0] < 22 && b[0] < 22) continue;
+          for (const k of [0.2, 0.55, 0.85]) { const x = a[0] + (b[0] - a[0]) * k, y = a[1] + (b[1] - a[1]) * k, sg = y < 0 ? -1 : 1; if (Math.abs(y) < 2) continue; fillPoly(ctx, [[x - 1.6, y], [x, y - sg * 5], [x + 1.6, y]], BONE); }
+        }
+      }
+      if (glow > 0.01) {
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        const cx = 50 + 18 * jaw, R_ = 22 + 26 * glow, gr = ctx.createRadialGradient(cx, 0, 0, cx, 0, R_);
+        gr.addColorStop(0, `rgba(255,246,214,${0.95 * glow})`); gr.addColorStop(0.35, `rgba(255,196,90,${0.7 * glow})`); gr.addColorStop(1, 'rgba(255,140,40,0)');
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(cx, 0, R_, 0, TAU); ctx.fill(); ctx.restore();
+      }
+      for (const sg of [-1, 1]) {
+        const l = sg < 0 ? lt : 1 - lt, Q = skull.map(([x, y]) => [x, y * 0.5]);
+        for (let i = 0; i < skull.length - 1; i++) {
+          const alt = i % 2 ? 0.04 : -0.04;
+          fillPoly(ctx, [[Q[i][0], 0], [Q[i][0], Q[i][1] * sg], [Q[i + 1][0], Q[i + 1][1] * sg], [Q[i + 1][0], 0]], SKIN(l * 0.6 + 0.3 + alt));
+          fillPoly(ctx, [[Q[i][0], Q[i][1] * sg], [skull[i][0], skull[i][1] * sg], [skull[i + 1][0], skull[i + 1][1] * sg], [Q[i + 1][0], Q[i + 1][1] * sg]], SKIN(l * 0.6 + 0.08 + alt));
+        }
+      }
+      ctx.strokeStyle = INK_C; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(-4, 0); ctx.lineTo(fs(80), 0); ctx.stroke();
+      for (const sg of [-1, 1]) for (let i = 0; i < 7; i++) {
+        const x0 = 34 + i * 6.6, x = fs(x0), y = (x0 < 40 ? 12 : x0 > 66 ? 10.5 : 9.6) * sg, len = 5 + (i === 5 ? 3 : 0) + jaw * 2;
+        fillPoly(ctx, [[x - 1.5, y - sg * 0.5], [x + len * 0.35, y + sg * len], [x + 1.5, y - sg * 0.5]], BONE);
+      }
+      // seafoam spots down the snout, slit eyes of light under a ridge that follow the aim
+      for (const sg of [-1, 1]) {
+        const l = sg < 0 ? lt : 1 - lt;
+        fillPoly(ctx, [[2, 12 * sg], [12, 19.5 * sg], [30, 13.5 * sg], [24, 9 * sg], [10, 9 * sg]], SKIN(l * 0.5 + 0.4));
+        ctx.strokeStyle = EDGE; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(2, 12 * sg); ctx.lineTo(12, 19.5 * sg); ctx.lineTo(30, 13.5 * sg); ctx.stroke();
+        const ex = Math.cos(look) * 1.6, ey = Math.sin(look) * 1.3, sq = 1 - 0.85 * bl, cy = 11.6 * sg;
+        const eye = [[30, 11.2 * sg], [17, 13.6 * sg], [11, 12 * sg], [21, 10.6 * sg]].map(([x, y]) => [x + ex, cy + (y - cy) * sq + ey]);
+        if (glow > 0.05) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = `rgba(255,200,110,${0.55 * glow})`; ctx.lineWidth = 4; poly(ctx, eye); ctx.stroke(); ctx.restore(); }
+        fillPoly(ctx, eye, glow > 0.3 ? '#fff0c8' : '#f4fff9');
+        ctx.fillStyle = 'rgba(8,14,30,0.8)'; ctx.beginPath(); ctx.ellipse(20 + ex * 2 + Math.cos(look) * 1.2, cy + ey * 1.6, 2.1, 0.9 * sq + 0.15, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = FOAM_C; [[44, 5], [52, 6], [60, 5.4]].forEach(([x, y]) => { ctx.beginPath(); ctx.arc(fs(x), y * sg, 1.5, 0, TAU); ctx.fill(); });
+        ctx.fillStyle = 'rgba(8,14,30,0.85)'; ctx.beginPath(); ctx.ellipse(fs(75), 4 * sg, 2, 1, sg * 0.4, 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // a submerging body fades as one layer (no see-through overlaps); falls back to plain alpha off-DOM
+    function layered(ctx, alpha, fn, force) {
+      if ((alpha >= 0.999 && !force) || typeof document === 'undefined' || !ctx.getTransform) { ctx.save(); ctx.globalAlpha *= alpha; fn(ctx); ctx.restore(); return; }
+      const c = layered.c || (layered.c = document.createElement('canvas'));
+      if (c.width !== ctx.canvas.width || c.height !== ctx.canvas.height) { c.width = ctx.canvas.width; c.height = ctx.canvas.height; }
+      const x = c.getContext && c.getContext('2d');
+      if (!x) { ctx.save(); ctx.globalAlpha *= alpha; fn(ctx); ctx.restore(); return; }
+      x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); x.setTransform(ctx.getTransform()); fn(x);
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha *= alpha; ctx.drawImage(c, 0, 0); ctx.restore();
+    }
+    function draw(ctx, o) {
+      o = o || {};
+      const fl = o.flash || 0;
+      layered(ctx, 1 - 0.94 * (o.sink || 0), (c) => {
+        drawBody(c, o);
+        if (fl > 0.02 && c.canvas) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-atop'; c.fillStyle = `rgba(255,255,255,${0.6 * fl})`; c.fillRect(0, 0, c.canvas.width, c.canvas.height); c.restore(); }
+      }, fl > 0.02);
+    }
+    function drawBody(ctx, o) {
+      const P = spine(o), L = lightOf(o), lb = limbs(o), glow = o.glow || 0, T = o.T || 0, br = Math.sin(T * 0.045) * (o.breath == null ? 1 : o.breath);
+      const body = outline(P, BODY), w = o.wave || 0;
+      ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.scale(1 + 0.006 * br, 1 + 0.014 * br);
+      lb.hind.forEach((h) => { webFoot(ctx, h, SKIN, 'edge'); edged(ctx, h.leg.out); edged(ctx, h.m); });
+      tailFin(ctx, P, o, 'edge'); edged(ctx, body);
+      lb.hind.forEach((h) => { webFoot(ctx, h, SKIN); shadeRails(ctx, h.leg, L, SKIN, 0); shadeMass(ctx, h.m, h.c, L, SKIN, 0.02); });
+      tailFin(ctx, P, o);
+      tube(ctx, P, BODY, L, SKIN);
+      // seafoam spots in two rows along the flanks; the charge light turns them amber from the tail forward
+      for (let s = 40; s >= -128; s -= 9) for (const sg of [-1, 1]) {
+        const hw = BODY.reduce((a, b) => (Math.abs(b[0] - s) < Math.abs(a[0] - s) ? b : a))[1], p = side(P(s), hw * 0.72, sg), l = lvl(o, s), rr = (1.6 + 1.4 * clamp01(hw / 34)) * (1 + 0.3 * l);
+        ctx.globalAlpha = clamp01((sg < 0 ? 0.95 : 0.6) + 0.4 * l); ctx.fillStyle = l > 0.02 ? heat(l) : FOAM_C; ctx.beginPath(); ctx.arc(p[0], p[1], rr, 0, TAU); ctx.fill();
+        if (l > 0.05) { ctx.globalAlpha = 1; ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(255,190,80,${0.34 * l})`; ctx.beginPath(); ctx.arc(p[0], p[1], rr * 2.7, 0, TAU); ctx.fill(); ctx.restore(); }
+      }
+      ctx.globalAlpha = 1;
+      // a row of larger overlapping paper scale-plates down the spine, tail end first so the shoulder plates lap over
+      if (typeof window === 'undefined' || !window.__noScales) for (let s = -122; s <= 30; s += 10) {
+        const Q = P(s), hw = hwAt(s), w = hw * 0.46 + 2, ln = 15, lt = litAt(L, Q.a), c = Math.cos(Q.a), sn = Math.sin(Q.a), n = nrm(Q.a), tp = [Q.x + c * ln * 0.5, Q.y + sn * ln * 0.5];
+        const tl = [Q.x - c * ln * 0.5 + n[0] * w, Q.y - sn * ln * 0.5 + n[1] * w], tr = [Q.x - c * ln * 0.5 - n[0] * w, Q.y - sn * ln * 0.5 - n[1] * w], m = [Q.x - c * ln * 0.35, Q.y - sn * ln * 0.35];
+        const k = 0.5 - 0.14 * clamp01((-s - 30) / 100);
+        fillPoly(ctx, [tp, tl, m], SKIN(lt * 0.5 + k)); fillPoly(ctx, [tp, m, tr], SKIN((1 - lt) * 0.5 + k - 0.03));
+        ctx.strokeStyle = 'rgba(8,14,30,0.38)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(tl[0], tl[1]); ctx.lineTo(tp[0], tp[1]); ctx.lineTo(tr[0], tr[1]); ctx.stroke();
+        ctx.strokeStyle = 'rgba(159,242,220,0.5)'; ctx.beginPath(); ctx.moveTo(tl[0], tl[1]); ctx.lineTo(tp[0], tp[1]); ctx.stroke();
+      }
+      lb.fore.forEach((f) => { webFoot(ctx, f, SKIN, 'edge'); webFoot(ctx, f, SKIN); edged(ctx, f.arm.out); shadeRails(ctx, f.arm, L, SKIN, 0.04); });
+      if (glow > 0.01) {
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        for (const sg of [-1, 1]) {
+          ctx.strokeStyle = `rgba(255,190,90,${0.55 * glow})`; ctx.lineWidth = 5; ctx.beginPath();
+          [[34, 30], [46, 27], [56, 20], [66, 15]].forEach(([s, hw], i) => { const p = side(P(s), hw, sg); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }); ctx.stroke();
+          ctx.strokeStyle = `rgba(255,240,200,${0.8 * glow})`; ctx.lineWidth = 1.6; ctx.stroke();
+        }
+        ctx.restore();
+      }
+      // the wave front itself: a band of light crossing the body
+      if (w > 0.005 && w < 0.995 && !o.fire) {
+        const sf = TAU_S(w), Pf = P(sf), hw = hwAt(Math.min(sf, 68)) + 3, a = side(Pf, hw, 1), b = side(Pf, hw, -1), e = ss(0, 0.06, w) * (1 - ss(0.9, 0.995, w));
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(Pf.x, Pf.y, 0, Pf.x, Pf.y, 34); g.addColorStop(0, `rgba(255,236,170,${0.6 * e})`); g.addColorStop(0.5, `rgba(255,180,70,${0.28 * e})`); g.addColorStop(1, 'rgba(255,140,40,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(Pf.x, Pf.y, 34, 0, TAU); ctx.fill();
+        ctx.lineCap = 'round'; ctx.strokeStyle = `rgba(255,214,120,${0.7 * e})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+        ctx.strokeStyle = `rgba(255,252,230,${0.9 * e})`; ctx.lineWidth = 1.4; ctx.stroke();
+        ctx.restore();
+      }
+      reef(ctx, P, o);
+      head(ctx, P, o, L);
+      ctx.restore();
+    }
+    const TAU_S = (w) => TAIL_S - 2 + w * 232;
+
+    function shadow(ctx, o) {
+      o = o || {};
+      const P = spine(o), lb = limbs(o), sx = o.shx != null ? o.shx : 12, sy = o.shy != null ? o.shy : 18, sink = o.sink || 0, hs = hsOf(o), rear = o.rear || 0;
+      ctx.save(); ctx.fillStyle = o.shadowColor || 'rgba(6,10,22,0.42)';
+      if (sink > 0) ctx.globalAlpha *= 1 - sink;
+      ctx.translate(sx, sy); ctx.beginPath();
+      addPoly(ctx, outline(P, BODY.map(([s, hw]) => [s, s < -90 ? hw + 12 : hw])));
+      lb.fore.forEach((f) => { addPoly(ctx, f.arm.out); ctx.moveTo(f.ground[0] + 17, f.ground[1]); ctx.ellipse(f.ground[0] + 3, f.ground[1], 14, 12, 0, 0, TAU); });
+      lb.hind.forEach((h) => { addPoly(ctx, h.leg.out); addPoly(ctx, h.m); ctx.moveTo(h.ground[0] + 20, h.ground[1]); ctx.ellipse(h.ground[0] + 4, h.ground[1], 16, 14, 0, 0, TAU); });
+      const H = headFrame(P, o), c = Math.cos(H.a), s = Math.sin(H.a), ox = rear * 8, oy = rear * 12, tf = (x, y) => [H.x + (c * x - s * y) * hs + ox, H.y + (s * x + c * y) * hs + oy];
+      addPoly(ctx, mirror(SK.map(([x, y]) => tf(x, y))));
+      for (const sg of [-1, 1]) { const f = frillPts(sg, fanOf(o), o.T || 0); addPoly(ctx, [f.c].concat(f.pts).map(([x, y]) => tf(x, y))); addPoly(ctx, [[-2, 6 * sg], [-40, 28 * sg], [-30, 38 * sg], [-10, 18 * sg]].map(([x, y]) => tf(x, y))); }
+      reefGeo(P, o).forEach((r) => r.segs.forEach(([a, b, wa]) => { const k = 1.8 * r.k; ctx.moveTo(b[0] + sx * k + wa + 2, b[1] + sy * k); ctx.ellipse(b[0] + sx * k, b[1] + sy * k, wa + 2, wa + 2, 0, 0, TAU); }));
+      ctx.fill('nonzero'); ctx.restore();
+    }
+    // a pose for drawing in a given world angle
+    function base(rot, T) {
+      const c = Math.cos(rot), s = Math.sin(rot);
+      return { T, rot, up: [U0[0] * c + U0[1] * s, -U0[0] * s + U0[1] * c], shx: 12 * c + 18 * s, shy: -12 * s + 18 * c };
+    }
+    const at = (o, s) => spine(o)(s);
+    const plant = (k) => [[64 + GA, -56], [8 + GA, 52], [64 + GA, 56], [8 + GA, -52]][k];
+    // the water sheet a swimming body leaves around itself: the spine as a fat rounded stroke
+    function spinePath(ctx, o, s0, s1) { const P = spine(o); ctx.beginPath(); for (let s = s0; s <= s1; s += 6) { const q = P(s); s === s0 ? ctx.moveTo(q.x, q.y) : ctx.lineTo(q.x, q.y); } }
+    const waveJaw = (w) => ss(36, 78, TAU_S(w)), waveFan = (w) => ss(30, 66, TAU_S(w)), waveGlow = (w) => ss(40, 82, TAU_S(w));
+    return { waveJaw, waveFan, waveGlow, draw, shadow, mouth, tips: (ctx, o) => tips(ctx, spine(o), o, o.T || 0), base, at, plant, spinePath, layered, lvl, reefGeo: (o) => reefGeo(spine(o), o), GA, HEAD_S };
+  })();
+
   // ---------- events ----------
+  function mouthWorld(p) {
+    const o = RB.o;
+    if (!o) return [p.x + Math.cos(p.hull) * BH.NOSE, p.y + Math.sin(p.hull) * BH.NOSE];
+    const m = RJ.mouth(o), c = Math.cos(p.hull), s = Math.sin(p.hull);
+    return [p.x + m.x * c - m.y * s, p.y + m.x * s + m.y * c];
+  }
   function footPos(e) {
-    const f = FEET[e.side | 0], c = Math.cos(e.hull), s = Math.sin(e.hull), lx = f[0] * 1.5, ly = f[1] * 1.6;
-    return [e.x + lx * c - ly * s, e.y + lx * s + ly * c];
+    const f = RJ.plant(e.side | 0), c = Math.cos(e.hull), s = Math.sin(e.hull);
+    return [e.x + f[0] * c - f[1] * s, e.y + f[0] * s + f[1] * c];
+  }
+  // coral tree i (0 = shoulder) in world space
+  function treeWorld(e, i) {
+    const o = RB.o || RJ.base(e.hull, fx.time), g = RJ.reefGeo(o)[i], r = g.segs[3][1], w = toWorld(e, r[0], r[1]);
+    return w;
   }
 
   function consume(e, sim) {
@@ -91,34 +511,38 @@
         ripple(e.x, e.y, 120, 40, 0, 5); ripple(e.x, e.y, 80, 32, 8, 3); shards(e.x, e.y, 12, 3.4, 6, 0); drops(e.x, e.y, 16, 2.6, 6, 0); fx.shake = Math.max(fx.shake, 4);
         break;
       case 'behemothRing': {
-        const x = e.x, y = e.y, hx = x + Math.cos(e.hull) * 30, hy = y + Math.sin(e.hull) * 30;
+        const x = e.x, y = e.y, c = Math.cos(e.hull), s = Math.sin(e.hull), hx = x + c * 130, hy = y + s * 130;
         shards(x, y, 58, 5.2, 11.5, 0); shards(x, y, 26, 7.4, 8, 0); drops(x, y, 80, 4.2, 12, 0);
+        shards(hx, hy, 30, 6.6, 10, 0, e.hull, 1.1); drops(hx, hy, 40, 4, 11, 0);
         for (let i = 0; i < 4; i++) ripple(x, y, 90 + i * 34, 44 + i * 6, i * 5, 5 - i * 0.7);
+        ripple(hx, hy, 120, 40, 2, 5); ripple(hx, hy, 170, 46, 8, 4);
         addF({ kind: 'spray', x, y, size: 150, life: 30, max: 30, delay: 0 });
-        press(hx, hy, 190, 48, 6, 13); press(hx, hy, 150, 46, 14, 11); press(hx, hy, 110, 44, 22, 9); press(hx, hy, 80, 40, 30, 7);
+        addF({ kind: 'spray', x: hx, y: hy, size: 120, life: 28, max: 28, delay: 2 });
+        press(hx + c * 6, hy + s * 6, 190, 48, 6, 13); press(hx, hy, 150, 46, 14, 11); press(hx, hy, 110, 44, 22, 9); press(hx, hy, 80, 40, 30, 7);
         bloom(x, y - 8, 150, 26, '255,230,160', 4);
-        steam(x, y, 10, 2.4);
-        wetPatch(x, y, 80, 360);
-        RB.flash = 0.7; RB.ign = 1; RB.flare = 1.6; RB.jaw = 1; RB.recoil = 0.8;
+        steam(x, y, 10, 2.4); steam(hx, hy, 8, 2.4);
+        wetPatch(x, y, 100, 360);
+        RB.flash = 0.7; RB.ign = 1; RB.flare = 1.6; RB.roar = 1; RB.heave = 1; RB.recoil = 0.8;
         fx.shake = Math.max(fx.shake, 20);
         break;
       }
       case 'behemothFoldDone': ripple(e.x, e.y, 50, 24, 0, 3); break;
       case 'behemothStep': {
         const [fx_, fy_] = footPos(e);
-        dust(fx_, fy_, 5, 1.4); drops(fx_, fy_, 3, 1.2, 2.6, 0);
-        ripple(fx_, fy_, 24, 16, 0, 2, '230,240,250');
-        gridWarp(fx_, fy_, 4, 96, 26, 3.4, 26);
-        fx.shake = Math.max(fx.shake, 1.7);
+        dust(fx_, fy_, 7, 1.7); drops(fx_, fy_, 4, 1.4, 2.8, 0);
+        ripple(fx_, fy_, 30, 18, 0, 2.4, '230,240,250');
+        gridWarp(fx_, fy_, 4, 110, 28, 4, 28);
+        fx.shake = Math.max(fx.shake, 2.2);
+        RB.heave = Math.max(RB.heave, 0.22);
         break;
       }
       case 'behemothCharge': RB.flare = Math.max(RB.flare, 0.3); break;
       case 'behemothChargeCancel': sparks(e.x, e.y, 10, 2.5, '255,210,130'); break;
       case 'behemothBeamStart': {
-        RB.lv += 7; RB.recoil = 1; RB.flash = Math.max(RB.flash, 0.3); RB.flare = 1.9;
-        const nx = e.x + Math.cos(e.ang) * 36, ny = e.y + Math.sin(e.ang) * 36;
-        bloom(nx, ny - LH, 120, 18, '255,220,140'); bloom(nx, ny - LH, 64, 12, '255,255,235');
-        press(nx, ny - LH * 0.6, 90, 26, 0, 8); sparks(nx, ny - LH, 22, 6.5);
+        RB.recoil = 1; RB.flash = Math.max(RB.flash, 0.3); RB.flare = 1.9;
+        const nx = e.x + Math.cos(e.ang) * BH.NOSE, ny = e.y + Math.sin(e.ang) * BH.NOSE;
+        bloom(nx, ny - 4, 120, 18, '255,220,140'); bloom(nx, ny - 4, 64, 12, '255,255,235');
+        press(nx, ny, 90, 26, 0, 8); sparks(nx, ny, 22, 6.5);
         dust(e.x, e.y, 10, 2); fx.shake = Math.max(fx.shake, 10);
         break;
       }
@@ -137,16 +561,16 @@
       case 'behemothMelt': sparks(e.x, e.y, 16, 5, '255,190,100'); steam(e.x, e.y, 6, 2); break;
       case 'behemothPlate':
         if (e.kind === 'lost') {
-          const slot = e.plates, w = toWorld(e, SPINE[slot] * 1.0, 0), side = Math.random() < 0.5 ? -1 : 1;
-          flyPlate(w[0], w[1], e.hull + side * Math.PI / 2, 1); shards(w[0], w[1], 6, 3.4, 5, 0);
-          sparks(w[0], w[1], 12, 4.4, '255,225,160'); ripple(w[0], w[1], 40, 20, 0, 3);
-          RB.hitFlash = 1; RB.pop[slot] = 0; fx.shake = Math.max(fx.shake, 6);
-        } else { RB.pop[e.plates - 1] = 1; const w = toWorld(e, SPINE[e.plates - 1], 0); sparks(w[0], w[1], 10, 2.6, '190,255,230'); ripple(w[0], w[1], 34, 18, 0, 2, '190,255,230'); }
+          const i = clamp(4 - e.plates, 0, 4), w = treeWorld(e, i), side = Math.random() < 0.5 ? -1 : 1;
+          flyCoral(w[0], w[1], e.hull + side * Math.PI / 2, 3, 1.3); flyCoral(w[0], w[1], e.hull + side * Math.PI / 2, 4, 0.6);
+          shards(w[0], w[1], 4, 3, 4, 0); sparks(w[0], w[1], 12, 4.4, '255,225,160'); ripple(w[0], w[1], 40, 20, 0, 3);
+          RB.hitFlash = 1; RB.flinch = 1; RB.reefK[i] = 0; fx.shake = Math.max(fx.shake, 6);
+        } else { const i = clamp(4 - e.plates + 1, 0, 4), w = treeWorld(e, i); sparks(w[0], w[1], 10, 2.6, '190,255,230'); ripple(w[0], w[1], 34, 18, 0, 2, '190,255,230'); }
         break;
       case 'behemothCollapse':
-        for (let i = 0; i < 5; i++) { const w = toWorld(e, SPINE[i], 0); flyPlate(w[0], w[1], e.hull + (i % 2 ? 1 : -1) * rnd(0.6, 2.2), 1); }
+        for (let i = 0; i < 5; i++) { const w = treeWorld(e, i); flyCoral(w[0], w[1], e.hull + (i % 2 ? 1 : -1) * rnd(0.6, 2.2), 2, 1.2); }
         shards(e.x, e.y, 30, 5.4, 8, 0); drops(e.x, e.y, 44, 3.6, 8, 0); ripple(e.x, e.y, 120, 40, 0, 5); ripple(e.x, e.y, 80, 34, 8, 4);
-        press(e.x, e.y, 110, 36, 0, 10); sparks(e.x, e.y, 24, 6, '255,225,160'); wetPatch(e.x, e.y, 56, 280);
+        press(e.x, e.y, 110, 36, 0, 10); sparks(e.x, e.y, 24, 6, '255,225,160'); wetPatch(e.x, e.y, 70, 280);
         RB.flash = 0.4; fx.shake = Math.max(fx.shake, 14);
         break;
       case 'behemothDive':
@@ -161,18 +585,20 @@
         const x = e.x, y = e.y, r = e.radius;
         for (let i = 0; i < 34; i++) { const a = i * TAU / 34 + rnd(-0.05, 0.05); add({ kind: 'shard', x: x + Math.cos(a) * 10, y: y + Math.sin(a) * 10, z: rnd(0, 6), vz: rnd(3, 6), g: 0.36, vx: Math.cos(a) * rnd(3.4, 6), vy: Math.sin(a) * rnd(3.4, 6), life: rnd(40, 66), max: 66, size: rnd(6, 11), rot: a, vr: rnd(-0.2, 0.2), color: pick(SHARD), drag: 0.96 }); }
         shards(x, y, 26, 3, 11, 0); drops(x, y, 60, 3.6, 10, 0);
+        if (p) { const hm = mouthWorld(p); shards(hm[0], hm[1], 16, 5, 9, 0, p.hull, 0.9); }
         for (let i = 0; i < 4; i++) ripple(x, y, r * (1.0 + i * 0.5), 38 + i * 6, i * 4, 5 - i);
         addF({ kind: 'spray', x, y, size: r * 1.9, life: 24, max: 24, delay: 0 });
         press(x, y, r * 1.5, 34, 0, 10); steam(x, y, 8, 2.4); bloom(x, y - 6, 110, 20, '255,230,160');
-        wetPatch(x, y, r * 1.05, 330); RB.ign = 1; RB.flare = 1.2; RB.flash = Math.max(RB.flash, 0.35);
+        wetPatch(x, y, r * 1.05, 330); RB.ign = 1; RB.flare = 1.2; RB.flash = Math.max(RB.flash, 0.35); RB.roar = Math.max(RB.roar, 0.85); RB.heave = 1;
         fx.shake = Math.max(fx.shake, 16);
         break;
       }
       case 'behemothBellow': {
         RB.waves.push({ x: e.x, y: e.y, t: 0, seed: Math.random() * 50 });
-        RB.jaw = 1.4; RB.flare = 1.0;
-        press(e.x, e.y, 70, 24, 0, 10);
-        for (let i = 0; i < 26; i++) { const a = i * TAU / 26; fx.parts.push({ kind: 'smoke', x: e.x + Math.cos(a) * 30, y: e.y + Math.sin(a) * 30, vx: Math.cos(a) * 3.2, vy: Math.sin(a) * 3.2, life: 32, max: 32, size: rnd(5, 8), drag: 0.95, thin: true }); }
+        RB.roar = 1.2; RB.flare = 1.0;
+        const hm = p ? mouthWorld(p) : [e.x, e.y], c = Math.cos(e.hull), s = Math.sin(e.hull);
+        press(hm[0], hm[1], 90, 28, 0, 10); press(hm[0], hm[1], 140, 34, 6, 8);
+        for (let i = 0; i < 26; i++) { const a = i * TAU / 26; fx.parts.push({ kind: 'smoke', x: hm[0] + Math.cos(a) * 24, y: hm[1] + Math.sin(a) * 24, vx: Math.cos(a) * 3.2 + c, vy: Math.sin(a) * 3.2 + s, life: 32, max: 32, size: rnd(5, 8), drag: 0.95, thin: true }); }
         gridWarp(e.x, e.y, 10, BL.r + 20, BL.dur + 14, 7, 34);
         fx.shake = Math.max(fx.shake, 11);
         break;
@@ -188,37 +614,55 @@
   // ---------- per-frame state ----------
   function update(sim) {
     const T = fx.time, p = sim && sim.player;
+    // bhWallBreak does not carry the form id as a prefix, so the form's consume hook never sees it: read it from the tick's events
+    if (sim && sim.events) for (const e of sim.events) if (e.type === 'bhWallBreak' && !RB.seen.has(e)) { RB.seen.add(e); wallChunks(e, sim); }
     if (RB.flare > 0) RB.flare *= 0.94; if (RB.flare < 0.01) RB.flare = 0;
     if (RB.warn > 0) RB.warn--;
-    RB.flash *= 0.9; RB.hitFlash *= 0.9; RB.ign *= 0.96; RB.recoil *= 0.9; RB.jaw *= 0.93;
-    for (const k of ['wet', 'cuts', 'cracks', 'warps', 'waves']) for (const q of RB[k]) q.t++;
+    RB.flash *= 0.9; RB.hitFlash *= 0.9; RB.ign *= 0.96; RB.recoil *= 0.9; RB.roar *= 0.965; RB.heave *= 0.9; RB.flinch *= 0.88;
+    for (const k of ['wet', 'cuts', 'cracks', 'scars', 'warps', 'waves']) for (const q of RB[k]) q.t++;
     RB.wet = RB.wet.filter((w) => w.t < w.life);
     RB.cuts = RB.cuts.filter((c) => c.t < 700);
+    RB.scars = RB.scars.filter((c) => c.t < 1100);
     RB.warps = RB.warps.filter((w) => w.t < w.life);
     RB.waves = RB.waves.filter((w) => w.t < 52);
     for (const f of RB.after) f.life--;
     RB.after = RB.after.filter((f) => f.life > 0);
-    for (let i = 0; i < 5; i++) if (RB.pop[i] > 0) RB.pop[i] = Math.max(0, RB.pop[i] - 0.06);
+    for (const w of RB.wake) w.t++;
     if (p && p.alive && owns(p)) {
-      if (!RB.on) { RB.on = true; RB.aimA = p.turret; RB.lastHull = p.hull; RB.lo = 34; RB.lv = 0; RB.subK = 0; RB.plates = p.bhPl; }
+      if (!RB.on) { RB.on = true; RB.aimA = p.turret; RB.lastHull = p.hull; RB.subK = 0; RB.plates = p.bhPl; RB.mv = 0; RB.neck = 0; RB.tail = 0; RB.reefK = [0, 1, 2, 3, 4].map((i) => (i > 4 - p.bhPl ? 1 : 0)); }
       const d = wrap(p.turret - RB.aimA); RB.aimA += Math.sign(d) * Math.min(Math.abs(d), 0.16);
-      const th = wrap(p.hull - RB.lastHull); RB.lastHull = p.hull; RB.tail += (clamp(th * 9, -1, 1) - RB.tail) * 0.12;
-      const look = clamp(wrap(p.turret - p.hull), -1.2, 1.2); RB.yaw += (look * 0.3 - RB.yaw) * 0.12;
-      // submergence 0..1
+      const th = wrap(p.hull - RB.lastHull); RB.lastHull = p.hull;
+      RB.tail += (clamp(-th * 14, -1, 1) - RB.tail) * 0.1;
+      const look = clamp(wrap(p.turret - p.hull), -1.2, 1.2), nk = look * 0.5 + clamp(th * 16, -1, 1) * 0.45 + Math.sin(T * 0.021) * 0.05;
+      RB.neck += (clamp(nk, -1, 1) - RB.neck) * 0.1;
       const st = p.bhSub, sk = st === 1 ? sst(p.bhSubT / SW.dive, 0, 1) : st === 2 ? 1 : st === 3 ? 1 - sst(p.bhSubT / SW.rise, 0, 1) : 0;
       RB.subK += (sk - RB.subK) * 0.5; if (Math.abs(sk - RB.subK) < 0.02) RB.subK = sk;
       const rd = ready(p), chg = p.bhChg > 0 ? p.bhChg / LC.charge : 0, fire = p.bhBeam ? 1 : 0;
       RB.charge = chg; RB.fire += (fire - RB.fire) * 0.3;
-      // lantern: spins up while charging, stalk bows back, then whips forward
-      const tgt = fire ? 41 : 34 - 28 * chg;
-      RB.lv += (tgt - RB.lo) * 0.14; RB.lv *= 0.8; RB.lo += RB.lv;
-      RB.spinV += ((fire ? 0.5 : chg > 0 ? 0.05 + 0.55 * chg * chg : 0.03) - RB.spinV) * 0.08; RB.spin += RB.spinV;
-      const lp = lanternPos(p);
-      if (rd && p.bhPl < RB.plates) RB.plates = p.bhPl; else if (rd) RB.plates = p.bhPl;
+      // the charge light follows the charge exactly, and drains back when it is let go
+      if (chg > 0) RB.wave = chg; else if (fire) RB.wave = 1; else RB.wave = Math.max(0, RB.wave - 0.04);
+      if (p.bhBel) RB.roar = Math.max(RB.roar, 1);
+      if (rd && p.bhSub === 0) RB.plates = p.bhPl;
+      for (let i = 0; i < TREES; i++) { const want = i > 4 - p.bhPl ? 1 : 0; if (RB.reefK[i] < want) RB.reefK[i] = Math.min(want, RB.reefK[i] + 0.04); else if (RB.reefK[i] > want) RB.reefK[i] = Math.max(want, RB.reefK[i] - 0.2); }
+      // gait: each foot plants on its own footfall, the body rocks on the planted pair and the tail swings against it
+      const sp = Math.hypot(p.vx, p.vy), mvT = rd && !p.bhSub ? clamp01(sp / 0.3) : 0;
+      RB.mv += (mvT - RB.mv) * 0.12;
+      const cyc = 4 * BH.STRIDE, gt = ((((p.bhSide || 0) * BH.STRIDE + (p.bhStride || 0)) % cyc) + cyc) % cyc / cyc;
+      RB.rock += (Math.sin(gt * TAU * 2 + 0.6) * RB.mv - RB.rock) * 0.25;
+      const o = Object.assign(RJ.base(p.hull, T), {
+        gt, mv: RB.mv, rock: RB.rock + Math.sin(T * 0.9) * RB.flinch * 0.5, tail: RB.tail + RB.flinch * 0.5, neck: RB.neck - RB.flinch * 0.3,
+        jaw: Math.max(RB.roar > 0.02 ? Math.min(1.2, RB.roar) : 0, RJ.waveJaw(RB.wave), RB.fire),
+        fan: Math.max(RJ.waveFan(RB.wave), Math.min(1, RB.roar * 1.2), RB.fire, 0.05 + 0.12 * Math.pow(Math.max(0, Math.sin(T * 0.023 + 1.3)), 8) + 0.08 * Math.pow(Math.max(0, Math.sin(T * 0.037)), 10)),
+        glow: Math.max(RJ.waveGlow(RB.wave), RB.fire), wave: RB.wave, fire: RB.fire, rear: Math.min(1, RB.roar * 0.9), flash: RB.hitFlash, reefK: RB.reefK,
+        look: clamp(wrap(RB.aimA - p.hull - RB.neck * 0.6), -1, 1), blink: (() => { const ph = T % 260; return ph > 248 ? Math.sin((ph - 248) / 12 * Math.PI) : 0; })(),
+        sink: RB.subK, breath: 1
+      });
+      RB.o = o;
       if (chg > 0 && T % 2 === 0) {
+        const sf = -150 + chg * 232, q = RJ.at(o, clamp(sf, -146, 80)), w = toWorld(p, q.x, q.y);
         for (let i = 0; i < 2; i++) {
-          const a = Math.random() * TAU, rr = rnd(60, 150) * (1.05 - 0.5 * chg), life = 22;
-          add({ kind: 'mote', x: lp[0] + Math.cos(a) * rr, y: lp[1] + Math.sin(a) * rr * 0.8, vx: -Math.cos(a) * rr / life, vy: -Math.sin(a) * rr * 0.8 / life, life, max: life, size: rnd(1.4, 3), col: pick(['255,240,190', '255,255,235', '255,200,110']), drag: 1 });
+          const lat = rnd(-26, 26), c = Math.cos(p.hull + q.a), s = Math.sin(p.hull + q.a);
+          add({ kind: 'mote', x: w[0] - s * lat, y: w[1] + c * lat, vx: c * 1.6 + s * lat * 0.02, vy: s * 1.6 - c * lat * 0.02, life: 22, max: 22, size: rnd(1.4, 3), col: pick(['255,240,190', '255,255,235', '255,200,110']), drag: 1 });
         }
         fx.shake = Math.max(fx.shake, 0.6 + 2.6 * chg);
       }
@@ -231,15 +675,14 @@
         if (T % 2 === 0) { const u = Math.random(), s = Math.random() < 0.5 ? -1 : 1; add({ kind: 'mote', x: b.x0 + dx * u + nx * s * 16, y: b.y0 + dy * u + ny * s * 16, vx: nx * s * 0.5, vy: ny * s * 0.5 - 0.2, life: 24, max: 24, size: rnd(1.2, 2.4), col: pick(['255,240,190', '190,255,235']), drag: 0.97 }); }
       }
       if (p.bhSub && RB.subK > 0.5) {
-        const sp = Math.hypot(p.vx, p.vy);
-        if (sp > 0.6 && T % 4 === 0) ripple(p.x - Math.cos(p.hull) * 14, p.y - Math.sin(p.hull) * 14, 26 + sp * 5, 30, 0, 2.2, '200,230,255');
-        if (sp > 1.2 && T % 3 === 0) { const wl = toWorld(p, 54, 0); drops(wl[0], wl[1], 1, 1.6, 2.6, 0); }
-        RB.wake.push({ x: p.x, y: p.y, hull: p.hull, t: 0 }); if (RB.wake.length > 26) RB.wake.shift();
+        const sp2 = Math.hypot(p.vx, p.vy);
+        if (sp2 > 0.6 && T % 4 === 0) ripple(p.x - Math.cos(p.hull) * 60, p.y - Math.sin(p.hull) * 60, 30 + sp2 * 6, 34, 0, 2.2, '200,230,255');
+        if (sp2 > 1.2 && T % 3 === 0) { const wl = toWorld(p, 142, 0); drops(wl[0], wl[1], 1, 1.6, 2.6, 0); }
+        RB.wake.push({ x: p.x, y: p.y, hull: p.hull, t: 0 }); if (RB.wake.length > 40) RB.wake.shift();
       } else if (RB.wake.length) RB.wake.shift();
-      // water running off the shell for a while after a breach
-      if (RB.drips > 0) { RB.drips--; if (T % 2 === 0) { const w = toWorld(p, rnd(-30, 30), rnd(-30, 30)); drops(w[0], w[1], 1, 1.2, 1.6, 0); } }
+      if (RB.drips > 0) { RB.drips--; if (T % 2 === 0) { const w = toWorld(p, rnd(-120, 100), rnd(-30, 30)); drops(w[0], w[1], 1, 1.2, 1.6, 0); } }
       if (p.bhT === BH.XF_RING + 1 || p.bhT === BH.XF_RING) RB.drips = 70;
-    } else { RB.on = false; RB.wake.length = 0; }
+    } else { RB.on = false; RB.o = null; RB.wake.length = 0; }
     const stunned = sim ? sim.tanks : [];
     for (const t of stunned) if (t.bhStun > 0 && T % 9 === 0 && t.alive) add({ kind: 'star', x: t.x + rnd(-8, 8), y: t.y, z: 24, vz: 0.5, g: 0.02, vx: rnd(-0.4, 0.4), vy: rnd(-0.3, 0.3), life: 26, max: 26, size: rnd(2, 3.4), rot: Math.random() * TAU, vr: 0.15 });
     for (const q of RB.parts) {
@@ -255,217 +698,11 @@
     RB.floor = RB.floor.filter((q) => q.life > 0);
   }
 
-  function lanternPos(p) {
-    const a = RB.on ? RB.aimA : p.turret, bob = Math.sin(fx.time * 0.05) * 1.6;
-    const rise = p.form === 'behemoth' && p.bhT < BH.XF_DUR ? sst(p.bhT, 62, 80) : 1;
-    const sub = RB.subK;
-    return [p.x + Math.cos(a) * RB.lo, p.y + Math.sin(a) * RB.lo - (LH + bob) * rise * (1 - 0.9 * sub) + 6 * sub];
-  }
-
-  // ---------- art: the beast, in body space (+x forward, +y to the right) ----------
-  function poly(ctx, pts) { ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.closePath(); }
-  const mirror = (pts) => pts.concat(pts.slice().reverse().map(([x, y]) => [x, -y]));
-
-  const SHELL_PTS = (() => { const a = []; for (let i = 0; i < 44; i++) { const t = i * TAU / 44; a.push([-4 + 40 * Math.cos(t) * (1 + 0.05 * Math.cos(2 * t)), 33 * Math.sin(t)]); } return a; })();
-  const HEAD_UP = [[24, -21], [38, -24], [50, -22.5], [60, -17], [65, -9], [66, 0]];
-  const JAW_UP = [[44, -17], [58, -16], [68, -12], [73, -6], [74, 0]];
-  const TAIL_PTS = [[-34, -10], [-48, -8], [-58, -4], [-64, 0], [-58, 4], [-48, 8], [-34, 10]];
-  const FLIP = [[0, -6], [12, -10], [27, -11], [42, -6], [51, 1], [41, 8], [20, 10], [0, 6]];
-
-  function silhouette(ctx) {
-    poly(ctx, SHELL_PTS); ctx.moveTo(0, 0);
-    ctx.moveTo(24, -21); for (const [x, y] of mirror(HEAD_UP).slice(1)) ctx.lineTo(x, y);
-  }
-
-  function drawFlipper(ctx, o, i) {
-    const f = FEET[i], side = f[1] < 0 ? -1 : 1, front = f[0] > 0, D = o.gait * 136 / TAU;
-    let s = Math.cos(TAU * (D - 34 * i) / 136) * (o.moving ? 1 : 0.15) + (o.moving ? 0 : Math.sin(o.T * 0.04 + i * 1.7) * 0.12);
-    if (o.brace) s = -0.55; if (o.sub) s = Math.sin(o.T * 0.3 + i) * 0.6;
-    const ang = side * (1.62 - 0.6 * s * (front ? 1 : 1.1)) + (front ? 0 : side * 0.25);
-    const len = front ? 1 : 0.88, wid = front ? 1 : 0.9;
-    ctx.save(); ctx.translate(f[0] * 0.85, f[1] * 0.78); ctx.rotate(ang);
-    ctx.fillStyle = 'rgba(8,14,28,0.3)'; ctx.save(); ctx.translate(2.5, 4); ctx.scale(len, wid); poly(ctx, FLIP); ctx.fill(); ctx.restore();
-    ctx.scale(len, wid);
-    const lit = o.lit.y * side * Math.cos(ang) - o.lit.x * Math.sin(ang) * side;
-    poly(ctx, FLIP); ctx.fillStyle = TEAL_D; ctx.fill();
-    ctx.save(); poly(ctx, FLIP); ctx.clip(); ctx.fillStyle = lit < 0 ? TEAL_L : TEAL; ctx.fillRect(0, -12, 56, 12); ctx.fillStyle = lit < 0 ? TEAL : '#2c9ca0'; ctx.fillRect(0, 0, 56, 12); ctx.restore();
-    ctx.strokeStyle = 'rgba(8,30,44,0.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(48, 0); ctx.moveTo(18, -9.5); ctx.lineTo(27, 0); ctx.lineTo(18, 9); ctx.moveTo(32, -8); ctx.lineTo(39, 0); ctx.lineTo(32, 6); ctx.stroke();
-    ctx.strokeStyle = FOAM; ctx.lineWidth = 1.2; ctx.lineJoin = 'round'; poly(ctx, FLIP); ctx.stroke();
-    ctx.restore();
-  }
-
-  function plate(ctx, cx, cy, len, wd, o, tone, lit01) {
-    // a curved card plate: front edge bulges, rear edge is scalloped; two-tone crease along the spine
-    const l = len / 2, w = wd / 2;
-    ctx.save(); ctx.translate(cx, cy);
-    ctx.fillStyle = 'rgba(6,12,26,0.38)'; ctx.beginPath(); ctx.moveTo(l + 1.5, -w * 0.9 + 1.5); ctx.lineTo(-l + 1.5, -w + 2.5); ctx.lineTo(-l + 1.5, w + 2.5); ctx.lineTo(l + 1.5, w * 0.9 + 1.5); ctx.closePath(); ctx.fill();
-    const path = () => { ctx.beginPath(); ctx.moveTo(l * 0.85, -w * 0.78); ctx.quadraticCurveTo(l * 1.18, 0, l * 0.85, w * 0.78); ctx.lineTo(-l * 0.92, w); ctx.quadraticCurveTo(-l * 0.5, w * 0.35, -l * 0.9, 0); ctx.quadraticCurveTo(-l * 0.5, -w * 0.35, -l * 0.92, -w); ctx.closePath(); };
-    path(); ctx.fillStyle = tone[0]; ctx.fill();
-    ctx.save(); path(); ctx.clip(); ctx.fillStyle = tone[1]; if (o.lit.y < 0) ctx.fillRect(-l * 2, -w * 2, l * 4, w * 2); else ctx.fillRect(-l * 2, 0, l * 4, w * 2); ctx.restore();
-    if (lit01 > 0.02) {
-      ctx.save(); path(); ctx.clip(); ctx.globalCompositeOperation = 'lighter';
-      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, Math.max(l, w) * 1.3);
-      g.addColorStop(0, `rgba(255,236,170,${0.9 * lit01})`); g.addColorStop(0.6, `rgba(255,170,60,${0.55 * lit01})`); g.addColorStop(1, `rgba(255,120,30,${0.15 * lit01})`);
-      ctx.fillStyle = g; ctx.fillRect(-l * 2, -w * 2, l * 4, w * 4); ctx.restore();
-    }
-    ctx.strokeStyle = lit01 > 0.4 ? 'rgba(255,240,200,0.95)' : 'rgba(211,240,226,0.9)'; ctx.lineWidth = 1.1; ctx.lineJoin = 'round'; path(); ctx.stroke();
-    ctx.strokeStyle = 'rgba(8,24,40,0.45)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(l * 0.8, 0); ctx.lineTo(-l * 0.85, 0); ctx.stroke();
-    ctx.restore();
-  }
-
-  function barnacle(ctx, x, y, r) {
-    ctx.fillStyle = 'rgba(6,12,26,0.4)'; ctx.beginPath(); ctx.arc(x + 0.9, y + 1.2, r, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#ece3c8'; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
-    ctx.strokeStyle = '#a89c78'; ctx.lineWidth = 0.7; ctx.beginPath(); for (let a = 0; a < 7.5; a += 0.5) { const q = r * 0.15 + r * 0.7 * a / 7.5; ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } ctx.stroke();
-  }
-
-  function kelp(ctx, o, x, y, ang, len, seed) {
-    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
-    const n = 7, w0 = 3.4;
-    const pts = [];
-    for (let i = 0; i <= n; i++) { const u = i / n; pts.push([-len * u, Math.sin(o.T * 0.06 + seed + u * 4) * (1.5 + 5 * u) + o.tail * u * 8]); }
-    ctx.beginPath(); for (let i = 0; i <= n; i++) ctx.lineTo(pts[i][0], pts[i][1] - w0 * (1 - i / n) - (i % 2 ? 1.2 : 0));
-    for (let i = n; i >= 0; i--) ctx.lineTo(pts[i][0], pts[i][1] + w0 * (1 - i / n) + (i % 2 ? 0 : 1.2));
-    ctx.closePath(); ctx.fillStyle = '#2f8f6e'; ctx.fill(); ctx.strokeStyle = '#a9e0c0'; ctx.lineWidth = 0.8; ctx.stroke();
-    ctx.strokeStyle = 'rgba(14,60,46,0.6)'; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i <= n; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.stroke();
-    ctx.restore();
-  }
-
-  function drawHead(ctx, o) {
-    const jaw = o.jaw, yaw = o.yaw;
-    ctx.save(); ctx.translate(26, 0); ctx.rotate(yaw); ctx.translate(-26, 0);
-    // lower jaw: heavy underbite, drops open while the Bellow sounds
-    const jx = 6 * jaw;
-    ctx.fillStyle = '#0b1a2a'; ctx.beginPath(); ctx.ellipse(56, 0, 12 + jaw * 3, 8 + 9 * jaw, 0, 0, TAU); ctx.fill();
-    ctx.save(); ctx.translate(jx, 0);
-    poly(ctx, mirror(JAW_UP)); ctx.fillStyle = NAVY2; ctx.fill(); ctx.strokeStyle = FOAM_D; ctx.lineWidth = 1.2; ctx.lineJoin = 'round'; ctx.stroke();
-    ctx.fillStyle = CREAM; for (const sg of [-1, 1]) { ctx.beginPath(); ctx.moveTo(66, sg * 9); ctx.lineTo(76, sg * 8); ctx.lineTo(67, sg * 4.6); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#a89c78'; ctx.lineWidth = 0.6; ctx.stroke(); }
-    ctx.restore();
-    // upper head
-    ctx.fillStyle = 'rgba(6,12,26,0.35)'; ctx.save(); ctx.translate(2, 3.5); poly(ctx, mirror(HEAD_UP)); ctx.fill(); ctx.restore();
-    poly(ctx, mirror(HEAD_UP)); ctx.fillStyle = SLATE; ctx.fill();
-    ctx.save(); poly(ctx, mirror(HEAD_UP)); ctx.clip();
-    ctx.fillStyle = o.lit.y < 0 ? SLATE_L : '#3d5069'; ctx.fillRect(20, -30, 60, 30); ctx.fillStyle = o.lit.y < 0 ? '#3d5069' : SLATE_L; ctx.fillRect(20, 0, 60, 30);
-    ctx.strokeStyle = 'rgba(8,24,40,0.4)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(26, 0); ctx.lineTo(66, 0); ctx.moveTo(40, -23); ctx.lineTo(48, -4); ctx.moveTo(40, 23); ctx.lineTo(48, 4); ctx.stroke();
-    ctx.restore();
-    ctx.strokeStyle = FOAM; ctx.lineWidth = 1.3; ctx.lineJoin = 'round'; poly(ctx, mirror(HEAD_UP)); ctx.stroke();
-    ctx.fillStyle = '#0b1a2a'; for (const sg of [-1, 1]) { ctx.beginPath(); ctx.ellipse(61.5, sg * 4.2, 1.5, 1, 0.2 * sg, 0, TAU); ctx.fill(); }
-    barnacle(ctx, 41, -19, 1.9); barnacle(ctx, 45, 19.5, 2.3); barnacle(ctx, 33, 15, 1.4);
-    // eyes follow the aim point
-    const sq = 1 - 0.55 * o.fire, bl = o.blink, look = o.look;
-    for (const sg of [-1, 1]) {
-      const ex = 49, ey = sg * 13.5, h = Math.max(0.5, 3.5 * sq * (1 - 0.9 * bl));
-      ctx.fillStyle = 'rgba(6,12,26,0.4)'; ctx.beginPath(); ctx.ellipse(ex + 0.7, ey + 1, 4.3, h + 0.6, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#f6f0dc'; ctx.beginPath(); ctx.ellipse(ex, ey, 4.2, h, 0, 0, TAU); ctx.fill();
-      ctx.strokeStyle = '#2a3a4e'; ctx.lineWidth = 0.8; ctx.stroke();
-      const px = ex + Math.cos(look) * 1.6, py = ey + Math.sin(look) * Math.min(1.5, h * 0.55);
-      ctx.fillStyle = '#18222f'; ctx.beginPath(); ctx.ellipse(px, py, 1.7, Math.max(0.35, h * 0.62), 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.arc(px - 0.5, py - 0.6, 0.55, 0, TAU); ctx.fill();
-      ctx.fillStyle = NAVY; ctx.beginPath(); ctx.moveTo(ex - 5, ey - sg * 4.6 - sg * 0.2 * o.fire); ctx.lineTo(ex + 5.6, ey - sg * 2.6 + sg * 1.2 * o.fire); ctx.lineTo(ex + 1, ey - sg * 0.6); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = FOAM_D; ctx.lineWidth = 0.6; ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  function drawBeastBody(ctx, o) {
-    const sc = o.sc, T = o.T;
-    ctx.save(); ctx.scale(sc, sc);
-    // shadow
-    ctx.save(); ctx.translate(7 + o.recoil * 2, 10); ctx.fillStyle = 'rgba(6,10,22,0.38)'; poly(ctx, SHELL_PTS); ctx.fill(); ctx.fillStyle = 'rgba(6,10,22,0.3)'; poly(ctx, mirror(HEAD_UP)); ctx.fill(); ctx.restore();
-    // tail rudder
-    ctx.save(); ctx.translate(-34, 0); ctx.rotate(o.tail * 0.35); ctx.translate(34, 0);
-    poly(ctx, TAIL_PTS); ctx.fillStyle = TEAL_D; ctx.fill(); ctx.strokeStyle = FOAM; ctx.lineWidth = 1.2; ctx.lineJoin = 'round'; ctx.stroke();
-    ctx.fillStyle = TEAL; ctx.beginPath(); ctx.moveTo(-40, -8); ctx.lineTo(-62, -3); ctx.lineTo(-64, 0); ctx.lineTo(-40, 0); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(8,30,44,0.5)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-36, 0); ctx.lineTo(-62, 0); ctx.stroke();
-    ctx.restore();
-    for (const i of [1, 3, 0, 2]) drawFlipper(ctx, o, i);
-    drawHead(ctx, o);
-    // shell: scalloped skirt, dome, plates
-    ctx.beginPath();
-    const N = 24;
-    for (let i = 0; i <= N; i++) {
-      const t = i * TAU / N, tm = (i + 0.5) * TAU / N, x = -4 + 40 * Math.cos(t) * (1 + 0.05 * Math.cos(2 * t)), y = 33 * Math.sin(t);
-      const cx2 = -4 + 43.4 * Math.cos(tm) * (1 + 0.05 * Math.cos(2 * tm)), cy2 = 36.4 * Math.sin(tm);
-      if (!i) ctx.moveTo(x, y); else { const pt = (i - 1) * TAU / N, px = -4 + 40 * Math.cos(pt) * (1 + 0.05 * Math.cos(2 * pt)), py = 33 * Math.sin(pt), mx = -4 + 43.4 * Math.cos(pt + TAU / N / 2) * (1 + 0.05 * Math.cos(2 * (pt + TAU / N / 2))), my = 36.4 * Math.sin(pt + TAU / N / 2); ctx.quadraticCurveTo(mx, my, x, y); void px; void py; void cx2; void cy2; }
-    }
-    ctx.closePath(); ctx.fillStyle = NAVY; ctx.fill(); ctx.strokeStyle = FOAM_D; ctx.lineWidth = 1.3; ctx.stroke();
-    const g = ctx.createRadialGradient(-4 - o.lit.x * 14, -o.lit.y * 14, 4, -4, 0, 44);
-    g.addColorStop(0, '#2f4a6e'); g.addColorStop(0.6, '#24395c'); g.addColorStop(1, '#1b2c4c');
-    ctx.save(); ctx.translate(-4, 0); ctx.scale(0.9, 0.9); ctx.translate(4, 0); poly(ctx, SHELL_PTS); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = 'rgba(159,214,196,0.55)'; ctx.lineWidth = 1; ctx.stroke(); ctx.restore();
-    // side plates
-    for (let i = 0; i < 5; i++) for (const sg of [-1, 1]) plate(ctx, SPINE[i] - 2, sg * (SPW[i] + 8.5), 14, 9.5 + (i % 2), o, ['#1f3556', '#2f4d74'], 0);
-    // spine plates (the five that are health), tail first so the front ones overlap
-    for (let i = 4; i >= 0; i--) {
-      const present = i < o.plates, pop = o.pop[i];
-      const charge = o.charge > 0 ? sst(o.charge * 5.6 - (4 - i), 0, 1) : o.fire ? 0.85 + 0.15 * Math.sin(T * 0.4 + i) : 0;
-      const k = present ? (pop > 0 ? backOut(1 - pop) : 1) : 0;
-      if (k <= 0.02) {
-        ctx.fillStyle = '#0d1a30'; ctx.beginPath(); ctx.ellipse(SPINE[i], 0, 8.5, SPW[i] * 0.75, 0, 0, TAU); ctx.fill();
-        ctx.strokeStyle = 'rgba(63,183,176,0.5)'; ctx.lineWidth = 0.9; ctx.stroke();
-        if (charge > 0.02) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(255,170,60,${0.5 * charge})`; ctx.beginPath(); ctx.ellipse(SPINE[i], 0, 7, SPW[i] * 0.6, 0, 0, TAU); ctx.fill(); ctx.restore(); }
-        continue;
-      }
-      ctx.save(); ctx.translate(SPINE[i], 0); ctx.scale(k, k); ctx.translate(-SPINE[i], 0);
-      plate(ctx, SPINE[i], 0, 17 - i * 0.6, SPW[i] * 2 - 2, o, ['#2a5d77', '#3f8399'], charge);
-      if (o.hitFlash > 0.05) { ctx.fillStyle = `rgba(255,255,255,${0.5 * o.hitFlash})`; ctx.fillRect(SPINE[i] - 8, -SPW[i], 16, SPW[i] * 2); }
-      ctx.restore();
-    }
-    for (const [x, y, r] of BARN) barnacle(ctx, x, y, r);
-    kelp(ctx, o, -22, -26, Math.PI - 0.5, 30, 1.2); kelp(ctx, o, -30, 24, Math.PI + 0.45, 38, 3.4); kelp(ctx, o, 2, 28, Math.PI - 0.15, 22, 5.1);
-    ctx.restore();
-  }
-
-  function stalkAndLantern(ctx, p, o) {
-    const lp = o.lp, T = o.T, c = Math.cos(p.hull), s = Math.sin(p.hull);
-    const bx = p.x + c * 36 * o.sc, by = p.y + s * 36 * o.sc - 7 * o.sc;
-    const lx = lp[0], ly = lp[1], mx = (bx + lx) / 2, my = (by + ly) / 2 - 20 - 14 * o.charge - 6 * Math.abs(RB.lv);
-    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.globalAlpha *= o.alpha;
-    const pts = []; for (let i = 0; i <= 14; i++) { const u = i / 14, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), cc = u * u; pts.push([a * bx + b * mx + cc * lx, a * by + b * my + cc * ly]); }
-    const stroke = (w, col, off) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0] + (off || 0), q[1]) : ctx.moveTo(q[0] + (off || 0), q[1]))); ctx.stroke(); };
-    stroke(7, 'rgba(6,12,26,0.3)', 3.5); stroke(6.2, NAVY); stroke(4, '#6fb7a8'); stroke(1.3, FOAM, -1);
-    ctx.fillStyle = FOAM_D; for (let i = 2; i < 14; i += 3) { ctx.beginPath(); ctx.ellipse(pts[i][0], pts[i][1], 3.4, 1.7, Math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]) + Math.PI / 2, 0, TAU); ctx.fill(); }
-    ctx.restore();
-    drawLantern(ctx, lx, ly, o);
-  }
-
-  function drawLantern(ctx, x, y, o) {
-    const T = o.T, ch = o.charge, fire = o.fire;
-    const dim = ch > 0 ? 0.28 + 0.9 * sst(ch, 0.25, 1) : 0.85;
-    const glow = clamp((fire ? 1.55 : dim) + RB.ign * 0.8 + RB.flare * 0.15, 0, 2.2) * (1 + 0.05 * Math.sin(T * 0.3)) * o.alpha;
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    const gr = 34 + 26 * glow, g = ctx.createRadialGradient(x, y, 0, x, y, gr);
-    g.addColorStop(0, `rgba(255,236,170,${0.55 * glow})`); g.addColorStop(0.4, `rgba(255,170,60,${0.28 * glow})`); g.addColorStop(1, 'rgba(255,140,40,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, gr, 0, TAU); ctx.fill(); ctx.restore();
-    const r = 12.5 * (o.sc > 1 ? 1 : 0.5 + 0.5 * o.sc);
-    ctx.save(); ctx.translate(x, y); ctx.globalAlpha *= clamp(o.alpha, 0, 1);
-    ctx.fillStyle = 'rgba(6,12,26,0.25)'; ctx.beginPath(); ctx.ellipse(3, 14 + LH * 0.4, r * 0.9, r * 0.45, 0, 0, TAU); ctx.fill();
-    // faceted orb: eight outer facets and eight inner, spinning
-    const spin = RB.spin, N = 8;
-    for (let layer = 0; layer < 2; layer++) {
-      const r0 = layer ? r * 0.55 : r, off = layer ? TAU / N / 2 : 0;
-      for (let i = 0; i < N; i++) {
-        const a0 = spin * (layer ? -0.7 : 1) + off + i * TAU / N, a1 = a0 + TAU / N;
-        const face = 0.5 + 0.5 * Math.cos(a0 + TAU / N / 2 - 2.2), bright = clamp(glow * (0.55 + 0.6 * face) * (layer ? 1.15 : 1), 0, 1.6);
-        const col = [lerp(120, 255, Math.min(1, bright)), lerp(54, 205, Math.min(1, bright)), lerp(16, 120, Math.max(0, bright - 0.7))];
-        ctx.fillStyle = rgba(col, 1);
-        ctx.beginPath(); ctx.moveTo(Math.cos(a0) * r0 * (layer ? 0.3 : 0.6), Math.sin(a0) * r0 * (layer ? 0.3 : 0.6)); ctx.lineTo(Math.cos(a0) * r0, Math.sin(a0) * r0); ctx.lineTo(Math.cos(a1) * r0, Math.sin(a1) * r0); ctx.lineTo(Math.cos(a1) * r0 * (layer ? 0.3 : 0.6), Math.sin(a1) * r0 * (layer ? 0.3 : 0.6)); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = `rgba(110,52,14,${layer ? 0.6 : 0.8})`; ctx.lineWidth = 0.8; ctx.stroke();
-      }
-    }
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    const cg = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 0.9); cg.addColorStop(0, `rgba(255,255,235,${clamp(0.9 * glow, 0, 1)})`); cg.addColorStop(1, 'rgba(255,190,80,0)');
-    ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(0, 0, r * 0.9, 0, TAU); ctx.fill(); ctx.restore();
-    ctx.strokeStyle = 'rgba(70,40,12,0.85)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke();
-    ctx.fillStyle = '#3b2412'; ctx.beginPath(); ctx.arc(0, 0, 2.3, 0, TAU); ctx.fill(); ctx.strokeStyle = '#d9a35a'; ctx.lineWidth = 0.6; ctx.stroke();
-    ctx.strokeStyle = '#7a4a22'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(0, r); ctx.quadraticCurveTo(2 + Math.sin(T * 0.1) * 2, r + 6, 0, r + 9); ctx.stroke();
-    ctx.restore();
-  }
-
   // ---------- paper water ----------
-  function tissueDisc(ctx, x, y, Rm, a, T, spread) {
+  function tissueDisc(ctx, x, y, Rm, a, T, spread, rot, stretch) {
     if (a <= 0.01 || Rm < 4) return;
     const n = 6;
-    ctx.save(); ctx.translate(x, y);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot || 0); ctx.scale(stretch || 1, 1);
     for (let i = n - 1; i >= 0; i--) {
       const r = Rm * (0.2 + 0.8 * (i + 1) / n) * (0.55 + 0.45 * spread), col = TISSUE[i % TISSUE.length];
       ctx.beginPath();
@@ -477,14 +714,6 @@
     ctx.restore();
   }
 
-  function shadowShape(ctx, x, y, ang, s, a) {
-    if (a <= 0.01) return;
-    ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.scale(s, s);
-    ctx.fillStyle = `rgba(6,14,34,${a})`; poly(ctx, SHELL_PTS); ctx.fill(); poly(ctx, mirror(HEAD_UP)); ctx.fill(); poly(ctx, TAIL_PTS); ctx.fill();
-    for (const [fx_, fy_, sd] of [[34, -34, -1], [34, 34, 1], [-30, -32, -1], [-30, 32, 1]]) { ctx.save(); ctx.translate(fx_ * 0.85, fy_ * 0.78); ctx.rotate(sd * 1.5); poly(ctx, FLIP); ctx.fill(); ctx.restore(); }
-    ctx.restore();
-  }
-
   function glowBloom(ctx, x, y, r, a, c0, c1) {
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
@@ -493,6 +722,17 @@
   }
 
   // ---------- the player ----------
+  const lerpAng = (a, b, k) => a + wrap(b - a) * k;
+  // the long shadow of the beast under the paper water, with the coral tips cutting the surface
+  function underShape(ctx, x, y, ang, sz, a, tipsA, T) {
+    if (a <= 0.01) return;
+    const o = Object.assign(RJ.base(ang, T), { shx: 0, shy: 0, shadowColor: `rgba(6,14,34,${a})`, reefK: [1, 1, 1, 1, 1] });
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.scale(sz, sz);
+    RJ.shadow(ctx, o);
+    if (tipsA > 0.01) { ctx.globalAlpha *= tipsA; RJ.tips(ctx, o); }
+    ctx.restore();
+  }
+
   function drawPlayer(ctx, p, sim) {
     const T = fx.time, u = p.bhT, fold = p.form !== 'behemoth', rd = ready(p), sub = RB.subK;
     const mo = p.morph;
@@ -500,96 +740,86 @@
     let ta = 0, waterA = 0, waterR = 0, spread = 1, shA = 0, beastA = 0, rise = 1, sinkOut = 0;
     if (!rd) {
       if (!fold) {
-        ta = 1 - sst(u, 4, 34); waterA = sst(u, 0, 20) * (1 - sst(u, 64, 88)); waterR = 40 + 96 * sst(u, 0, 30) + 50 * sst(u, 62, 88); spread = sst(u, 0, 34);
-        shA = sst(u, 22, 34) * (1 - sst(u, 56, 64)); beastA = sst(u, 60, 64); rise = backOut(sst(u, 60, 74));
+        ta = 1 - sst(u, 4, 34); waterA = sst(u, 0, 20) * (1 - sst(u, 64, 88)); waterR = 40 + 70 * sst(u, 0, 30) + 40 * sst(u, 62, 88); spread = sst(u, 0, 34);
+        shA = sst(u, 22, 34) * (1 - sst(u, 56, 64)); beastA = sst(u, 58, 62); rise = backOut(sst(u, 60, 74));
       } else {
         const s = 1 - sst(u, 52, 88);
-        ta = 1 - sst(u, 4, 40); waterA = sst(s, 0, 0.3) * sst(u, 0, 14) * 0.95; waterR = 90 + 34 * (1 - sst(u, 20, 80)); spread = 1;
-        beastA = 1 - s; rise = 1 - 0.7 * s; sinkOut = s;
+        ta = 1 - sst(u, 4, 40); waterA = sst(s, 0, 0.3) * sst(u, 0, 14) * 0.95; waterR = 110 + 34 * (1 - sst(u, 20, 80)); spread = 1;
+        beastA = 1 - s * s; rise = 1 - 0.7 * s; sinkOut = s;
       }
     } else beastA = 1;
-    if (RB.subK > 0.02) beastA *= 1 - 0.9 * sst(RB.subK, 0.3, 1);
     const hullA = p.hull;
-    if (waterA > 0.01) tissueDisc(ctx, p.x, p.y, waterR, waterA * 0.82, T, spread);
+    if (waterA > 0.01) tissueDisc(ctx, p.x, p.y, waterR, waterA * 0.82, T, spread, hullA, 1.35);
     // tank, sinking into the paper water
     if (ta > 0.01 && !mo) {
       const bob = Math.sin(u * 0.33) * 2.4 * (1 - sst(u, 0, 28)), sinkY = fold ? 0 : 12 * sst(u, 8, 34), sc = fold ? 1 : 1 - 0.22 * sst(u, 10, 34);
       const prox = Object.create(p); prox.y = p.y + bob + sinkY; prox.z = 0;
-      ctx.save(); ctx.globalAlpha = ta * ta * (fold ? 1 : 1); ctx.translate(prox.x, prox.y); ctx.scale(sc, sc); ctx.translate(-prox.x, -prox.y); R.drawTank(ctx, prox); ctx.restore();
+      ctx.save(); ctx.globalAlpha = ta * ta; ctx.translate(prox.x, prox.y); ctx.scale(sc, sc); ctx.translate(-prox.x, -prox.y); R.drawTank(ctx, prox); ctx.restore();
       const veil = fold ? 0 : sst(u, 10, 34) * 0.62;
       if (veil > 0.01) { ctx.save(); ctx.globalAlpha = veil * ta; ctx.fillStyle = 'rgb(96,158,224)'; ctx.beginPath(); ctx.ellipse(p.x, prox.y + 2, 30 * sc, 24 * sc, 0, 0, TAU); ctx.fill(); ctx.restore(); }
     }
-    // the dark shape circling beneath, and the lantern glow rising toward it
+    // the vast dark shape circling beneath, its coral tips cutting the surface once around
     if (shA > 0.01 && !fold) {
-      const k = sst(u, 28, 62), a = -Math.PI / 2 + TAU * k + (u < 28 ? 0 : 0), orb = 52 * (1 - sst(u, 50, 62)) + 8, sx = p.x + Math.cos(a) * orb, sy = p.y + Math.sin(a) * orb * 0.8;
-      const sz = 0.38 + 0.5 * sst(u, 30, 60), ang = a + Math.PI / 2 + 0.3 * Math.sin(u * 0.2);
-      shadowShape(ctx, sx, sy, ang, sz, 0.62 * shA);
-      const gk = sst(u, 26, 62), gd = 100 * (1 - gk), gx = lerp(sx, p.x, 0.0) + Math.cos(ang) * (60 * sz), gy = sy + Math.sin(ang) * (60 * sz) * 0.8;
-      glowBloom(ctx, gx, gy, 18 + 44 * gk, (0.2 + 0.7 * gk) * shA, '255,190,80', '255,130,40'); void gd;
+      const k = sst(u, 28, 62), a = -Math.PI / 2 + TAU * k, orb = 120 * (1 - sst(u, 46, 62)) + 4;
+      const sx = p.x + Math.cos(a) * orb, sy = p.y + Math.sin(a) * orb * 0.8, sz = 0.55 + 0.45 * sst(u, 30, 60), ang = lerpAng(a + Math.PI / 2, hullA, sst(u, 44, 62));
+      underShape(ctx, sx, sy, ang, sz, 0.62 * shA, sst(u, 33, 42) * (1 - sst(u, 54, 62)) * shA, T);
     }
     // ---- the beast ----
-    if (beastA > 0.01 && (u > 56 || rd || fold)) {
-      const bodyDrop = fold ? sinkOut * 26 : (1 - rise) * 34, sc = fold ? lerp(1, 0.62, sinkOut) : lerp(0.58, 1, clamp(rise, 0, 1.12));
-      const bx = p.x, by = p.y + bodyDrop - 2 * Math.abs(Math.sin(T * 0.045)) * 0;
-      const moving = Math.hypot(p.vx, p.vy) > 0.15;
-      const lc = Math.cos(hullA), ls = Math.sin(hullA), lit = { x: -0.55 * lc - -0.83 * ls * -1, y: 0 };
-      const L0 = { x: -0.55, y: -0.83 }, lx = L0.x * lc + L0.y * ls, ly = -L0.x * ls + L0.y * lc; void lit;
-      const o = {
-        T, sc: sc * (1 + 0.012 * Math.sin(T * 0.05)), gait: (((p.bhSide || 0) * BH.STRIDE + (p.bhStride || 0)) % 136) / 136 * TAU, moving, brace: !!p.bhBeam || RB.recoil > 0.4, sub: sub > 0.5, lit: { x: lx, y: ly }, tail: RB.tail, jaw: Math.min(1.2, RB.jaw), yaw: RB.yaw,
-        look: clamp(wrap(p.turret - hullA), -1, 1), blink: (() => { const ph = T % 260; return ph > 248 ? Math.sin((ph - 248) / 12 * Math.PI) : 0; })(), fire: RB.fire,
-        plates: rd || fold ? RB.plates : (u > BH.XF_RING ? 5 : 5), pop: RB.pop, charge: RB.charge, hitFlash: RB.hitFlash, recoil: RB.recoil, alpha: beastA
-      };
-      if (rd && p.bhSub === 0 && RB.subK < 0.02) o.plates = p.bhPl;
-      const recoilShift = RB.recoil * 3.5;
+    if (beastA > 0.01 && (u > 56 || rd || fold) && RB.o) {
+      const bodyDrop = fold ? sinkOut * 22 : (1 - rise) * 28, sc = fold ? lerp(1, 0.7, sinkOut) : lerp(0.64, 1, clamp(rise, 0, 1.12));
+      const o = Object.assign({}, RB.o), bx = p.x, by = p.y + bodyDrop;
+      const grow = 1 + 0.045 * RB.heave, rs = RB.recoil * 3.5 + RB.flinch * 5;
+      o.sink = Math.max(sub, fold ? sinkOut : 1 - sst(u, 58, 72));
+      if (!rd && !fold) { o.jaw = Math.max(o.jaw, sst(u, 60, 70)); o.fan = Math.max(o.fan, sst(u, 60, 70)); }
       ctx.save(); ctx.globalAlpha = clamp(beastA, 0, 1);
-      ctx.translate(bx - Math.cos(p.turret) * recoilShift, by - Math.sin(p.turret) * recoilShift); ctx.rotate(hullA);
-      if (sub > 0.02) { const k = 1 - 0.0 * sub; ctx.scale(k, k); }
-      drawBeastBody(ctx, o);
-      ctx.restore();
-      // sheets of water sliding off the shell right after the breach
-      const sheet = !fold && u > 62 && u < 94 ? sst(u, 62, 66) * (1 - sst(u, 78, 94)) : 0;
+      if (!fold && u < 90) { const hc = toWorld(p, 62, 0), rr = 50 + 340 * sst(u, 58, 82); ctx.beginPath(); ctx.arc(hc[0], hc[1], rr, 0, TAU); ctx.clip(); }
+      ctx.translate(bx - Math.cos(hullA) * rs, by - Math.sin(hullA) * rs); ctx.rotate(hullA); ctx.scale(sc * grow, sc * grow);
+      RJ.shadow(ctx, o); RJ.draw(ctx, o);
+      // sheets of water sliding off the hide right after the breach
+      const sheet = !fold && u > 62 && u < 96 ? sst(u, 62, 66) * (1 - sst(u, 78, 96)) : 0;
       if (sheet > 0.02) {
-        ctx.save(); ctx.translate(bx, by); ctx.rotate(hullA); ctx.scale(o.sc, o.sc); ctx.beginPath(); ctx.ellipse(-4, 0, 38, 31, 0, 0, TAU); ctx.clip();
-        for (let i = 0; i < 12; i++) {
-          const a = i * TAU / 12 + 0.3, k2 = clamp01((u - 62) / 30 + Math.sin(i * 3.7) * 0.1), r0 = 8 + 40 * k2, r1 = r0 + 18;
-          ctx.strokeStyle = `rgba(190,226,252,${0.5 * sheet * (1 - k2 * 0.5)})`; ctx.lineWidth = 5 + 2 * Math.sin(i * 2.3); ctx.lineCap = 'round';
-          ctx.beginPath(); ctx.moveTo(-4 + Math.cos(a) * r0, Math.sin(a) * r0 * 0.85); ctx.lineTo(-4 + Math.cos(a) * r1, Math.sin(a) * r1 * 0.85); ctx.stroke();
+        ctx.save(); ctx.beginPath(); ctx.ellipse(-3, 0, 150, 40, 0, 0, TAU); ctx.clip(); ctx.lineCap = 'round';
+        for (let i = 0; i < 18; i++) {
+          const x = -140 + i * 16 + Math.sin(i * 3.7) * 5, sd = i % 2 ? 1 : -1, k2 = clamp01((u - 62) / 30 + Math.sin(i * 2.9) * 0.1), y0 = sd * (4 + 34 * k2);
+          ctx.strokeStyle = `rgba(190,226,252,${0.5 * sheet * (1 - k2 * 0.5)})`; ctx.lineWidth = 4 + 2 * Math.sin(i * 2.3);
+          ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x - 10, y0 + sd * 16); ctx.stroke();
         }
-        ctx.fillStyle = `rgba(150,200,240,${0.16 * sheet})`; ctx.fillRect(-60, -50, 120, 100);
+        ctx.fillStyle = `rgba(150,200,240,${0.14 * sheet})`; ctx.fillRect(-160, -50, 320, 100);
         ctx.restore();
       }
-      // lantern and stalk, high above the shell
-      if (sub < 0.6) { const lp = lanternPos(p); stalkAndLantern(ctx, p, { lp, T, sc: o.sc, charge: RB.charge, fire: RB.fire, alpha: clamp(beastA * (1 - sub * 1.4), 0, 1) }); }
+      ctx.restore();
     }
-    // ---- submerged: shadow, wake and the glow just under the surface ----
-    if (sub > 0.02) {
-      const wsp = Math.hypot(p.vx, p.vy);
-      ctx.save();
-      for (let i = RB.wake.length - 1; i >= 0; i -= 2) { const w = RB.wake[i], k = (RB.wake.length - i) / RB.wake.length; void w; void k; }
-      shadowShape(ctx, p.x + 4, p.y + 5, hullA, 1.0, 0.5 * sst(sub, 0, 0.7));
-      // paper water over the shadow: a pale sheet with a rippled lip
-      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(hullA); ctx.globalAlpha = 0.34 * sub;
-      ctx.beginPath(); ctx.ellipse(-2, 0, 56, 44, 0, 0, TAU); ctx.fillStyle = 'rgb(96,158,224)'; ctx.fill(); ctx.restore();
-      ctx.strokeStyle = `rgba(225,240,255,${0.55 * sub})`; ctx.lineWidth = 1.6;
-      for (let i = 0; i < 2; i++) { ctx.beginPath(); ctx.ellipse(p.x, p.y, 54 + i * 9 + Math.sin(T * 0.1 + i) * 2, 40 + i * 8, hullA, 0, TAU); ctx.stroke(); }
-      // V wake
-      const hx = p.x + Math.cos(hullA) * 62, hy = p.y + Math.sin(hullA) * 62, wl = 70 + 70 * clamp01(wsp / 3.4);
+    // ---- submerged: the water sheet, the dark body shadow, the reef's tips, the wake ----
+    if (sub > 0.02 && RB.o) {
+      const o = RB.o, c = Math.cos(hullA), s = Math.sin(hullA), wsp = Math.hypot(p.vx, p.vy);
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(hullA);
+      // paper water over the shadow: a pale sheet with a rippled lip, one layer
+      RJ.layered(ctx, 0.5 * sst(sub, 0, 0.7), (g) => {
+        g.lineCap = 'round'; g.lineJoin = 'round';
+        RJ.spinePath(g, o, -140, 80); g.strokeStyle = 'rgb(225,240,255)'; g.lineWidth = 112; g.stroke();
+        RJ.spinePath(g, o, -140, 80); g.strokeStyle = 'rgb(96,158,224)'; g.lineWidth = 104; g.stroke();
+      });
+      RJ.shadow(ctx, Object.assign({}, o, { sink: 0, shx: 0, shy: 0, shadowColor: `rgba(4,10,26,${0.55 * sst(sub, 0.2, 0.9)})` }));
+      ctx.globalAlpha = sst(sub, 0.35, 1); RJ.tips(ctx, o); ctx.globalAlpha = 1;
+      ctx.restore();
+      // ripple trail
+      for (let i = 0; i < RB.wake.length; i += 2) {
+        const w = RB.wake[i], k = w.t / 60; if (k >= 1) continue;
+        ctx.strokeStyle = `rgba(225,240,255,${0.5 * sub * (1 - k)})`; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.ellipse(w.x - Math.cos(w.hull) * 20, w.y - Math.sin(w.hull) * 20, 26 + 40 * k, 16 + 26 * k, w.hull, 0, TAU); ctx.stroke();
+      }
+      // V wake off the snout
+      const hx = p.x + c * 142, hy = p.y + s * 142, wl = 80 + 80 * clamp01(wsp / 3.4);
+      ctx.save(); ctx.lineCap = 'round';
       for (const sg of [-1, 1]) {
-        const a = hullA + Math.PI + sg * 0.42, ex = hx + Math.cos(a) * wl, ey = hy + Math.sin(a) * wl;
-        const gr = ctx.createLinearGradient(hx, hy, ex, ey); gr.addColorStop(0, `rgba(235,246,255,${0.85 * sub})`); gr.addColorStop(1, 'rgba(190,222,248,0)');
-        ctx.strokeStyle = gr; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.stroke();
+        const a = hullA + Math.PI + sg * 0.4, ex = hx + Math.cos(a) * wl, ey = hy + Math.sin(a) * wl;
+        const gr = ctx.createLinearGradient(hx, hy, ex, ey); gr.addColorStop(0, `rgba(235,246,255,${0.9 * sub})`); gr.addColorStop(1, 'rgba(190,222,248,0)');
+        ctx.strokeStyle = gr; ctx.lineWidth = 3.4; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.stroke();
         ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(hx + Math.cos(a + sg * 0.12) * 10, hy + Math.sin(a + sg * 0.12) * 10); ctx.lineTo(ex + Math.cos(a + sg * 0.12) * 10, ey + Math.sin(a + sg * 0.12) * 10); ctx.stroke();
         for (let k = 1; k < 5; k++) { const q = ((k + (T * 0.03) % 1) / 5) * wl, cx2 = hx + Math.cos(a) * q, cy2 = hy + Math.sin(a) * q; ctx.strokeStyle = `rgba(235,246,255,${0.5 * sub * (1 - q / wl)})`; ctx.beginPath(); ctx.arc(cx2, cy2, 5 + q * 0.12, a - 1.2, a + 1.2); ctx.stroke(); }
       }
       ctx.restore();
-      // the lantern glow bobbing under the surface, with a rippled paper lip
-      const lp = lanternPos(p), bob = Math.sin(T * 0.12) * 2.2, gx = p.x + Math.cos(RB.aimA) * 34, gy = p.y + Math.sin(RB.aimA) * 34 + bob;
-      void lp;
-      glowBloom(ctx, gx, gy, 36 + 4 * Math.sin(T * 0.2), 0.62 * sst(sub, 0.2, 1), '255,200,100', '255,150,50');
-      ctx.strokeStyle = `rgba(255,225,160,${0.55 * sub})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(gx, gy, 16 + 2 * Math.sin(T * 0.2), 12, 0, 0, TAU); ctx.stroke();
-      ctx.strokeStyle = `rgba(235,246,255,${0.5 * sub})`; ctx.beginPath(); ctx.ellipse(gx, gy, 24 + 3 * Math.sin(T * 0.2 + 1), 18, 0, 0, TAU); ctx.stroke();
     }
-    if ((rd || (fold && u > 40)) && p.alive) drawPips(ctx, p, p.x, p.y - 86);
+    if ((rd || (fold && u > 40)) && p.alive) drawPips(ctx, p, p.x, p.y - 78);
   }
 
   function drawPips(ctx, p, x, y) {
@@ -599,7 +829,7 @@
     for (let i = 0; i < n; i++) {
       const px = x - tw / 2 + i * (w + g), on = i < p.bhPl;
       ctx.beginPath(); ctx.moveTo(px + 2, y); ctx.lineTo(px + w - 2, y); ctx.lineTo(px + w, y + 4); ctx.lineTo(px + w - 2, y + 8); ctx.lineTo(px + 2, y + 8); ctx.lineTo(px, y + 4); ctx.closePath();
-      if (on) { ctx.fillStyle = '#56a3b3'; ctx.fill(); ctx.strokeStyle = FOAM; } else { ctx.fillStyle = 'rgba(243,232,201,0.1)'; ctx.fill(); ctx.strokeStyle = 'rgba(159,214,196,0.35)'; }
+      if (on) { ctx.fillStyle = '#e5603a'; ctx.fill(); ctx.strokeStyle = FOAM; } else { ctx.fillStyle = 'rgba(243,232,201,0.1)'; ctx.fill(); ctx.strokeStyle = 'rgba(159,214,196,0.35)'; }
       ctx.lineWidth = 1.2; ctx.stroke();
     }
     if (p.bhPl < n && p.bhSub === 0) { ctx.strokeStyle = FOAM; ctx.lineWidth = 1.4; ctx.beginPath(); const px = x - tw / 2 + p.bhPl * (w + g) + w / 2; ctx.arc(px, y + 4, 7.5, -Math.PI / 2, -Math.PI / 2 + TAU * (p.bhRegT / BH.REGROW)); ctx.stroke(); }
@@ -613,12 +843,12 @@
 
   // fold-away drawn while another form takes over: the beast sinks into a ripple
   function drawLeaving(ctx, p, k) {
-    const T = fx.time, a = (1 - k) * (1 - k);
-    tissueDisc(ctx, p.x, p.y, 70 + 40 * k, 0.8 * Math.min(1, k * 4), T, 1);
-    const L0 = { x: -0.55, y: -0.83 }, c = Math.cos(p.hull), s = Math.sin(p.hull);
-    const o = { T, sc: 1 - 0.3 * k, gait: 0, moving: false, brace: false, sub: false, lit: { x: L0.x * c + L0.y * s, y: -L0.x * s + L0.y * c }, tail: 0, jaw: 0, yaw: 0, look: 0, blink: 0, fire: 0, plates: p.bhPl, pop: RB.pop, charge: 0, hitFlash: 0, recoil: 0, alpha: a };
-    ctx.save(); ctx.globalAlpha = a; ctx.translate(p.x, p.y + 20 * k); ctx.rotate(p.hull); drawBeastBody(ctx, o); ctx.restore();
+    const T = fx.time;
+    tissueDisc(ctx, p.x, p.y, 110 + 40 * k, 0.8 * Math.min(1, k * 4), T, 1, p.hull, 1.35);
+    const o = Object.assign(RJ.base(p.hull, T), { sink: Math.min(1, k * 1.15), reefK: [0, 1, 2, 3, 4].map((i) => (i > 4 - p.bhPl ? 1 : 0)), fan: 0.1, breath: 0 });
+    ctx.save(); ctx.translate(p.x, p.y + 18 * k); ctx.rotate(p.hull); ctx.scale(1 - 0.3 * k, 1 - 0.3 * k); RJ.shadow(ctx, o); RJ.draw(ctx, o); ctx.restore();
   }
+
 
   // ---------- floor layer ----------
   function warpLines(ctx, w) {
@@ -672,6 +902,19 @@
       ctx.fillStyle = `rgba(14,10,10,${0.36 * (1 - k)})`; ctx.fillRect(x + 1, y + 1, CELL - 2, CELL - 2);
       if (hot > 0.02) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = `rgba(255,${Math.round(120 + 90 * hot)},50,${0.85 * hot})`; ctx.lineWidth = 3; ctx.strokeRect(x + 2, y + 2, CELL - 4, CELL - 4); ctx.strokeStyle = `rgba(255,230,160,${0.6 * hot})`; ctx.lineWidth = 1; ctx.strokeRect(x + 4, y + 4, CELL - 8, CELL - 8); ctx.restore(); }
     }
+    for (const c of RB.scars) {
+      const k = c.t / 1100, a = Math.min(1, c.t / 4) * (1 - k * k), x = (c.cx + 0.5) * CELL, y = (c.cy + 0.5) * CELL;
+      ctx.save(); ctx.translate(x, y); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.fillStyle = `rgba(8,12,24,${0.22 * a})`; ctx.fillRect(-CELL / 2 + 2, -CELL / 2 + 2, CELL - 4, CELL - 4);
+      for (const [col, w] of [[`rgba(6,10,22,${0.75 * a})`, 2.6], [`rgba(243,232,201,${0.28 * a})`, 0.9]]) {
+        ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath();
+        for (let i = 0; i < 5; i++) { let ax = 0, ay = 0, ang = c.seed + i * 1.26; ctx.moveTo(0, 0); for (let q = 0; q < 3; q++) { ang += Math.sin(c.seed * 3 + i * 5 + q) * 0.6; ax += Math.cos(ang) * 8; ay += Math.sin(ang) * 8; ctx.lineTo(ax, ay); } }
+        ctx.stroke();
+      }
+      ctx.fillStyle = c.mid; ctx.globalAlpha = a;
+      for (let i = 0; i < 5; i++) { const ang = c.seed * 2 + i * 1.9, r = 9 + (i * 7) % 9; ctx.fillRect(Math.cos(ang) * r - 1.5, Math.sin(ang) * r - 1.5, 3 + (i % 2), 3); }
+      ctx.restore();
+    }
     for (const w of RB.warps) warpLines(ctx, w);
     for (const q of RB.floor) {
       if (q.delay > 0) continue;
@@ -703,18 +946,22 @@
   function drawBeam(ctx, b, k, T, d0) {
     const pts = beamPoints(b, d0), dx = b.x1 - b.x0, dy = b.y1 - b.y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
     const fl = 1 + 0.05 * Math.sin(T * 0.9) + 0.03 * Math.sin(T * 2.7);
-    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const g = (c, a0, a1) => { const gr = ctx.createLinearGradient(b.x0, b.y0, b.x1, b.y1); gr.addColorStop(0, `rgba(${c},${a0 * k})`); gr.addColorStop(1, `rgba(${c},${a1 * k})`); return gr; };
-    strokePts(ctx, pts, 78 * fl, g('40,200,190', 0.09, 0.05)); strokePts(ctx, pts, 58 * fl, g('70,225,205', 0.16, 0.11)); strokePts(ctx, pts, 42 * fl, g('120,240,215', 0.26, 0.2));
-    strokePts(ctx, pts, 30 * fl, g('255,190,80', 0.5, 0.42)); strokePts(ctx, pts, 20 * fl, g('255,200,100', 0.55, 0.45));
-    // slow rotating lens bands: stripes that glide across the width
+    // seafoam-teal sheath: light on the dark floor
+    ctx.globalCompositeOperation = 'lighter';
+    strokePts(ctx, pts, 78 * fl, g('40,200,190', 0.09, 0.05)); strokePts(ctx, pts, 58 * fl, g('70,225,205', 0.16, 0.11)); strokePts(ctx, pts, 42 * fl, g('120,240,215', 0.2, 0.15));
+    // the body is painted, not added, so it stays amber instead of washing to white
+    ctx.globalCompositeOperation = 'source-over';
+    strokePts(ctx, pts, 34 * fl, g('232,120,18', 0.78, 0.62)); strokePts(ctx, pts, 24 * fl, g('255,168,34', 0.92, 0.8));
     for (let j = 0; j < 6; j++) {
-      const ph = T * 0.045 + j * TAU / 6, lat = Math.sin(ph) * 11 * fl, a = 0.18 + 0.42 * Math.max(0, Math.cos(ph)), q = pts.map((pt, i) => [pt[0] + nx * lat * Math.min(1, i / 2), pt[1] + ny * lat * Math.min(1, i / 2)]);
-      strokePts(ctx, q, 3.4, `rgba(255,222,150,${a * 0.8 * k})`);
+      const ph = T * 0.045 + j * TAU / 6, lat = Math.sin(ph) * 9 * fl, a = 0.12 + 0.4 * Math.max(0, Math.cos(ph)), q = pts.map((pt, i) => [pt[0] + nx * lat * Math.min(1, i / 2), pt[1] + ny * lat * Math.min(1, i / 2)]);
+      strokePts(ctx, q, 3, `rgba(255,208,96,${a * k})`);
     }
-    strokePts(ctx, pts, 5.5 * fl, `rgba(255,250,228,${Math.min(1, k * 1.1)})`);
-    // pale seafoam edges
-    for (const sg of [-1, 1]) strokePts(ctx, pts.map((pt, i) => [pt[0] + nx * sg * 18 * Math.min(1, i / 2), pt[1] + ny * sg * 18 * Math.min(1, i / 2)]), 1.4, `rgba(190,255,235,${0.6 * k})`);
+    strokePts(ctx, pts, 11 * fl, g('255,214,110', 0.95, 0.85));
+    strokePts(ctx, pts, 5 * fl, `rgba(255,250,226,${Math.min(1, k * 1.1)})`);
+    ctx.globalCompositeOperation = 'lighter';
+    for (const sg of [-1, 1]) strokePts(ctx, pts.map((pt, i) => [pt[0] + nx * sg * 19 * Math.min(1, i / 2), pt[1] + ny * sg * 19 * Math.min(1, i / 2)]), 1.4, `rgba(190,255,235,${0.6 * k})`);
     ctx.restore();
   }
 
@@ -742,11 +989,12 @@
       }
       ctx.restore();
     }
-    for (const f of RB.after) { const k = f.life / f.max; drawBeam(ctx, f, k * k * 0.5, T, 8); }
+    for (const f of RB.after) { const k = f.life / f.max; drawBeam(ctx, f, k * k * 0.5, T, 4); }
     if (p && p.alive && p.bhBeam) {
       const b = p.bhBeam, fl = 1 + 0.1 * Math.sin(T * 1.3) + 0.06 * Math.sin(T * 3.9);
-      drawBeam(ctx, b, Math.min(1, 0.6 + b.t * 0.2), T, LH);
-      glowBloom(ctx, b.x1, b.y1, 84 * fl, 0.9, '255,200,110', '255,140,50'); glowBloom(ctx, b.x1, b.y1, 38 * fl, 1, '255,255,235', '255,225,160');
+      drawBeam(ctx, b, Math.min(1, 0.6 + b.t * 0.2), T, 4);
+      glowBloom(ctx, b.x1, b.y1, 84 * fl, 0.8, '255,200,110', '255,140,50'); glowBloom(ctx, b.x1, b.y1, 38 * fl, 0.9, '255,245,205', '255,200,100');
+      glowBloom(ctx, b.x0, b.y0, 46 * fl, 0.75, '255,205,110', '255,150,50');
     }
     // charge: motes draw in, the plates along the back light up (in the body), vignette in drawScreen
     // bellow pressure waves
@@ -806,6 +1054,17 @@
           ctx.fillStyle = '#56a3b3'; ctx.strokeStyle = FOAM; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(q.size * 0.7, 0); ctx.lineTo(q.size * 0.3, -q.size * 0.55); ctx.lineTo(-q.size * 0.6, -q.size * 0.5); ctx.lineTo(-q.size * 0.4, 0); ctx.lineTo(-q.size * 0.6, q.size * 0.5); ctx.lineTo(q.size * 0.3, q.size * 0.55); ctx.closePath(); ctx.fill(); ctx.stroke();
           ctx.strokeStyle = 'rgba(8,24,40,0.7)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(q.size * 0.1, -q.size * 0.4); ctx.lineTo(-q.size * 0.1, -q.size * 0.05); ctx.lineTo(q.size * 0.15, q.size * 0.2); ctx.stroke(); ctx.restore(); break;
         }
+        case 'coral': {
+          ctx.fillStyle = 'rgba(8,14,30,0.3)'; ctx.beginPath(); ctx.ellipse(q.x + 2, q.y + 4, q.size * 5, q.size * 3, 0, 0, TAU); ctx.fill();
+          ctx.save(); ctx.globalAlpha = Math.min(1, a * 2); ctx.translate(q.x, q.y - z); ctx.rotate(q.rot); ctx.lineCap = 'round'; const s0 = q.size;
+          for (const [col, w] of [['#7c2414', 5.4], [q.color, 3.8]]) { ctx.strokeStyle = col; ctx.lineWidth = w * s0; ctx.beginPath(); ctx.moveTo(-9 * s0, 0); ctx.lineTo(8 * s0, 0); ctx.moveTo(0, 0); ctx.lineTo(6 * s0, -7 * s0); ctx.moveTo(-3 * s0, 0); ctx.lineTo(-7 * s0, 6 * s0); ctx.stroke(); }
+          ctx.fillStyle = '#ffd7bd'; ctx.beginPath(); ctx.arc(8 * s0, 0, 2 * s0, 0, TAU); ctx.fill(); ctx.restore(); break;
+        }
+        case 'chunk': {
+          ctx.fillStyle = 'rgba(8,14,30,0.3)'; ctx.beginPath(); ctx.ellipse(q.x + 2, q.y + 3, q.size * 0.7, q.size * 0.45, 0, 0, TAU); ctx.fill();
+          ctx.save(); ctx.globalAlpha = Math.min(1, a * 3); ctx.translate(q.x, q.y - z); ctx.rotate(q.rot); const h = q.size;
+          ctx.fillStyle = q.side; ctx.fillRect(-h / 2, -h * 0.35 + 2, h, h * 0.8); ctx.fillStyle = q.top; ctx.fillRect(-h / 2, -h * 0.4, h, h * 0.8); ctx.fillStyle = q.mid; ctx.fillRect(-h / 2 + 1, -h * 0.4 + 1, h - 2, h * 0.8 - 2); ctx.restore(); break;
+        }
         case 'star':
           ctx.save(); ctx.globalAlpha = Math.min(1, a * 2); ctx.translate(q.x, q.y - z); ctx.rotate(q.rot); ctx.fillStyle = '#fff4d6'; ctx.beginPath(); for (let i = 0; i < 8; i++) { const r = i % 2 ? q.size * 0.4 : q.size; ctx.lineTo(Math.cos(i * TAU / 8) * r, Math.sin(i * TAU / 8) * r); } ctx.closePath(); ctx.fill(); ctx.restore(); break;
         case 'press': {
@@ -862,7 +1121,7 @@
     if (!owns(p) || !ready(p)) return false;
     const T = fx.time, x = mx, y = my - HUD, ch = p.bhChg > 0 ? p.bhChg / LC.charge : 0, cd = p.bhCdBeam > 0 ? p.bhCdBeam / LC.cd : 0, low = p.bhEn < LC.min, sub = p.bhSub > 0, bc = p.bhCdBel > 0 ? 1 - p.bhCdBel / BL.cd : 1;
     ctx.save(); ctx.translate(0, HUD);
-    ctx.setLineDash([3, 9]); ctx.strokeStyle = 'rgba(255,217,138,0.3)'; ctx.lineWidth = 1.5; const lp = lanternPos(p); ctx.beginPath(); ctx.moveTo(lp[0], lp[1]); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]);
+    ctx.setLineDash([3, 9]); ctx.strokeStyle = 'rgba(255,217,138,0.3)'; ctx.lineWidth = 1.5; const lp = mouthWorld(p); ctx.beginPath(); ctx.moveTo(lp[0], lp[1]); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]);
     ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 3;
     if (sub) {
       ctx.strokeStyle = 'rgba(10,30,60,0.5)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(x, y, 19, 14, 0, 0, TAU); ctx.stroke(); ctx.shadowBlur = 0;
@@ -876,10 +1135,10 @@
       const f = p.bhBeam ? 1 : ch;
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = p.bhBeam ? `rgba(255,248,220,${0.7 + 0.3 * Math.sin(T * 0.8)})` : 'rgba(255,190,80,0.95)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x, y, 24, -Math.PI / 2, -Math.PI / 2 + TAU * f); ctx.stroke(); ctx.restore();
     } else if (cd > 0) { ctx.strokeStyle = 'rgba(63,183,176,0.9)'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(x, y, 24, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - cd)); ctx.stroke(); }
-    // a little lighthouse lens: six petals around an amber dot
-    ctx.save(); ctx.translate(x, y); ctx.rotate(T * 0.01);
-    ctx.fillStyle = low ? '#ff8a8a' : '#fff4d6';
-    for (let i = 0; i < 6; i++) { ctx.rotate(TAU / 6); ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(10, -3.6); ctx.lineTo(10, 3.6); ctx.closePath(); ctx.fill(); }
+    // needle teeth closing in on an amber dot: the Reefjaw's bite
+    ctx.save(); ctx.translate(x, y); ctx.rotate(T * 0.008);
+    ctx.fillStyle = low ? '#ff8a8a' : '#f6ecd2';
+    for (let i = 0; i < 8; i++) { ctx.rotate(TAU / 8); const l = i % 2 ? 11 : 15; ctx.beginPath(); ctx.moveTo(19, -3); ctx.lineTo(19 - l + 4, 0); ctx.lineTo(19, 3); ctx.closePath(); ctx.fill(); }
     ctx.restore();
     ctx.strokeStyle = '#fffaf0'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(x, y, 6, 0, TAU); ctx.stroke();
     ctx.fillStyle = low ? '#ff8a8a' : AMBER; ctx.beginPath(); ctx.arc(x, y, 2.4, 0, TAU); ctx.fill();
@@ -893,7 +1152,7 @@
     ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     switch (name) {
       case 'behemoth': tabIcon(ctx, c); break;
-      case 'beam': ctx.globalAlpha *= 0.35; ctx.beginPath(); ctx.moveTo(-3, 0); ctx.lineTo(11, -8); ctx.lineTo(11, 8); ctx.closePath(); ctx.fill(); ctx.globalAlpha /= 0.35; ctx.beginPath(); ctx.arc(-6, 0, 3.6, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.moveTo(-1, 0); ctx.lineTo(11, 0); ctx.stroke(); break;
+      case 'beam': ctx.globalAlpha *= 0.4; ctx.beginPath(); ctx.moveTo(2, -2.5); ctx.lineTo(13, -6); ctx.lineTo(13, 6); ctx.lineTo(2, 2.5); ctx.closePath(); ctx.fill(); ctx.globalAlpha /= 0.4; ctx.beginPath(); ctx.moveTo(-12, -2); ctx.lineTo(-3, -8); ctx.lineTo(3, -2.5); ctx.moveTo(-12, 2); ctx.lineTo(-3, 8); ctx.lineTo(3, 2.5); ctx.stroke(); ctx.beginPath(); ctx.moveTo(4, 0); ctx.lineTo(13, 0); ctx.stroke(); break;
       case 'dive': ctx.beginPath(); ctx.ellipse(0, 4, 9, 4, 0, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(0, 2); ctx.moveTo(-4, -2); ctx.lineTo(0, 3); ctx.lineTo(4, -2); ctx.stroke(); break;
       case 'surface': ctx.beginPath(); ctx.ellipse(0, 6, 9, 3.5, 0, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, 3); ctx.lineTo(0, -8); ctx.moveTo(-4.5, -4); ctx.lineTo(0, -9); ctx.lineTo(4.5, -4); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-8, -2); ctx.lineTo(-5, -5); ctx.moveTo(8, -2); ctx.lineTo(5, -5); ctx.stroke(); break;
       case 'bellow': ctx.beginPath(); ctx.arc(-8, 0, 2.6, 0, TAU); ctx.fill(); for (let i = 1; i <= 3; i++) { ctx.beginPath(); ctx.arc(-8, 0, i * 6.2, -0.8, 0.8); ctx.stroke(); } break;
@@ -901,18 +1160,18 @@
     }
     return true;
   }
+  // the Reefjaw from above: long snout, two coral horns, a frill and an eye
   function tabIcon(ctx, c) {
     ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.beginPath(); ctx.moveTo(-8, 7); ctx.quadraticCurveTo(-9, -6, 1, -6); ctx.stroke();
-    ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = i * TAU / 8 + 0.4; ctx.lineTo(4 + Math.cos(a) * 5.5, -4 + Math.sin(a) * 5.5); } ctx.closePath(); ctx.stroke();
-    ctx.beginPath(); ctx.arc(4, -4, 1.8, 0, TAU); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(-10, 9); ctx.lineTo(-2, 9); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(5, -3); ctx.lineTo(-2, -4); ctx.lineTo(-6, -8); ctx.lineTo(-11, -5); ctx.lineTo(-9, 0); ctx.lineTo(-11, 5); ctx.lineTo(-6, 8); ctx.lineTo(-2, 4); ctx.lineTo(5, 3); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-7, -4); ctx.lineTo(-10, -9); ctx.moveTo(-7, 4); ctx.lineTo(-10, 9); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -1.6, 1.3, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.arc(0, 1.6, 1.3, 0, TAU); ctx.fill();
   }
 
   const slots = (p) => {
     const rd = ready(p), under = p.bhSub > 0, land = rd && !under;
     return [
-      { key: 'CLICK', name: 'LANTERN', icon: 'beam', on: land, cost: LC.min, ok: p.bhEn >= LC.min, cd: p.bhBeam ? 0 : p.bhCdBeam / LC.cd, active: !!p.bhBeam || p.bhChg > 0 },
+      { key: 'CLICK', name: 'TIDE BEAM', icon: 'beam', on: land, cost: LC.min, ok: p.bhEn >= LC.min, cd: p.bhBeam ? 0 : p.bhCdBeam / LC.cd, active: !!p.bhBeam || p.bhChg > 0 },
       { key: 'SPACE', name: under ? 'BREACH' : 'DIVE', icon: under ? 'surface' : 'dive', on: rd, ok: under ? p.bhSub === 2 : p.bhBreath >= SW.min, cd: under ? 0 : p.bhCdDive / SW.redive, active: under, activeColor: '#3aa7d8' },
       { key: 'R-CLICK', name: 'BELLOW', icon: 'bellow', on: land, cd: p.bhCdBel / BL.cd }
     ];
@@ -922,11 +1181,11 @@
   function gauges(ctx, p) {
     if (!owns(p)) return;
     const x = 812, gx = x + 38, gw = 96;
-    R.text(ctx, 'SHELL', x, 17, { size: 8.5, color: 'rgba(243,232,201,0.6)' });
+    R.text(ctx, 'REEF', x, 17, { size: 8.5, color: 'rgba(243,232,201,0.6)' });
     for (let i = 0; i < BH.PLATES; i++) {
       const px = gx + i * 19.5, on = i < p.bhPl;
       ctx.beginPath(); ctx.moveTo(px + 2.5, 9); ctx.lineTo(px + 15, 9); ctx.lineTo(px + 18, 14); ctx.lineTo(px + 15, 19); ctx.lineTo(px + 2.5, 19); ctx.lineTo(px - 0.5, 14); ctx.closePath();
-      if (on) { ctx.fillStyle = '#56a3b3'; ctx.fill(); ctx.strokeStyle = FOAM; } else { ctx.fillStyle = 'rgba(243,232,201,0.1)'; ctx.fill(); ctx.strokeStyle = 'rgba(159,214,196,0.35)'; }
+      if (on) { ctx.fillStyle = '#e5603a'; ctx.fill(); ctx.strokeStyle = FOAM; } else { ctx.fillStyle = 'rgba(243,232,201,0.1)'; ctx.fill(); ctx.strokeStyle = 'rgba(159,214,196,0.35)'; }
       ctx.lineWidth = 1.3; ctx.stroke();
       if (on) { ctx.strokeStyle = 'rgba(8,24,40,0.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px + 2, 14); ctx.lineTo(px + 15.5, 14); ctx.stroke(); }
     }
@@ -945,12 +1204,11 @@
   }
 
   function howtoArt(ctx) {
-    const L0 = { x: -0.55, y: -0.83 }, c = Math.cos(-0.25), s = Math.sin(-0.25);
-    const o = { T: fx.time, sc: 0.62, gait: 0.6, moving: true, brace: false, sub: false, lit: { x: L0.x * c + L0.y * s, y: -L0.x * s + L0.y * c }, tail: 0, jaw: 0, yaw: 0, look: 0, blink: 0, fire: 0, plates: 5, pop: [0, 0, 0, 0, 0], charge: 0, hitFlash: 0, recoil: 0, alpha: 1 };
-    ctx.save(); ctx.rotate(-0.25); drawBeastBody(ctx, o); ctx.restore();
-    const saved = RB.spin; drawLantern(ctx, 24, -30, { T: fx.time, sc: 1, charge: 0, fire: 0, alpha: 1 }); RB.spin = saved;
+    const o = Object.assign(RJ.base(-0.25, fx.time), { gt: 0.6, mv: 1, fan: 0.2, breath: 0, tail: 0.2 });
+    ctx.save(); ctx.translate(16, 0); ctx.rotate(-0.25); ctx.scale(0.21, 0.21); RJ.shadow(ctx, o); RJ.draw(ctx, o); ctx.restore();
   }
 
   RY.RenderBehemoth = { reset, consume, update, owns, drawPlayer, drawLeaving, drawFloor, drawAbove, drawScreen, reticle, gauges, slots, icon, tabIcon, howtoArt, noMarks: (t) => !!t && t.team === 'p' && t.bhT > 0, state: RB };
-  void pick; void INKC; void DC;
+  void pick; void DC; void rgba; void TEAL; void TEAL_L; void AMBER; void CREAM; void FOAM_D;
 })();
+

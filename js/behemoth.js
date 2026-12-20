@@ -8,7 +8,7 @@
   const BH = RY.BH = {
     XF_DUR: 96, XF_SLOW: 36, XF_RING: 62, XF_BACK: 3, XF_FROM: 52, LOCK: 360, IFRAMES: 90,
     PLATES: 5, HIT_IFRAMES: 42, REGROW: 360,
-    SPEED: 0.46, ACCEL: 0.075, TURN: 0.045, FIRE_SPEED: 0.25, FIRE_TURN: 0.02, STRIDE: 34, RECOIL: 1.4,
+    SPEED: 0.46, ACCEL: 0.075, TURN: 0.045, FIRE_SPEED: 0.25, FIRE_TURN: 0.02, STRIDE: 34, RECOIL: 1.4, NOSE: 138,
     SWIM: { speed: 1.7, accel: 0.12, turn: 0.1, dive: 24, rise: 18, breath: 300, refill: 240, min: 40, redive: 30 },
     BREACH: { r: 68, shells: 100, dmg: 2, foot: 44, barrelGuard: 40 },
     BELLOW: { r: 200, dur: 30, stun: 150, boss: 60, cd: 420, wall: 60 }
@@ -91,7 +91,7 @@
     return true;
   }
 
-  // ---------- Lantern Beam (the Lumen's rules, the Behemoth's own code) ----------
+  // ---------- Tide Beam (the Lumen's rules, the Behemoth's own code), leaving the mouth ----------
   function endBeam(sim, p, why) {
     if (!p.bhBeam) return;
     const b = p.bhBeam;
@@ -106,7 +106,7 @@
 
   function beamGeom(p, ang) {
     const c = Math.cos(ang), s = Math.sin(ang);
-    const x0 = clamp(p.x + c * LC.nose, CELL + 1, WPX - CELL - 1), y0 = clamp(p.y + s * LC.nose, CELL + 1, HPX - CELL - 1);
+    const x0 = clamp(p.x + c * BH.NOSE, CELL + 1, WPX - CELL - 1), y0 = clamp(p.y + s * BH.NOSE, CELL + 1, HPX - CELL - 1);
     const tx = c > 1e-9 ? (WPX - CELL - x0) / c : c < -1e-9 ? (CELL - x0) / c : Infinity;
     const ty = s > 1e-9 ? (HPX - CELL - y0) / s : s < -1e-9 ? (CELL - y0) / s : Infinity;
     const len = Math.min(tx, ty) + 5;
@@ -125,9 +125,10 @@
     const b = p.bhBeam, G = beamGeom(p, b.ang), HW = LC.half;
     Object.assign(b, G);
     const n = Math.max(1, Math.ceil(G.len / 8));
+    const bx = p.x, by = p.y;  // tanks, shells and mines between the body and the mouth are caught too
     for (const t of sim.tanks) {
       if (!t.alive || t.team !== 'e') continue;
-      if (segDist(t.x, t.y, G.x0, G.y0, G.x1, G.y1) >= HW + t.r) { t.bhBeamAcc = 0; continue; }
+      if (segDist(t.x, t.y, bx, by, G.x1, G.y1) >= HW + t.r) { t.bhBeamAcc = 0; continue; }
       if (t.def.boss) {
         t.bhBeamAcc = (t.bhBeamAcc || 0) + 1;
         if (t.bhBeamAcc >= LC.boss) { t.bhBeamAcc = 0; destroyTank(sim, t, true); }
@@ -135,14 +136,14 @@
     }
     let hitAny = false;
     for (const s of sim.shells) {
-      if (s.alive && segDist(s.x, s.y, G.x0, G.y0, G.x1, G.y1) < HW + 3) {
+      if (s.alive && segDist(s.x, s.y, bx, by, G.x1, G.y1) < HW + 3) {
         s.alive = false; hitAny = true;
         ev(sim, 'shellDie', { x: s.x, y: s.y }); ev(sim, 'behemothBoom', { x: s.x, y: s.y, size: 12 });
       }
     }
     if (hitAny) sim.shells = sim.shells.filter((s) => s.alive);
     for (const m of sim.mines.slice()) {
-      if (m.alive && segDist(m.x, m.y, G.x0, G.y0, G.x1, G.y1) < HW + C.MINE.r + 2) X.detonateMine(sim, m, p);
+      if (m.alive && segDist(m.x, m.y, bx, by, G.x1, G.y1) < HW + C.MINE.r + 2) X.detonateMine(sim, m, p);
     }
     sim.mines = sim.mines.filter((m) => m.alive);
     const seen = new Set();
@@ -174,7 +175,7 @@
     sim.bhGlow = glow;
   }
 
-  function lantern(sim, p, inp, aimAng) {
+  function beamStep(sim, p, inp, aimAng) {
     if (!inp.fire) p.bhLatch = false;
     if (p.bhBeam) {
       if (!inp.fire) { endBeam(sim, p, 'release'); return; }
@@ -444,7 +445,7 @@
       p.bhStride -= BH.STRIDE; p.bhSide = (p.bhSide + 1) % 4;
       ev(sim, 'behemothStep', { x: p.x, y: p.y, side: p.bhSide, hull: p.hull });
     }
-    lantern(sim, p, inp, aim ? p.turret : null);
+    beamStep(sim, p, inp, aim ? p.turret : null);
     if (inp.secondary) tryBellow(sim, p);
     if (inp.space) {
       if (p.bhCdDive > 0) return;

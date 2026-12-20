@@ -130,8 +130,9 @@ let keep = true;
 const keepAlive = () => { if (keep && !sim.tanks.some((t) => t.team === 'e' && t.alive)) { const t = RY.Sim.addTank(sim, 'sentry', 900 + (sim.tick % 6) * 10, 560, 'e'); t.frozen = true; } };
 { const prev = RY.Sim.step; RY.Sim.step = function (sm, inp) { prev(sm, inp); if (keep && sm.status === 'won') { sm.status = 'play'; sm.endTick = -1; keepAlive(); } }; }
 aimAt(700, 300);
-key('KeyB'); run(130); must(p.form === 'behemoth' && p.bhT >= RY.BH.XF_DUR, 'B did not transform into the Behemoth');
+key('KeyB'); run(130); must(p.form === 'behemoth' && p.bhT >= RY.BH.XF_DUR, 'B did not transform into the Reefjaw');
 must(evSeen.has('behemothXf1') && evSeen.has('behemothRing'), 'no transformation events');
+{ const f = RY.Forms.get('behemoth'), sl = f.hud.slots(p); must(f.name === 'Reefjaw' && sl[0].name === 'TIDE BEAM', `HUD names: ${f.name} / ${sl[0].name}`); }
 // walk, then beam: early release cancels, then hold, sweep, release
 keyDown('KeyD'); run(40); keyUp('KeyD'); run(20); must(evSeen.has('behemothStep'), 'no footfalls');
 hold(0); run(20); release(0); run(4); must(!p.bhBeam && evSeen.has('behemothChargeCancel'), 'early release did not cancel');
