@@ -255,7 +255,7 @@
 
   // ---------- registrations ----------
   RY.Menu.register({
-    id: 'boss', label: 'Boss Fight', sub: 'The Sailback', order: 60,
+    id: 'boss', label: 'Boss Fight', sub: 'The Sailback', order: 55,
     enter: () => { A().init(); A().sfx('ui'); api().go('fade', () => { api().setState('boss'); open(); }); },
     badge: () => { const b = Math.min(...['campaign', 'director'].map(bestOf).filter(Boolean), Infinity); return b < Infinity ? 'best ' + fmt(b) : ''; }
   });

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const mem = new Map();
 const ctx = vm.createContext({ console, Math, localStorage: { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) } });
-for (const f of ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'enemies2', 'form_colossus', 'lumen', 'form_lumen', 'wyrm', 'form_wyrm', 'behemoth', 'form_behemoth', 'survival', 'rooms', 'hazards', 'expedition']) {
+for (const f of ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'stickers', 'enemies2', 'fable', 'enemies3', 'form_colossus', 'lumen', 'form_lumen', 'wyrm', 'form_wyrm', 'behemoth', 'form_behemoth', 'survival', 'exp_mods', 'rooms', 'hazards', 'expedition']) {
   vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
 }
 const RY = ctx.RY, S = RY.Sim, E = RY.Expedition, HZ = RY.Hazards, LU = RY.LU, LC = LU.LANCE, DC = RY.DC, BH = RY.BH, B = RY.Behemoth;
@@ -97,6 +97,10 @@ console.log('== Behemoth: cross-morph with every other form ==');
   say('cross-morph: ' + times.join('; ') + '; all invulnerable, repeatable');
   const reg = RY.Forms.get('behemoth');
   ok(reg && reg.key === 'KeyB' && reg.keyLabel === 'B' && RY.Forms.byKey('KeyB') === reg, 'form not registered on KeyB');
+  const txt = reg.howto.title + ' ' + reg.howto.lines.map((l) => l.join(' ')).join(' ');
+  ok(reg.name === 'Reefjaw' && /Reefjaw/.test(reg.howto.title), `display name is "${reg.name}", how-to title "${reg.howto.title}"`);
+  ok(reg.howto.lines.some((l) => l[1].startsWith('Tide Beam')) && !/lantern|behemoth|lighthouse/i.test(txt), 'how-to lines must say Tide Beam and never Lantern / Behemoth');
+  say(`registered as "${reg.name}", how-to "${reg.howto.title}", ability line "${reg.howto.lines[0][1]}"`);
 }
 
 console.log('== Behemoth: shell plates ==');
@@ -171,7 +175,7 @@ console.log('== Behemoth: land movement ==');
   say(`footfalls: ${steps} thuds in 4 s of walking, ${idle} while standing`);
 }
 
-console.log('== Lantern Beam: charge ==');
+console.log('== Tide Beam: charge ==');
 {
   const { sim, p } = bare();
   const aim = { ax: 800, ay: 300, fire: true };
@@ -221,14 +225,32 @@ function scene(form, aimTo, extra) {
   };
 }
 
-console.log('== Lantern Beam: same destruction as the Lumen ==');
+console.log('== Tide Beam: same destruction as the Lumen ==');
 {
   const L = scene('lumen', { x: 1000, y: 300 }), Bh = scene('behemoth', { x: 1000, y: 300 });
   const keys = ['startTick', 'tank', 'far', 'off', 'mine', 'mine2', 'shell1', 'shell2', 'brk', 'brk2', 'wall', 'wall2', 'border'];
   for (const k of keys) ok(L[k] === Bh[k], `scene outcome "${k}" differs: Lumen ${L[k]} vs Behemoth ${Bh[k]}`);
   ok(!Bh.tank && !Bh.far && Bh.off && !Bh.mine && Bh.mine2 && !Bh.shell1 && Bh.shell2 && Bh.brk === 0 && Bh.brk2 === 2 && Bh.wall === 0 && Bh.wall2 === 1 && Bh.border === 1, `Behemoth outcomes unexpected ${JSON.stringify(Bh)}`);
   ok(near(L.en, Bh.en, 1e-6), `energy after the same scene: Lumen ${L.en}, Behemoth ${Bh.en}`);
-  ok(Bh.len > 850, `beam length ${Bh.len} does not span the arena`);
+  ok(Bh.len > 740, `beam length ${Bh.len} does not span the arena`);
+  // the beam leaves the mouth: its origin is BH.NOSE ahead of the body centre along the aim, not the Lumen's 36 px nose
+  {
+    const sim = dbare(); sim.tanks[1].alive = false; const p = sim.player; p.x = 300; p.y = 300;
+    S.step(sim, { formKey: 'behemoth' }); for (let k = 0; k < 200 && !B.ready(p); k++) S.step(sim, {});
+    const inp = { ax: 300, ay: 600, fire: true };
+    for (let k = 0; k < 80 && !p.bhBeam; k++) S.step(sim, inp);
+    const b = p.bhBeam, ang = b.ang;
+    ok(!!b && near(b.x0, p.x + Math.cos(ang) * BH.NOSE, 1e-6) && near(b.y0, p.y + Math.sin(ang) * BH.NOSE, 1e-6), `beam origin ${b && b.x0},${b && b.y0} is not NOSE ahead of the body at angle ${ang}`);
+    ok(BH.NOSE > LC.nose + 60 && Math.hypot(b.x0 - p.x, b.y0 - p.y) > 130, 'the beam origin is not out at the mouth');
+    say(`beam origin: ${BH.NOSE} px ahead of the body centre along the aim (the Lumen's nose is ${LC.nose}), at (${b.x0.toFixed(1)}, ${b.y0.toFixed(1)}) for a body at (${p.x.toFixed(0)}, ${p.y.toFixed(0)})`);
+    // a tank between the body and the mouth is under the neck: the beam still catches it
+    const sim2 = dbare(); sim2.tanks[1].alive = false; const q = sim2.player; q.x = 300; q.y = 300;
+    S.step(sim2, { formKey: 'behemoth' }); for (let k = 0; k < 200 && !B.ready(q); k++) S.step(sim2, {});
+    const gap = dummy(sim2, 'sentry', q.x + 70, q.y), beside = dummy(sim2, 'twin', q.x, q.y - 90);
+    for (let k = 0; k < 60; k++) S.step(sim2, { ax: 900, ay: 300, fire: true });
+    ok(!gap.alive && beside.alive, `tank under the neck alive=${gap.alive}, tank 90 px to the side alive=${beside.alive}`);
+    say('a tank standing between the body and the mouth is hit (the hit test runs from the body centre to the beam end); one 90 px to the side is not');
+  }
   say(`same scene (tank, far tank behind walls, mine, shell, breakable wall, solid wall, border): Lumen ${JSON.stringify({ t: L.tank, f: L.far, mine: L.mine, s: L.shell1, brk: L.brk, wall: L.wall, border: L.border })} == Behemoth ${JSON.stringify({ t: Bh.tank, f: Bh.far, mine: Bh.mine, s: Bh.shell1, brk: Bh.brk, wall: Bh.wall, border: Bh.border })}; off-line tank, off-line mine, off-line shell and wall survive in both; beam length ${Bh.len.toFixed(0)} px; energy ${Bh.en.toFixed(2)} == ${L.en.toFixed(2)}`);
   // solid wall melts only after 12 ticks of contact
   const { sim, p } = bare(); sim.player.x = 100; sim.player.y = 300; sim.grid[7][8] = 1;
@@ -238,7 +260,7 @@ console.log('== Lantern Beam: same destruction as the Lumen ==');
   say(`solid wall melts after ${melt} ticks of contact (Lumen: ${LC.wall}), border wall only glows`);
 }
 
-console.log('== Lantern Beam: sustain, drain, recharge, sweep, movement cap, boss ==');
+console.log('== Tide Beam: sustain, drain, recharge, sweep, movement cap, boss ==');
 {
   const sc = (form) => {
     const sim = dbare(); sim.tanks[1].alive = false; const p = sim.player;

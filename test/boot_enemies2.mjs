@@ -210,6 +210,7 @@ pick('campaign'); waitFor('intro', 300); waitFor('play', 500);
 {
   const secs = RY.HowTo.sections().map((s) => s.id);
   must(secs.includes('hostiles2') && secs.includes('levels'), 'How to Play sections missing: ' + secs);
+  for (const sec of RY.HowTo.sections()) { const h = sec.draw(ctx2d, 62, 120, 450) || 0; must(h <= 604 - 120, `How to Play section ${sec.id} is ${h} px tall, more than a column`); }
   pick('howto'); must(menu().page === 'howto', 'How to Play did not open');
   let pages = 1;
   for (let i = 0; i < 12; i++) { const hp = menu().hp; key('ArrowRight'); run(4); if (menu().hp === hp) break; pages++; }

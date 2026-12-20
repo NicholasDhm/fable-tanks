@@ -8,9 +8,10 @@
   // 1 triple shot  2 shield  3 speed  4 extra ricochet  P player (room 1)  S D T K L M B C X enemies  s sentry that shoots from the dark
   // gates: w = emitter wall (L R T B), at = first row/column, th = thickness in cells, ph = phase in ticks (cycle 300)
   // exit: side/at/n = opening in the border; the next room's entrance is derived from it
-  const EXPEDITIONS = [
+  // further symbols and room fields come from expedition mods (exp_mods.js); new expeditions call RY.Rooms.add from js/exp_<id>.js
+  const BUILT_IN = [
     {
-      id: 'freight', name: 'Staple Row Freight', blurb: 'Loading docks, barrels and the first Lance Gates.', variant: 0,
+      id: 'freight', name: 'Staple Row Freight', blurb: 'Loading docks, barrels and the first Lance Gates.', variant: 0, order: 10,
       palette: { floor: '#26344f', floor2: '#2b3a58', line: 'rgba(190,208,240,0.075)', wall: '#d9c9a0', wallTop: '#f3e8c9', wallSide: '#b9a77a', brk: '#e2674f', brkTop: '#f08a6c', brkSide: '#a8412e' },
       rooms: [
         { name: 'Loading Dock', exit: { side: 'R', at: 6, n: 3 }, rows: [
@@ -91,7 +92,7 @@
       ]
     },
     {
-      id: 'detour', name: 'Glue Canyon Detour', blurb: 'Slick ice, belts, crushing blocks and beams out of the dark.', variant: 1,
+      id: 'detour', name: 'Glue Canyon Detour', blurb: 'Slick ice, belts, crushing blocks and beams out of the dark.', variant: 1, order: 20,
       palette: { floor: '#3a3150', floor2: '#413757', line: 'rgba(220,200,245,0.075)', wall: '#dcc8a6', wallTop: '#f5e6cb', wallSide: '#b9a07a', brk: '#e56a55', brkTop: '#f48d78', brkSide: '#a7402f' },
       rooms: [
         { name: 'Slick Entry', exit: { side: 'R', at: 6, n: 3 }, rows: [
@@ -172,7 +173,7 @@
       ]
     },
     {
-      id: 'spire', name: 'Compass Spire', blurb: 'Glass floors, staggered lines and the loudest Pulper yet.', variant: 2,
+      id: 'spire', name: 'Compass Spire', blurb: 'Glass floors, staggered lines and the loudest Pulper yet.', variant: 2, order: 30,
       palette: { floor: '#16363f', floor2: '#1b3f49', line: 'rgba(170,240,235,0.08)', wall: '#cfd8d2', wallTop: '#eef4ee', wallSide: '#a2afa8', brk: '#e2674f', brkTop: '#f08a6c', brkSide: '#a8412e' },
       rooms: [
         { name: 'Glass Floor', exit: { side: 'R', at: 6, n: 3 }, rows: [
@@ -274,6 +275,25 @@
       rm.sliders = rm.sliders || [];
     });
   }
-  EXPEDITIONS.forEach(build);
-  RY.Rooms = { EXPEDITIONS };
+
+  // the list is kept sorted by `order` (then id), whatever order the files load in
+  const EXPEDITIONS = [];
+  function add(def) {
+    const bad = (m) => { throw new Error(`expedition "${def && def.id}": ${m}`); };
+    if (!def || !/^[a-z][a-z0-9]*$/.test(def.id || '')) bad('id must be lowercase letters and digits');
+    if (EXPEDITIONS.some((d) => d.id === def.id)) bad('already registered');
+    if (typeof def.order !== 'number') bad('needs a numeric order');
+    if (!def.name || !def.palette || !Array.isArray(def.rooms) || !def.rooms.length) bad('needs name, palette and rooms');
+    if (!def.rooms[def.rooms.length - 1].boss) bad('the last room must be a boss room');
+    if (def.rooms[0].rows.join('').indexOf('P') < 0) bad('room 1 needs a P (player start)');
+    def.rooms.slice(0, -1).forEach((rm, i) => { if (!rm.exit) bad(`room ${i + 1} needs an exit`); });
+    build(def);
+    EXPEDITIONS.push(def);
+    EXPEDITIONS.sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : 1));
+    return def;
+  }
+  function remove(id) { const i = EXPEDITIONS.findIndex((d) => d.id === id); if (i >= 0) EXPEDITIONS.splice(i, 1); }
+
+  RY.Rooms = { EXPEDITIONS, add, remove, get: (id) => EXPEDITIONS.find((d) => d.id === id) || null };
+  BUILT_IN.forEach(add);
 })();

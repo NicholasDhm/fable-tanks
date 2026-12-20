@@ -36,12 +36,27 @@
     unregister: howto.remove,
     sections() { return howto.list.slice(); },
     get version() { return version; },
-    // drawing helpers for sections; heading baseline is y + 14, rows start at y + 36
+    // drawing helpers for sections; heading baseline is y + 14, rows start at y + 36.
+    // line and note take an optional column width: the text then wraps inside it; both return the height used
     heading(ctx, text, x, y) { RY.Render.text(ctx, text, x, y + 14, { size: 15, color: 'rgba(20,27,43,0.62)' }); },
-    line(ctx, k, v, x, y) {
-      RY.Render.text(ctx, k, x, y, { size: 14, color: RY.PALETTE.coralDark });
-      RY.Render.text(ctx, v, x + 118, y, { size: 14, weight: 'normal', color: RY.PALETTE.ink });
+    wrap(ctx, text, maxW, size, weight) {
+      ctx.font = `${weight || 'bold'} ${size}px "Trebuchet MS", Verdana, sans-serif`;
+      const out = [];
+      let cur = '';
+      for (const wd of String(text).split(' ')) { const t = cur ? cur + ' ' + wd : wd; if (cur && ctx.measureText(t).width > maxW) { out.push(cur); cur = wd; } else cur = t; }
+      if (cur) out.push(cur);
+      return out;
     },
-    note(ctx, text, x, y) { RY.Render.text(ctx, text, x, y, { size: 12, weight: 'normal', color: 'rgba(20,27,43,0.62)' }); }
+    line(ctx, k, v, x, y, w) {
+      RY.Render.text(ctx, k, x, y, { size: 14, color: RY.PALETTE.coralDark });
+      const rows = w == null ? [v] : this.wrap(ctx, v, w - 118, 14, 'normal');
+      rows.forEach((r, i) => RY.Render.text(ctx, r, x + 118, y + i * 17, { size: 14, weight: 'normal', color: RY.PALETTE.ink }));
+      return 19 + (rows.length - 1) * 17;
+    },
+    note(ctx, text, x, y, w) {
+      const rows = w == null ? [text] : this.wrap(ctx, text, w, 12, 'normal');
+      rows.forEach((r, i) => RY.Render.text(ctx, r, x, y + i * 15, { size: 12, weight: 'normal', color: 'rgba(20,27,43,0.62)' }));
+      return 17 + (rows.length - 1) * 15;
+    }
   };
 })();

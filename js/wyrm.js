@@ -9,6 +9,8 @@
   const owns = (p) => !!p && (p.form === 'wyrm' || p.wxT > 0);
   const foes = (sim) => sim.tanks.filter((t) => t.alive && t.team === 'e');
   const bodyLen = (p) => p.seg * WY.SP;
+  // an Expedition boss's open weak points take the Wyrm's attacks; continuous ones (body, sinkhole) land once per boss.rate ticks
+  const E = () => RY.Expedition, HOLD = { hold: true };
 
   function init(sim, p) {
     sim.holes = [];
@@ -197,6 +199,7 @@
       if (!inPoly(poly, t.x, t.y)) continue;
       if (t.def.boss) { hurt(sim, t, 2); boss++; } else { slay(sim, p, t, true); if (!t.alive) kills++; }
     }
+    if (sim.exp && E().strike(sim, (pt) => inPoly(poly, pt.x, pt.y), 'power')) boss++;
     for (const s of sim.shells) {
       if (s.alive && s.team !== 'p' && inPoly(poly, s.x, s.y)) { s.alive = false; shells++; ev(sim, 'shellDie', { x: s.x, y: s.y }); }
     }
@@ -238,20 +241,21 @@
   }
 
   function erupt(sim, p, why) {
-    const E = WY.ERUPT;
+    const ER = WY.ERUPT;
     let kills = 0;
     for (const t of foes(sim)) {
-      if (Math.hypot(t.x - p.x, t.y - p.y) >= E.r + t.r * 0.3) continue;
-      if (t.def.boss) hurt(sim, t, E.dmg); else { slay(sim, p, t, true); if (!t.alive) kills++; }
+      if (Math.hypot(t.x - p.x, t.y - p.y) >= ER.r + t.r * 0.3) continue;
+      if (t.def.boss) hurt(sim, t, ER.dmg); else { slay(sim, p, t, true); if (!t.alive) kills++; }
     }
+    if (sim.exp) E().strikeAt(sim, p.x, p.y, ER.r, 'blast');
     let mines = 0;
-    for (const m of sim.mines) if (m.alive && Math.hypot(m.x - p.x, m.y - p.y) < E.r) { m.alive = false; mines++; }
+    for (const m of sim.mines) if (m.alive && Math.hypot(m.x - p.x, m.y - p.y) < ER.r) { m.alive = false; mines++; }
     sim.mines = sim.mines.filter((m) => m.alive);
     for (let cy = 1; cy < ROWS - 1; cy++) for (let cx = 1; cx < COLS - 1; cx++) {
       if (sim.grid[cy][cx] !== TT.BREAK) continue;
-      if (Math.hypot((cx + 0.5) * CELL - p.x, (cy + 0.5) * CELL - p.y) < E.r + 8) { sim.grid[cy][cx] = TT.FLOOR; ev(sim, 'wallBreak', { cx, cy }); }
+      if (Math.hypot((cx + 0.5) * CELL - p.x, (cy + 0.5) * CELL - p.y) < ER.r + 8) { sim.grid[cy][cx] = TT.FLOOR; ev(sim, 'wallBreak', { cx, cy }); }
     }
-    ev(sim, 'wyrmErupt', { x: p.x, y: p.y, radius: E.r, kills, mines, why });
+    ev(sim, 'wyrmErupt', { x: p.x, y: p.y, radius: ER.r, kills, mines, why });
   }
 
   function driveFree(p, dx, dy, scale) {
@@ -262,6 +266,13 @@
     p.x = clamp(p.x + p.vx, CELL + p.r, WPX - CELL - p.r); p.y = clamp(p.y + p.vy, CELL + p.r, HPX - CELL - p.r);
     p.tread += Math.hypot(p.x - ox, p.y - oy);
     if (dx || dy) p.hull = S.turnToward(p.hull, Math.atan2(dy, dx), 0.17);
+  }
+
+  // a burrowed head cannot pass under the boss body or cells a mod keeps solid below the floor
+  function keepOut(sim, p, ox, oy) {
+    const no = (x, y) => E().under(sim, Math.floor(x / CELL), Math.floor(y / CELL));
+    if (!no(p.x, p.y)) return;
+    if (!no(p.x, oy)) p.y = oy; else if (!no(ox, p.y)) p.x = ox; else { p.x = ox; p.y = oy; }
   }
 
   // ---------- body contact ----------
@@ -277,6 +288,7 @@
         slay(sim, p, t, true);
       }
     }
+    if (sim.exp && E().strike(sim, (pt) => Math.hypot(pt.x - p.x, pt.y - p.y) < p.r + pt.r + 2 || p.segs.some((g) => Math.hypot(pt.x - g.x, pt.y - g.y) < WY.SEG_R + pt.r), 'power', HOLD)) ev(sim, 'wyrmGrind', { x: p.x, y: p.y });
   }
 
   function clampTarget(sim, ax, ay) {
@@ -302,6 +314,7 @@
       if (t.def.boss) hurt(sim, t, 1); else hurt(sim, t, 99);
       ev(sim, 'wyrmWhipHit', { x: t.x, y: t.y });
     }
+    if (sim.exp && !w.boss && E().strike(sim, (pt) => Math.hypot(pt.x - p.x, pt.y - p.y) < WH.r + pt.r && rel(pt.x, pt.y) <= k, 'power')) { w.boss = true; ev(sim, 'wyrmWhipHit', { x: p.x, y: p.y }); }
     let gone = false;
     for (const s of sim.shells) {
       if (!s.alive || s.team === 'p' || Math.hypot(s.x - p.x, s.y - p.y) >= WH.r || rel(s.x, s.y) > k) continue;
@@ -358,6 +371,7 @@
         if (r === 1) { s.alive = false; gone = true; ev(sim, 'wyrmSwallow', { x: s.x, y: s.y, small: true }); }
       }
       if (gone) sim.shells = sim.shells.filter((s) => s.alive);
+      if (sim.exp) { E().strike(sim, (pt) => Math.hypot(pt.x - h.x, pt.y - h.y) < HO.r + pt.r, 'power', HOLD); E().bossAffect(sim, 'pull', { x: h.x, y: h.y, r: HO.r }); }
       for (const m of sim.mines) {
         if (!m.alive || m.team === 'p') continue;
         const r = pull(m, C.MINE.r, 9);
@@ -415,7 +429,9 @@
     }
     if (!p.bur && inp.formKey && RY.Forms.switchTo(sim, p, inp.formKey)) return;
     if (p.bur) {
+      const ox = p.x, oy = p.y;
       driveFree(p, dx, dy, WY.SPEED * BR.speed);
+      if (sim.exp) keepOut(sim, p, ox, oy);
       if (inp.space) surface(sim, p, 'release');
       else if (p.breath <= 0) surface(sim, p, 'breath');
       else { pathAdd(p); layout(p); }

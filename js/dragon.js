@@ -8,8 +8,8 @@
     XF_DUR: 84, XF_SLOW: 30, XF_FLAME: 50, XF_RING: 54, XF_BACK: 3, XF_FROM: 36, SPEED: 1.15,
     EMBERS: 4, HIT_IFRAMES: 42, REGROW: 300, LOCK: 360, IFRAMES: 90,
     BURN: 180, BURN_TICK: 30, FADE: 24, STRIPS: 8, IGNITE: 60,
-    SHOT: { cd: 36, speed: 7, hw: 16, patch: 20, piece: 22, lag: 30, mouth: 50, range: 1400, boss: 2 },
-    BREATH: { max: 240, refill: 180, min: 0.15, rays: 41, h0: 20, flare: 0.1, len: 1250, turn: (140 * Math.PI / 180) / 60, slow: 0.6, mouth: 50, step: 4, scorch: 6 },
+    SHOT: { cd: 36, speed: 7, hw: 16, patch: 20, piece: 22, lag: 30, mouth: 108, range: 1400, boss: 2 },
+    BREATH: { max: 240, refill: 180, min: 0.15, rays: 41, h0: 20, flare: 0.1, len: 1250, grow: 14, turn: (140 * Math.PI / 180) / 60, slow: 0.6, mouth: 108, step: 4, scorch: 6 },
     FLY: { rise: 24, land: 18, fast: 1.5, stam: 360, refill: 240, min: 0.2, gust: 80, gustPush: 36, drop: 24, dropR: 56, dropHit: 24, hover: 38 },
     SLAM: { r: 64, dmg: 2 },
     GUARD: { max: 120, cd: 300, slow: 0.3, r: 36 }
@@ -206,6 +206,7 @@
           burst(sim, p, b, false);
           break;
         }
+        if (sim.exp && RY.Expedition.strikeAt(sim, b.x, b.y, 8, 'power')) { burst(sim, p, b, false); break; }
         if (b.run >= SH.piece + SH.lag) {
           const ux = Math.cos(b.ang), uy = Math.sin(b.ang), ex = b.x - ux * SH.lag, ey = b.y - uy * SH.lag;
           addPrim(sim, b.g, 'path', b.lx, b.ly, ex, ey, SH.hw); b.lx = ex; b.ly = ey; b.run = SH.lag;
@@ -237,6 +238,7 @@
       d.done = true;
       addPrim(sim, d.g, 'patch', d.x, d.y, d.x, d.y, FL.dropR, { drop: true });
       for (const t of foes(sim)) if (Math.hypot(t.x - d.x, t.y - d.y) < t.r + FL.dropHit) smite(sim, p, t);
+      if (sim.exp) RY.Expedition.strikeAt(sim, d.x, d.y, FL.dropHit, 'blast');
       ev(sim, 'dragonDropHit', { x: d.x, y: d.y, r: FL.dropR });
     }
     if (sim.dgDrops.some((d) => d.done)) sim.dgDrops = sim.dgDrops.filter((d) => !d.done);
@@ -244,16 +246,16 @@
 
   // ---------- Fire Breath ----------
   // A fan of rays from the mouth; each stops at the first wall cell, so the flame fills only what the rays reach.
-  function castCone(sim, ox, oy, ang, air, out) {
+  function castCone(sim, ox, oy, ang, air, out, max) {
     const N = BR.rays, c = Math.cos(ang), s = Math.sin(ang), th = Math.atan(BR.flare);
     const cone = out || { len: new Float32Array(N), ex: new Float32Array(N), ey: new Float32Array(N), nx: new Float32Array(N), ny: new Float32Array(N), hit: new Int16Array(N), brk: new Int16Array(N) };
     cone.ox = ox; cone.oy = oy; cone.ang = ang; cone.c = c; cone.s = s; cone.n = N; cone.air = !!air;
-    const ocx = Math.floor(ox / CELL), ocy = Math.floor(oy / CELL), lim = 120;
+    const ocx = Math.floor(ox / CELL), ocy = Math.floor(oy / CELL), lim = 120, far = max == null ? BR.len : Math.min(BR.len, max);
     let reach = 0;
     for (let i = 0; i < N; i++) {
       const u = -1 + 2 * i / (N - 1), sx = ox - s * u * BR.h0, sy = oy + c * u * BR.h0, a = ang + u * th, dx = Math.cos(a) * BR.step, dy = Math.sin(a) * BR.step;
       let x = sx, y = sy, d = 0, blocked = 0, brk = -1, wcx = 0, wcy = 0;
-      while (d < BR.len) {
+      while (d < far) {
         const nx = x + dx, ny = y + dy;
         if (nx < -lim || ny < -lim || nx > WPX + lim || ny > HPX + lim) break;
         const cx = Math.floor(nx / CELL), cy = Math.floor(ny / CELL);
@@ -322,7 +324,7 @@
     p.turret = p.dgBrAng; p.dgBrT++;
     p.dgBr -= 1;
     const air = p.dgFl > 0, m = mouth(sim, p, p.dgBrAng, air);
-    const cone = p.dgCone = castCone(sim, m.x, m.y, p.dgBrAng, air, p.dgCone);
+    const cone = p.dgCone = castCone(sim, m.x, m.y, p.dgBrAng, air, p.dgCone, p.dgBrT * BR.grow);
     for (const t of foes(sim)) {
       if (!inCone(cone, t.x, t.y, t.r)) continue;
       t.dgFlameT = sim.tick;
@@ -421,21 +423,13 @@
   }
 
   // ---------- per-tick hooks ----------
-  // pieces of the world that hurt even a flying Dragon: Lance Gate beams, the Pulper's beams, a mortar landing now
+  // pieces of the world that hurt even a flying Dragon: a mortar landing now, and in an Expedition whatever reaches the air
+  // (Lance Gate beams, boss beams, mod hazards)
   function exposed(sim, p) {
     for (const m of sim.mortars) {
       if (m.alive && m.t + (sim.foldK || 1) >= m.dur && Math.hypot(m.tx - p.x, m.ty - p.y) < C.MORTAR_BLAST + p.r * 0.3 + 3) return true;
     }
-    const ex = sim.exp, HZ = RY.Hazards;
-    if (!ex || !HZ) return false;
-    const rad = p.r + 3;
-    for (const g of ex.gates.concat(ex.carry)) {
-      if (HZ.gateState(g, ex.clock + 1).s !== 'fire') continue;
-      for (const r of g.rects) if (HZ.circleRect(r, p.x, p.y, rad)) return true;
-    }
-    const b = ex.boss;
-    if (b && b.shots) for (const sh of b.shots) for (const bm of HZ.shotBeams(sh)) if (bm.s === 'fire' && HZ.circleRect(bm.rect, p.x, p.y, rad)) return true;
-    return false;
+    return !!(sim.exp && RY.Expedition.reach(sim, p.x, p.y, p.r + 3, 'air', 1));
   }
 
   function tick(sim, p) {
@@ -496,15 +490,11 @@
 
   function room(sim) { sim.dgFires = []; sim.dgBalls = []; sim.dgDrops = []; sim.dgGroups = []; sim.dgCut = new Set(); }
 
-  // the breath reaches the Pulper's open vents
+  // the breath reaches the boss's open weak points
   function expPost(sim, p) {
-    const ex = sim.exp, b = ex.boss;
-    if (!(b && b.state === 'fight' && p.alive && p.dgBrOn && p.dgCone && ex.clock % 20 === 0)) return;
-    const HZ = RY.Hazards, B = RY.EX.BOSS;
-    for (const v of b.vents) {
-      const m = HZ.ventMid(v);
-      if (v.state === 'open' && inCone(p.dgCone, B.face, m, 14)) HZ.hitVent(sim, v, B.mine);
-    }
+    const cone = p.dgCone;
+    if (!(p.alive && p.dgBrOn && cone)) return;
+    RY.Expedition.strike(sim, (pt) => inCone(cone, pt.x, pt.y, pt.r + 8), 'cone', { hold: true });
   }
 
   RY.Dragon = {

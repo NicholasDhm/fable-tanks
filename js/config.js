@@ -54,7 +54,8 @@
 
   // Expeditions: ticks at 60/s, distances in px
   RY.EX = {
-    LIVES: 3, ROOMS: 5, SLIDE: 30, DEATH: 90, KEY: 'ry_expeditions',
+    LIVES: 3, ROOMS: 5, SLIDE: 30, DEATH: 90, KEY: 'ry_expeditions', PER_PAGE: 3, PAGE_SLIDE: 16,
+    BOSS_TRANS: 90, BOSS_TANK_HP: 1e6,
     GATE: { cycle: 300, charge: 120, fire: 48, danger: 70 },
     BARREL: { r: 12, blast: 74, chain: 5 },
     ICE: 0.045, BELT: 0.85,
@@ -71,6 +72,14 @@
         { id: 'drum', name: 'Mk III', hp: 22, tag: 'fast drum' }
       ]
     }
+  };
+
+  // online co-op in Expeditions and Survival (ticks at 60/s)
+  RY.COOP = {
+    SV_SCALE: 1.4,    // Survival with two players: wave budget (hostile count) and concurrent cap x1.4
+    CARD_T: 1500,     // upgrade pick between waves: countdown, 25 s
+    PICK_COST: 0,     // scraps an upgrade costs a player (single-player picks are free)
+    REVIVE_IFRAMES: 90
   };
 
   RY.LW = RY.CFG.COLS * RY.CFG.CELL;
@@ -114,17 +123,19 @@
     LEVEL: { reload: [1, 0.8, 0.75], speedK: [1, 1, 1.12], aimK: [1, 1, 0.55], dodgeAdd: [0, 0, 0.25] },
     ECHO: { halo: 8 },
     PHANTOM: { revealFire: 42, revealEvery: 300, revealFor: 26, near: 80, nearVis: 0.24, fade: 0.3 },
-    ROCKET: { speed: 6.6, rad: 5.5 },
+    ROCKET: { speed: 6.6, rad: 5.5, boom: 40 },
     RATTLER: { spin: 30, burst: [10, 14], burst3: [14, 18], gap: 3, spread: 0.15, speed: 6.4, life: 46, rad: 2.2 },
     JANUS: { err: [0.16, 0.06, 0], rays: 1500 },
     HOUND: { speed: 2.6, turn: [0.042, 0.042, 0.06], life: 420, boom: 30, rad: 4.5 },
     SKATER: { charges: [2, 2, 3], recharge: 240, dashT: 9, dashSpeed: 3.7, warn: 20 },
     MIRAGE: { clones: [2, 2, 3], resplit: 80, shadowReal: 0.46, shadowClone: 0.26 },
-    TOSSER: { flight: 66, minRange: 120 },
-    QM: { mines: [3, 4, 5], spacing: 120 }
+    TOSSER: { flight: 66, minRange: 120, bounce: [0, 1, 1], fan: [1, 1, 3], mines: [3, 3, 6], hop: 34, hopDist: 64, hopH: 46, spread: 46 },
+    QM: { mines: [3, 4, 5], spacing: 120 },
+    // the Fable Tank: horizon and replan period in ticks, candidate headings, extra clearance in px, range of the shot it assumes you could fire now
+    FABLE: { horizon: 100, every: 2, dirs: 16, hold: 20, margin: 2.5, latent: 220 }
   };
-  Object.assign(RY.CFG.LEGEND, { E: 'echo', F: 'phantom', R: 'rocketeer', G: 'rattler', J: 'janus', H: 'hound', Z: 'skater', I: 'mirage', V: 'tosser', Q: 'quartermaster' });
-  Object.assign(RY.CFG.DANGER, { echo: 1.1, phantom: 1.0, rocketeer: 0.9, rattler: 1.0, janus: 1.0, hound: 1.0, skater: 0.9, mirage: 1.0, tosser: 0.9, quartermaster: 1.0 });
+  Object.assign(RY.CFG.LEGEND, { E: 'echo', F: 'phantom', R: 'rocketeer', G: 'rattler', J: 'janus', H: 'hound', Z: 'skater', I: 'mirage', V: 'tosser', Q: 'quartermaster', A: 'fable' });
+  Object.assign(RY.CFG.DANGER, { echo: 1.1, phantom: 1.0, rocketeer: 0.9, rattler: 1.0, janus: 1.0, hound: 1.0, skater: 0.9, mirage: 1.0, tosser: 0.9, quartermaster: 1.0, fable: 1.2 });
   Object.assign(RY.TANKS, {
     echo: def({ name: 'Echo', color: '#3f55d1', dark: '#232f86', speed: 1.0, turn: 0.045, shellSpeed: 3.4, ric: 0, cooldown: 130, maxShells: 2, aimErr: 0.03, lead: 0.3, dodge: 0.45, move: 'chase', keep: 230, fireKind: 'echo', e2: true, e2fire: true, tier: 5 }),
     phantom: def({ name: 'Phantom', color: '#d9d3ee', dark: '#8a80b0', speed: 1.3, turn: 0.05, shellSpeed: 4.2, ric: 1, cooldown: 120, maxShells: 2, aimErr: 0.05, lead: 0.4, dodge: 0.4, move: 'chase', keep: 190, e2: true, tier: 5 }),
@@ -135,7 +146,26 @@
     skater: def({ name: 'Skater', color: '#f7e04a', dark: '#a08e12', r: 13, speed: 1.7, turn: 0.07, shellSpeed: 4.4, ric: 1, cooldown: 100, maxShells: 2, aimErr: 0.04, lead: 0.4, dodge: 0.3, move: 'chase', keep: 200, e2: true, tier: 5 }),
     mirage: def({ name: 'Mirage', color: '#f2a9c4', dark: '#a85c7d', speed: 1.3, turn: 0.05, shellSpeed: 4.0, ric: 1, cooldown: 110, maxShells: 2, aimErr: 0.06, lead: 0.3, dodge: 0.35, move: 'chase', keep: 220, e2: true, tier: 5 }),
     tosser: def({ name: 'Tosser', color: '#2f6f9a', dark: '#1a4263', speed: 1.2, turn: 0.05, shellSpeed: 3, cooldown: 190, maxShells: 1, maxMines: 3, dodge: 0.3, move: 'kite', keepMin: 200, keepMax: 380, fire: 'mortar', fireKind: 'lob', e2: true, tier: 5 }),
-    quartermaster: def({ name: 'Quartermaster', color: '#6a7435', dark: '#3c4219', r: 15, speed: 1.1, turn: 0.05, shellSpeed: 4.0, ric: 1, cooldown: 110, maxShells: 2, maxMines: 3, aimErr: 0.07, lead: 0.3, dodge: 0.3, move: 'chase', keep: 230, e2: true, tier: 5 })
+    quartermaster: def({ name: 'Quartermaster', color: '#6a7435', dark: '#3c4219', r: 15, speed: 1.1, turn: 0.05, shellSpeed: 4.0, ric: 1, cooldown: 110, maxShells: 2, maxMines: 3, aimErr: 0.07, lead: 0.3, dodge: 0.3, move: 'chase', keep: 230, e2: true, tier: 5 }),
+    fable: def({ name: 'Fable Tank', color: '#efdcae', dark: '#2e2a3a', speed: 1.6, turn: 0.06, shellSpeed: 3.8, ric: 1, cooldown: 100, maxShells: 2, aimErr: 0.03, lead: 0.6, move: 'chase', keep: 230, bank: true, scan: 20, e2: true, tier: 6 })
+  });
+  // ---------- Enemies 3: five more hostiles (ticks at 60/s, px; arrays are per level 1-3) ----------
+  RY.E3 = {
+    // aim: share of the angle error closed per tick, capped at `turn` rad/tick; lead: share of the full lead it aims with
+    NEEDLE: { charge: [90, 72, 72], ease: 0.08, turn: 0.02, lead: 0.7, keep: [300, 560], losEvery: 3, bankEvery: 6, bankScan: 40, retry: 30, reloc: 180, spots: 14, flash: 8, rad: 2.6, reach: 1200 },
+    BINDER: { revives: [1, 2, 2], channel: [120, 120, 80], reach: 38, wreck: 720, cover: 16, hide: 30 },
+    MASON: { cd: [300, 300, 200], life: 480, hits: [1, 1, 2], cells: [1, 2, 2], cap: 3, every: 15, first: 90 },
+    MOLE: { dig: 1.9, down: [150, 240, 150], tele: 42, up: 180, sink: 24, ring: [[130, 190], [90, 130], [130, 190]], volleys: 2, first: 10, gap: 32, fan: [1, 1, 3], spread: 0.24, stuck: 420, repick: 45 },
+    TWINE: { len: [210, 270, 270], sweep: 100, pass: 200, warn: 46, pad: 1.5, hitCd: 40, cut: [0, 0, 1], losEvery: 3, rage: { speed: 1.6, reload: 0.4, shells: 2, keep: 120 } }
+  };
+  Object.assign(RY.CFG.LEGEND, { N: 'needle', Y: 'binder', '%': 'mason', U: 'mole', '&': 'twine' });
+  Object.assign(RY.CFG.DANGER, { needle: 1.0, binder: 0.6, mason: 0.8, mole: 0.9, twine: 0.9 });
+  Object.assign(RY.TANKS, {
+    needle: def({ name: 'Needle', color: '#9b2a48', dark: '#4d0f22', speed: 1.3, turn: 0.06, shellSpeed: 11, ric: 0, cooldown: 240, maxShells: 1, aimErr: 0, dodge: 0.2, move: 'needle', fireKind: 'needle', e2: true, tier: 6 }),
+    binder: def({ name: 'Binder', color: '#86d9bf', dark: '#2c7462', speed: 1.55, turn: 0.06, shellSpeed: 0, ric: 0, cooldown: 600, maxShells: 0, aimErr: 0, dodge: 0.35, move: 'binder', fireKind: 'none', e2: true, tier: 5 }),
+    mason: def({ name: 'Mason', color: '#b3a48f', dark: '#5e4f3b', r: 15, speed: 1.0, turn: 0.045, shellSpeed: 3.2, ric: 1, cooldown: 140, maxShells: 2, aimErr: 0.06, lead: 0.2, dodge: 0.2, move: 'chase', keep: 260, e2: true, tier: 5 }),
+    mole: def({ name: 'Mole', color: '#6a5f6e', dark: '#2f2833', speed: 1.1, turn: 0.2, shellSpeed: 3.4, ric: 1, cooldown: 180, maxShells: 3, aimErr: 0.05, move: 'mole', e2: true, tier: 5 }),
+    twine: def({ name: 'Twine', color: '#9a7cf2', dark: '#46309a', r: 11, speed: 1.5, turn: 0.06, shellSpeed: 3.4, ric: 1, cooldown: 170, maxShells: 1, aimErr: 0.07, lead: 0.2, dodge: 0.15, move: 'chase', keep: 200, e2: true, tier: 5 })
   });
   RY.DISTRICTS.push(
     { name: 'Lantern Quarter', floor: '#3a2a3e', floor2: '#413046', line: 'rgba(255,200,170,0.07)', wall: '#e2cfae', wallTop: '#f8ead0', wallSide: '#bda47e', brk: '#e5705a', brkTop: '#f4937c', brkSide: '#a8432f' },
@@ -143,4 +173,14 @@
     { name: 'Scissor Heights', floor: '#2d3a2c', floor2: '#334432', line: 'rgba(210,235,170,0.07)', wall: '#d6d0b8', wallTop: '#efeada', wallSide: '#aea88e', brk: '#de6a52', brkTop: '#f08c74', brkSide: '#9e4130' },
     { name: 'Binding Vault', floor: '#2b2330', floor2: '#322838', line: 'rgba(250,215,150,0.08)', wall: '#d9c7a2', wallTop: '#f5e6c6', wallSide: '#b49f77', brk: '#e0624e', brkTop: '#f2877a', brkSide: '#a23b2e' }
   );
+  // Stickers: one modifier per hostile tank, independent of its type and level (ticks at 60/s, px)
+  RY.STICKERS = {
+    IDS: ['armoured', 'bubble', 'volatile', 'swift', 'rapid'],
+    GRACE: 30,
+    BUBBLE: { regrow: 480 },
+    VOLATILE: { radius: 50, warn: 12, dmg: 1 },
+    SWIFT: { speed: 1.3 },
+    RAPID: { reload: 1.3 },
+    SURVIVAL: { from: 12, base: 0.06, step: 0.03, max: 0.45, cost: 2, scrapK: 1.5 }
+  };
 })();

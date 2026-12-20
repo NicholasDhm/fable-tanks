@@ -14,7 +14,9 @@
     rattler: (d, l) => { d.burst = l === 2 ? E.RATTLER.burst3 : E.RATTLER.burst; },
     skater: (d, l) => { d.charges = E.SKATER.charges[l]; },
     mirage: (d, l) => { d.clones = E.MIRAGE.clones[l]; },
-    quartermaster: (d, l) => { d.maxMines = E.QM.mines[l]; }
+    quartermaster: (d, l) => { d.maxMines = E.QM.mines[l]; },
+    tosser: (d, l) => { d.maxMines = E.TOSSER.mines[l]; d.bounce = E.TOSSER.bounce[l]; d.fan = E.TOSSER.fan[l]; },
+    fable: (d) => { d.dodge = RY.TANKS.fable.dodge; }
   };
   const cache = {};
   function defFor(type, lvl) {
@@ -202,7 +204,9 @@
     }
     x += (sim.rng() * 2 - 1) * 14; y += (sim.rng() * 2 - 1) * 14;
     const f = S().nearestFree(sim, x, y);
-    return { x: f.x, y: f.y };
+    // the player's heading (or the throw line when standing still): bounces continue along it, fans spread across it
+    const ux = v > 0.6 ? p.vx / v : f.x - t.x, uy = v > 0.6 ? p.vy / v : f.y - t.y, ul = Math.hypot(ux, uy) || 1;
+    return { x: f.x, y: f.y, ux: ux / ul, uy: uy / ul };
   }
   function lobsAlive(sim, t) { let n = 0; for (const l of sim.lobs || []) if (l.alive && l.owner === t.id) n++; return n; }
   function tosserAdj(sim, t, cmd) {
@@ -210,7 +214,7 @@
     cmd.e2 = true;
     if (!cmd.mortar || !p.alive) { cmd.mortar = null; return; }
     cmd.mortar = null;
-    if (t.cool > 0 || S().liveMines(sim, t) + lobsAlive(sim, t) >= t.def.maxMines) return;
+    if (t.cool > 0 || S().liveMines(sim, t) + lobsAlive(sim, t) + (t.def.fan || 1) > t.def.maxMines) return;
     const l = landing(sim, t, p);
     if (Math.hypot(l.x - t.x, l.y - t.y) < E.TOSSER.minRange) return;
     cmd.lob = l; cmd.aim = Math.atan2(l.y - t.y, l.x - t.x);
@@ -258,10 +262,18 @@
     sim.events.push({ type: 'fire', id: t.id, team: t.team, kind: 'bullet', x, y, ang: a });
   }
 
+  // one throw: a fan of `def.fan` mines across the player's heading, each hopping once along it when `def.bounce` is set
   function lobMine(sim, t, l) {
-    t.cool = t.def.cooldown; t.recoil = 1;
-    (sim.lobs || (sim.lobs = [])).push({ id: sim.nextId++, x: t.x, y: t.y, tx: l.x, ty: l.y, t: 0, dur: E.TOSSER.flight, owner: t.id, team: t.team, alive: true });
-    sim.events.push({ type: 'e2lob', x: t.x, y: t.y, tx: l.x, ty: l.y, dur: E.TOSSER.flight });
+    const K = E.TOSSER, d = t.def, n = d.fan || 1, ux = l.ux || 0, uy = l.uy || 0;
+    t.cool = d.cooldown; t.recoil = 1;
+    sim.lobs || (sim.lobs = []);
+    for (let i = 0; i < n; i++) {
+      const o = n > 1 ? (i - (n - 1) / 2) * K.spread : 0, a = n > 1 ? S().nearestFree(sim, l.x - uy * o, l.y + ux * o) : l;
+      const lob = { id: sim.nextId++, x: t.x, y: t.y, tx: a.x, ty: a.y, t: 0, dur: K.flight, owner: t.id, team: t.team, alive: true, hop: 0 };
+      if (d.bounce && (ux || uy)) { const b = S().nearestFree(sim, a.x + ux * K.hopDist, a.y + uy * K.hopDist); lob.bx = b.x; lob.by = b.y; }
+      sim.lobs.push(lob);
+    }
+    sim.events.push({ type: 'e2lob', x: t.x, y: t.y, tx: l.x, ty: l.y, dur: K.flight, n });
   }
 
   function act(sim, t, cmd) {
@@ -289,7 +301,7 @@
       if (S().solidPx(sim, x, y)) { x = t.x; y = t.y; }
       const o = { x, y, ang: aa, speed: d.shellSpeed, ric: d.ric, owner: t.id, team: t.team, kind: d.fireKind, x2: hard ? { hard } : null };
       if (t.type === 'echo') { o.ric = Infinity; o.x2 = { echo: true, hard }; }
-      else if (t.type === 'rocketeer') o.x2 = { rad: E.ROCKET.rad, hard };
+      else if (t.type === 'rocketeer') o.x2 = { rad: E.ROCKET.rad, boom: E.ROCKET.boom, hard };
       else if (t.type === 'hound') o.x2 = { homing: true, turn: E.HOUND.turn[lvIdx(t)], boom: E.HOUND.boom, rad: E.HOUND.rad, life: E.HOUND.life, hard };
       S().spawnShell(sim, o);
     }
@@ -301,7 +313,7 @@
   function boom(sim, s) {
     s.alive = false;
     sim.cause = s.owner; sim.via = null;
-    S().x.explode(sim, s.x, s.y, s.boom, { dmg: 1, walls: false, small: true });
+    S().x.explode(sim, s.x, s.y, s.boom, { dmg: 1, walls: false, small: true, fx: s.kind === 'rocket' ? 'e2rocketBoom' : null });
   }
   function preShell(sim, s, fk) {
     if (s.life != null && s.age >= s.life) { s.alive = false; sim.events.push({ type: 'shellDie', x: s.x, y: s.y }); return false; }
@@ -330,6 +342,11 @@
       if (a.echo || b.echo) return false;
       if (a.bullet && b.bullet) return true;
       ev(a.bullet ? a : b); return true;
+    }
+    if (a.kind === 'rocket' || b.kind === 'rocket') {
+      sim.events.push({ type: 'cancel', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+      for (const s of [a, b]) { if (s.kind === 'rocket') boom(sim, s); else s.alive = false; }
+      return true;
     }
     return false;
   }
@@ -441,6 +458,11 @@
       const fk = sim.foldK || 1;
       for (const l of sim.lobs) {
         if ((l.t += fk) < l.dur) continue;
+        if (l.bx != null) {
+          sim.events.push({ type: 'e2lobHop', x: l.tx, y: l.ty, tx: l.bx, ty: l.by });
+          Object.assign(l, { x: l.tx, y: l.ty, tx: l.bx, ty: l.by, bx: null, by: null, t: 0, dur: E.TOSSER.hop, hop: 1 });
+          continue;
+        }
         l.alive = false;
         sim.mines.push({ id: sim.nextId++, x: l.tx, y: l.ty, owner: l.owner, team: l.team, age: 0, alive: true, nextBeep: C.MINE.arm, lobbed: true });
         sim.events.push({ type: 'e2lobLand', x: l.tx, y: l.ty });
@@ -456,7 +478,7 @@
   }
 
   // ---------- co-op snapshot helpers ----------
-  const SK = ['echo', 'rocket', 'bullet', 'missile'];
+  const SK = ['echo', 'rocket', 'bullet', 'missile', 'needle'];
   function shellOut(s) { return [SK.indexOf(s.kind) + 1, (s.hard ? 1 : 0) | (s.ill ? 2 : 0), s.bounces || 0]; }
   function shellIn(a) {
     const o = { kind: a[0] ? SK[a[0] - 1] : 'basic', bounces: a[2], hard: !!(a[1] & 1), ill: !!(a[1] & 2) };

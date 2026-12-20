@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const mem = new Map();
 const ctx = vm.createContext({ console, Math, localStorage: { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) } });
-for (const f of ['config', 'menu_registry', 'forms', 'levels', 'ai', 'sim', 'enemies2', 'form_colossus', 'lumen', 'wyrm', 'form_lumen', 'form_wyrm', 'survival', 'rooms', 'hazards', 'expedition']) {
+for (const f of ['config', 'menu_registry', 'forms', 'levels', 'ai', 'sim', 'stickers', 'enemies2', 'fable', 'enemies3', 'form_colossus', 'lumen', 'wyrm', 'form_lumen', 'form_wyrm', 'survival', 'exp_mods', 'rooms', 'hazards', 'expedition']) {
   vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
 }
 const RY = ctx.RY, S = RY.Sim, E = RY.Expedition, HZ = RY.Hazards, C = RY.CFG, EX = RY.EX, DC = RY.DC, LU = RY.LU;

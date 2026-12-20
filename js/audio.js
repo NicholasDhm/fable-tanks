@@ -173,6 +173,7 @@
     }
     if (!title) for (const f of RY.Forms.musicLayers()) if (formId === f.id || t < (formUntil[f.id] || 0)) f.audio.music.step(layerOf(f), ch, i, t);
     if (!title && mode === 'boss' && A.bossStep) A.bossStep(layer.boss, ch, i, bar, t);
+    if (!title && A.expStep) A.expStep(ch, i, bar, t, mode);
     // counter-melody
     for (const [cs, ci, cl] of COUNTER) if (cs === i) tone(layer.counter, 'triangle', mtof(ch.stab[ci] + 12), t, cl * STEP, 0.16);
   }
@@ -283,7 +284,7 @@
         break;
       case 'pipLost': tone(B, 'triangle', 820, t, 0.2, 0.3, { slide: 220 }); noise(B, t, 0.12, 0.4, { freq: 2200, freqEnd: 300 }); break;
       case 'pipGain': tone(B, 'sine', 660, t, 0.08, 0.2); tone(B, 'sine', 990, t + 0.07, 0.14, 0.2); break;
-      default: if (A.expSfx && name.startsWith('exp')) A.expSfx(name, o); else if (A.svSfx && name.startsWith('sv')) A.svSfx(name, o); else if (A.e2Sfx && name.startsWith('e2')) A.e2Sfx(name, o); else if (A.sbSfx && name.startsWith('sb')) A.sbSfx(name, o); else RY.Forms.sfx(name, o); break;
+      default: if (A.expSfx && name.startsWith('exp')) A.expSfx(name, o); else if (A.svSfx && name.startsWith('sv')) A.svSfx(name, o); else if (A.e2Sfx && name.startsWith('e2')) A.e2Sfx(name, o); else if (A.sbSfx && name.startsWith('sb')) A.sbSfx(name, o); else if (A.e3Sfx && name.startsWith('e3')) A.e3Sfx(name, o); else if (A.stkSfx && name.startsWith('stk')) A.stkSfx(name, o); else RY.Forms.sfx(name, o); break;
     }
   };
 
@@ -361,5 +362,5 @@
   };
 
   A.dispose = function () { if (timer) clearInterval(timer); };
-  A.kit = { tone, noise, now, mtof, throttle, STEP, get ctx() { return ctx; }, get sfxBus() { return sfxBus; }, get noiseBuf() { return noiseBuf; } };
+  A.kit = { tone, noise, now, mtof, throttle, STEP, get ctx() { return ctx; }, get sfxBus() { return sfxBus; }, get musicBus() { return musicBus; }, get noiseBuf() { return noiseBuf; } };
 })();

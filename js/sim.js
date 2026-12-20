@@ -23,9 +23,9 @@
   // shells are stopped by walls and breakables only
   function solidPx(sim, x, y) {
     const t = tileAt(sim, Math.floor(x / CELL), Math.floor(y / CELL));
-    return t === TT.WALL || t === TT.BREAK || (sim.exp && sim.exp.sl.length > 0 && RY.Expedition.slideSolid(sim, x, y));
+    return t === TT.WALL || t === TT.BREAK || (sim.exp && sim.exp.solidOn && RY.Expedition.solidAt(sim, x, y));
   }
-  function blockCell(sim, cx, cy) { return tileAt(sim, cx, cy) !== TT.FLOOR; }
+  function blockCell(sim, cx, cy) { return tileAt(sim, cx, cy) !== TT.FLOOR || (sim.exp && (sim.exp.hk.block.length > 0 || sim.exp.bossHas > 0) && RY.Expedition.blockAt(sim, cx, cy)); }
   function solidCell(sim, cx, cy) { const v = tileAt(sim, cx, cy); return v === TT.WALL || v === TT.BREAK; }
 
   const busy = (p) => (p.xfT > 0 && p.xfT < DC.XF_DUR) || RY.Forms.busy(p);
@@ -77,6 +77,7 @@
       const t = addTank(sim, e.type, (e.cx + 0.5) * CELL, (e.cy + 0.5) * CELL, 'e', e.level);
       t.grace = C.GRACE;
       t.turret = t.hull = Math.atan2(sim.player.y - t.y, sim.player.x - t.x);
+      if (e.stk && RY.Stickers) RY.Stickers.give(sim, t, e.stk);
     }
     return sim;
   }
@@ -138,12 +139,12 @@
         }
       }
     }
-    if (sim.exp) { RY.Expedition.clamp(sim, t); return; }
+    if (sim.exp) { if (sim.exp.hk.collide.length || sim.exp.bossHas) RY.Expedition.collide(sim, t); RY.Expedition.clamp(sim, t); return; }
     t.x = clamp(t.x, t.r, WPX - t.r); t.y = clamp(t.y, t.r, HPX - t.r);
   }
 
   function drive(sim, t, dx, dy, scale) {
-    const sp = t.def.speed * (scale == null ? 1 : scale) * (t.pu ? RY.Expedition.speedK(t) : 1);
+    const sp = t.def.speed * (scale == null ? 1 : scale) * (t.pu ? RY.Expedition.speedK(t) : 1) * (sim.exp && sim.exp.hk.speed.length ? RY.Expedition.slow(sim, t) : 1) * (t.stk ? RY.Stickers.speedK(t) : 1);
     if (t.def.speed === 0) return;
     const tr = sim.exp ? RY.Expedition.traction(sim, t) : 0.3;
     t.vx += (dx * sp - t.vx) * tr; t.vy += (dy * sp - t.vy) * tr;
@@ -158,9 +159,9 @@
   function separateTanks(sim) {
     const ts = sim.tanks;
     for (let i = 0; i < ts.length; i++) {
-      const a = ts[i]; if (!a.alive || (a === sim.player && untouchable(a))) continue;
+      const a = ts[i]; if (!a.alive || a.under || (a === sim.player && untouchable(a))) continue;
       for (let j = i + 1; j < ts.length; j++) {
-        const b = ts[j]; if (!b.alive || (b === sim.player && untouchable(b))) continue;
+        const b = ts[j]; if (!b.alive || b.under || (b === sim.player && untouchable(b))) continue;
         let dx = b.x - a.x, dy = b.y - a.y;
         const min = a.r + b.r, d2 = dx * dx + dy * dy;
         if (d2 >= min * min) continue;
@@ -232,7 +233,7 @@
     t.mineCool = 25;
     const m = { id: sim.nextId++, x: t.x, y: t.y, owner: t.id, team: t.team, age: 0, alive: true, nextBeep: C.MINE.arm };
     sim.mines.push(m);
-    if (sim.sv && t === sim.player) RY.Survival.tagMine(sim, m);
+    if (sim.sv && t.team === 'p') RY.Survival.tagMine(sim, m);
     sim.events.push({ type: 'mineLaid', x: t.x, y: t.y });
     return true;
   }
@@ -251,6 +252,7 @@
   function damageTank(sim, t, dmg, src) {
     if (t.sb) return RY.Sailback.hurt(sim, t, dmg, src);
     if (!t.alive || t.iframes > 0) return;
+    if (t.under && !RY.Enemies3.reachUnder(sim, t)) return;
     if (t.team === 'p') {
       if (sim.invulnerable || untouchable(t) || busy(t)) return;
       if (sim.sv && RY.Survival.absorb(sim, t)) return;
@@ -261,6 +263,7 @@
         if (t.armor > 0) { sim.events.push({ type: 'pipLost', x: t.x, y: t.y, armor: t.armor }); return; }
       }
     }
+    if (t.stk && RY.Stickers.absorb(sim, t)) return;
     t.hp -= dmg;
     if (t.hp > 0) {
       t.iframes = 30;
@@ -268,15 +271,17 @@
       return;
     }
     t.alive = false;
-    if (t.team === 'e') sim.kills[t.type] = (sim.kills[t.type] || 0) + 1;
-    sim.events.push({ type: 'tankDestroyed', id: t.id, tankType: t.type, team: t.team, x: t.x, y: t.y, boss: !!t.def.boss, color: t.def.color, by: sim.cause || 0 });
-    if (sim.sv && t.team === 'e') RY.Survival.onKill(sim, t);
+    if (t.team === 'e' && !t.glued) sim.kills[t.type] = (sim.kills[t.type] || 0) + 1;
+    sim.events.push({ type: 'tankDestroyed', id: t.id, tankType: t.type, team: t.team, x: t.x, y: t.y, boss: !!t.def.boss, color: t.def.color, by: sim.cause || 0, again: !!t.glued });
+    if (sim.sv && t.team === 'e' && !t.glued) RY.Survival.onKill(sim, t);
     if (t.def.splits) spawnMites(sim, t);
     if (t.e2) RY.Enemies2.onDeath(sim, t);
+    if (t.stk) RY.Stickers.onDeath(sim, t);
+    if (sim.exp && sim.exp.hk.killed.length) RY.Expedition.onKill(sim, t);
   }
 
   function explode(sim, x, y, radius, o) {
-    sim.events.push({ type: 'explosion', x, y, radius, small: !!o.small });
+    sim.events.push({ type: o.fx || 'explosion', x, y, radius, small: !!o.small });
     if (sim.exp) RY.Expedition.onExplode(sim, x, y, radius, o);
     for (const t of sim.tanks) {
       if (!t.alive) continue;
@@ -317,6 +322,7 @@
       for (let i = 0; i < n && s.alive; i++) {
         const nx = s.x + s.vx * fk / n, ny = s.y + s.vy * fk / n;
         if (solidPx(sim, nx, ny)) {
+          if (sim.e3 && sim.e3.blocks.length && RY.Enemies3.shellWall(sim, s, nx, ny)) break;
           if (sim.exp && RY.Expedition.shellWall(sim, s, nx, ny)) break;
           if (s.ric <= 0) { s.alive = false; sim.events.push({ type: 'shellDie', x: s.x, y: s.y }); if (s.burst) RY.Survival.burst(sim, s); if (s.k2) RY.Enemies2.shellEnd(sim, s); break; }
           const sx = solidPx(sim, nx, s.y), sy = solidPx(sim, s.x, ny);
@@ -328,7 +334,7 @@
         s.x = nx; s.y = ny;
         if (sim.sb && RY.Sailback.shell(sim, s)) break;
         for (const t of sim.tanks) {
-          if (!t.alive || t.noShell || (t === sim.player && (untouchable(t) || s.noSelf))) continue;
+          if (!t.alive || t.noShell || t.under || (t === sim.player && (untouchable(t) || s.noSelf))) continue;
           if (t.id === s.owner && s.age < 8 && s.bounces === 0) continue;
           if (s.skip && s.skip.has(t.id)) continue;
           const dx = s.x - t.x, dy = s.y - t.y, rr = t.r + (s.rad || 3);
@@ -404,14 +410,14 @@
         sim.events.push({ type: 'mineBeep', x: m.x, y: m.y, urgency: 1 - rem / M.fuse });
       }
       for (const t of sim.tanks) {
-        if (t.alive && t.team !== m.team && !(t === sim.player && untouchable(t)) && Math.hypot(t.x - m.x, t.y - m.y) < M.trigger) { detonateMine(sim, m); break; }
+        if (t.alive && t.team !== m.team && !t.under && !(t === sim.player && untouchable(t)) && Math.hypot(t.x - m.x, t.y - m.y) < M.trigger) { detonateMine(sim, m); break; }
       }
     }
     sim.mines = sim.mines.filter((m) => m.alive);
   }
 
   function tickTimers(t) {
-    if (t.cool > 0) t.cool--;
+    if (t.cool > 0) { t.cool--; if (t.stk && t.cool > 0 && RY.Stickers.rapid(t)) t.cool--; }
     if (t.grace > 0) t.grace--;
     if (t.mineCool > 0) t.mineCool--;
     if (t.iframes > 0) t.iframes--;
@@ -531,10 +537,12 @@
   function startGrapple(sim, p, inp) {
     const G = DC.GRAPPLE, ang = Math.atan2(inp.ay - p.y, inp.ax - p.x), ux = Math.cos(ang), uy = Math.sin(ang);
     let len = G.range, hit = null, tank = null;
+    const pts = sim.exp ? RY.Expedition.bossPoints(sim) : [];
     for (let d = 4; d <= G.range; d += 4) {
       const x = p.x + ux * d, y = p.y + uy * d;
+      if (pts.length && pts.some((pt) => RY.ExpMods.ptDist(pt, x, y) < 4)) { len = d; hit = 'boss'; break; }
       if (solidPx(sim, x, y)) { len = d; hit = 'wall'; break; }
-      for (const t of sim.tanks) if (t.alive && t.team === 'e' && Math.hypot(t.x - x, t.y - y) < t.r) { tank = t; break; }
+      for (const t of sim.tanks) if (t.alive && t.team === 'e' && !t.under && Math.hypot(t.x - x, t.y - y) < t.r) { tank = t; break; }
       if (tank) { len = d; hit = 'tank'; break; }
     }
     p.cdGrap = G.cd;
@@ -549,7 +557,10 @@
       g.len = Math.min(g.hitLen, g.len + G.out);
       g.x = g.sx + Math.cos(g.ang) * g.len; g.y = g.sy + Math.sin(g.ang) * g.len;
       if (g.len < g.hitLen) return;
-      if (g.hit) { g.state = 'reel'; sim.events.push({ type: 'grappleAttach', x: g.x, y: g.y, kind: g.hit }); }
+      if (g.hit) {
+        g.state = 'reel'; sim.events.push({ type: 'grappleAttach', x: g.x, y: g.y, kind: g.hit === 'boss' ? 'wall' : g.hit });
+        if (g.hit === 'boss') { RY.Expedition.strikeAt(sim, g.x, g.y, 8, 'power'); RY.Expedition.bossAffect(sim, 'grapple', { x: g.x, y: g.y }); }
+      }
       else { g.state = 'retract'; sim.events.push({ type: 'grappleMiss', x: g.x, y: g.y }); }
     } else if (g.state === 'retract') {
       const dx = p.x - g.x, dy = p.y - g.y, d = Math.hypot(dx, dy);
@@ -570,7 +581,7 @@
     p.vx = d > 1e-6 ? (dx / d) * move : 0; p.vy = d > 1e-6 ? (dy / d) * move : 0;
     p.z = 14;
     for (const t of sim.tanks) {
-      if (t.alive && t.team === 'e' && Math.hypot(t.x - p.x, t.y - p.y) < p.r + t.r + 6) crush(sim, t);
+      if (t.alive && t.team === 'e' && !t.under && Math.hypot(t.x - p.x, t.y - p.y) < p.r + t.r + 6) crush(sim, t);
     }
     if (d - move > stop + 0.5 && g.reelT < 90) return;
     p.grap = null; p.z = 0; p.vx = p.vy = 0;
@@ -654,6 +665,7 @@
     updateShells(sim);
     updateMortars(sim);
     updateMines(sim);
+    if (sim.stk) RY.Stickers.tick(sim);
     if (sim.exp) RY.Expedition.post(sim);
     if (sim.status === 'play' && !(sim.sb && RY.Sailback.post(sim))) {
       if (!p.alive && !(p2 && p2.alive)) { sim.status = 'lost'; sim.endTick = sim.tick; }
@@ -692,7 +704,7 @@
       if (p.alive) { const dd = Math.hypot(p.x - x, p.y - y); if (dd < closest) closest = dd; }
       for (let i = 0; i < ts.length; i++) {
         const t = ts[i];
-        if (!t.alive || (t === shooter && b === 0 && len < 40)) continue;
+        if (!t.alive || t.under || (t === shooter && b === 0 && len < 40)) continue;
         const ex = x - t.x, ey = y - t.y, rr = t.r + 3;
         if (ex * ex + ey * ey >= rr * rr) continue;
         if (t.def.shield && b === 0 && shieldCovers(t, x, y)) return { hit: null, deflect: true, bounces: b, closest, len };

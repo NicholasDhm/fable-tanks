@@ -4,8 +4,10 @@
   const S = () => RY.Sim;
 
   // host sends a snapshot every SNAP ticks (30 Hz); the guest renders DELAY ticks (100 ms) behind the newest one
-  const SNAP = 2, IDLE_SNAP = 15, DELAY = 6, PING_MS = 1000, TIMEOUT_MS = 8000, STALE_MS = 500, VERSION = 2;
+  const SNAP = 2, IDLE_SNAP = 15, DELAY = 6, PING_MS = 1000, TIMEOUT_MS = 8000, STALE_MS = 500, VERSION = 7;
   const TYPES = Object.keys(RY.TANKS), P2T = TYPES.indexOf('player2');
+  // tank types registered after this file (an expedition's boss tank) are appended, so indices already in use never move
+  const syncTypes = () => { if (TYPES.length !== Object.keys(RY.TANKS).length) for (const k of Object.keys(RY.TANKS)) if (!TYPES.includes(k)) TYPES.push(k); };
   const STATUS = ['play', 'won', 'lost'];
   const r1 = (v) => Math.round(v * 10), r2 = (v) => Math.round(v * 100);
   const lerp = (a, b, k) => a + (b - a) * k;
@@ -17,26 +19,36 @@
     return o;
   }
 
-  function encSnap(sim, epoch, ack) {
+  // extra: mode-specific state (hazards, waves, shop) appended after the campaign fields, or null
+  function encSnap(sim, epoch, ack, extra) {
+    syncTypes();
     const tk = [], sh = [], mi = [], mo = [], cl = [], lb = [], E2 = RY.Enemies2;
-    for (const t of sim.tanks) if (t.alive) tk.push([t.id, t.def === RY.TANKS.player2 ? P2T : TYPES.indexOf(t.type), r1(t.x), r1(t.y), r2(t.hull), r2(t.turret), t.hp, Math.round(t.recoil * 20), r1(t.vx), r1(t.vy), t.level || 1, Math.round((t.vis == null ? 1 : t.vis) * 100), E2 ? E2.auxOut(t) : 0]);
+    for (const t of sim.tanks) if (t.alive) {
+      const row = [t.id, t.def === RY.TANKS.player2 || t.slot === 1 ? P2T : TYPES.indexOf(t.type), r1(t.x), r1(t.y), r2(t.hull), r2(t.turret), t.hp, Math.round(t.recoil * 20), r1(t.vx), r1(t.vy), t.level || 1, Math.round((t.vis == null ? 1 : t.vis) * 100), E2 ? E2.auxOut(t) : 0];
+      if (t.rise != null || t.stk) row.push(t.rise != null ? Math.round(t.rise * 100) : null);
+      if (t.stk) row.push(RY.Stickers.pack(t));
+      tk.push(row);
+    }
     for (const s of sim.shells) sh.push([s.id, r1(s.x), r1(s.y), r1(s.vx), r1(s.vy), s.team === 'p' ? 1 : 0].concat(E2 ? E2.shellOut(s) : [0, 0, 0]));
     for (const c of sim.clones || []) cl.push([c.id, c.owner, r1(c.x), r1(c.y), r2(c.hull), r2(c.turret), Math.round(c.recoil * 20)]);
-    for (const l of sim.lobs || []) lb.push([Math.round(l.x), Math.round(l.y), Math.round(l.tx), Math.round(l.ty), Math.round(l.t), l.dur]);
+    for (const l of sim.lobs || []) lb.push([Math.round(l.x), Math.round(l.y), Math.round(l.tx), Math.round(l.ty), Math.round(l.t), l.dur, l.bx != null ? Math.round(l.bx) : -1, l.bx != null ? Math.round(l.by) : -1, l.hop ? 1 : 0]);
     for (const m of sim.mines) mi.push([m.id, r1(m.x), r1(m.y), m.age]);
     for (const m of sim.mortars) mo.push([Math.round(m.x), Math.round(m.y), Math.round(m.tx), Math.round(m.ty), m.t, m.dur]);
-    return ['s', epoch, sim.tick, ack, STATUS.indexOf(sim.status), tk, sh, mi, mo, cl, lb];
+    const out = ['s', epoch, sim.tick, ack, STATUS.indexOf(sim.status), tk, sh, mi, mo, cl, lb], e3 = RY.Enemies3 ? RY.Enemies3.snapOut(sim) : 0;
+    if (extra || e3) out.push(extra || 0);
+    if (e3) out.push(e3);
+    return out;
   }
 
   function decSnap(m) {
     const tanks = new Map(), shells = new Map();
-    for (const a of m[5]) tanks.set(a[0], { id: a[0], ti: a[1], x: a[2] / 10, y: a[3] / 10, hull: a[4] / 100, turret: a[5] / 100, hp: a[6], recoil: a[7] / 20, vx: a[8] / 10, vy: a[9] / 10, lvl: a[10] || 1, vis: (a[11] == null ? 100 : a[11]) / 100, aux: a[12] || 0 });
+    for (const a of m[5]) tanks.set(a[0], { id: a[0], ti: a[1], x: a[2] / 10, y: a[3] / 10, hull: a[4] / 100, turret: a[5] / 100, hp: a[6], recoil: a[7] / 20, vx: a[8] / 10, vy: a[9] / 10, lvl: a[10] || 1, vis: (a[11] == null ? 100 : a[11]) / 100, aux: a[12] || 0, rise: a[13] == null ? undefined : a[13] / 100, stk: a[14] || 0 });
     for (const a of m[6]) shells.set(a[0], { id: a[0], x: a[1] / 10, y: a[2] / 10, vx: a[3] / 10, vy: a[4] / 10, team: a[5] ? 'p' : 'e', x2: [a[6] || 0, a[7] || 0, a[8] || 0] });
     const mines = m[7].map((a) => ({ id: a[0], x: a[1] / 10, y: a[2] / 10, age: a[3], alive: true }));
     const mortars = m[8].map((a) => ({ x: a[0], y: a[1], tx: a[2], ty: a[3], t: a[4], dur: a[5], alive: true }));
     const clones = (m[9] || []).map((a) => ({ id: a[0], owner: a[1], x: a[2] / 10, y: a[3] / 10, hull: a[4] / 100, turret: a[5] / 100, recoil: a[6] / 20 }));
-    const lobs = (m[10] || []).map((a) => ({ x: a[0], y: a[1], tx: a[2], ty: a[3], t: a[4], dur: a[5], alive: true }));
-    return { epoch: m[1], tick: m[2], ack: m[3], status: STATUS[m[4]] || 'play', tanks, shells, mines, mortars, clones, lobs };
+    const lobs = (m[10] || []).map((a) => ({ x: a[0], y: a[1], tx: a[2], ty: a[3], t: a[4], dur: a[5], bx: a[6] >= 0 ? a[6] : null, by: a[6] >= 0 ? a[7] : null, hop: a[8] || 0, alive: true }));
+    return { epoch: m[1], tick: m[2], ack: m[3], status: STATUS[m[4]] || 'play', tanks, shells, mines, mortars, clones, lobs, x: m[11] || null, e3: m[12] || null };
   }
 
   // ---------- shared link plumbing: ping/pong, timeout, close ----------
@@ -75,7 +87,7 @@
     Object.assign(this, {
       code: o.code || '', seed: o.seed, phase: 'lobby', phaseT: 0, paused: false, pausedBy: 0, pauseWhy: '', lives: C.LIVES, cleared: 0, mission: 0, epoch: 0, sim: null,
       endT: 0, kills: {}, pk: [0, 0], mk: [0, 0], evSeq: 0, outEv: [], gin: null, ginAt: -1e9, used: { f: 0, m: 0 }, ack: 0, sent: 0, clearInfo: null, over: null,
-      sel: 0, best: Math.max(1, o.best || 1), log: o.log ? [] : null, snapCount: 0
+      sel: 0, best: Math.max(1, o.best || 1), log: o.log ? [] : null, snapCount: 0, kind: 'campaign', mode: 'campaign', xsel: { exp: 0, sv: 0 }, run: null, shop: null, store: o.store || null
     });
     this.send('ctl', ['hello', { v: VERSION, code: this.code }]);
   }
@@ -84,23 +96,31 @@
     onMsg(k, m) {
       switch (m[0]) {
         case 'i': if (!this.gin || m[1] > this.gin.seq) { this.gin = { seq: m[1], mx: m[2], my: m[3], dx: m[4], dy: m[5], fire: !!m[6], f: m[7], m: m[8] }; this.ginAt = this.now; } break;
+        case 'hello':
+          if (m[1].v !== VERSION) { this.over = 'version'; this.send('ctl', ['bye', 'version']); const l = this.link; this.connected = false; setTimeout(() => l.close(), 300); this.notes.push({ type: 'partnerLeft', why: 'version' }); }
+          break;
         case 'pause': this.setPause(!!m[1], 2, m[2] || ''); break;
         case 'bye': this.over = 'partner'; this.drop('bye'); break;
-        default: break;
+        default: if (this.modeMsg) this.modeMsg(m); break;
       }
     },
     drop(why) {
       if (!this.connected) return;
       this.connected = false;
       try { this.link.close(); } catch (e) { /* ignore */ }
+      if (this.kind !== 'campaign') this.dropPartner();
       const p2 = this.sim && this.sim.players[1];
       if (p2 && p2.alive) p2.alive = false;
       if (this.paused && this.pausedBy === 2) this.paused = false;
       this.notes.push({ type: 'partnerLeft', why });
     },
     ctl(m) { this.flushEv(); this.send('ctl', m); },
-    choose(i) { this.sel = Math.max(0, Math.min(this.best - 1, i)); this.ctl(['lobby', this.sel, this.best]); },
-    info() { return { lives: this.lives, cleared: this.cleared, mission: this.mission, info: this.clearInfo, kills: this.kills, pk: this.pk }; },
+    choose(i) {
+      if (this.mode !== 'campaign') { this.chooseMode(i); return; }
+      this.sel = Math.max(0, Math.min(this.best - 1, i)); this.ctl(['lobby', this.sel, this.best, 'campaign']);
+    },
+    // what the end cards show; the guest holds the same object in `info`
+    makeInfo() { return { lives: this.lives, cleared: this.cleared, mission: this.mission, info: this.clearInfo, kills: this.kills, pk: this.pk }; },
     startMission(i) {
       this.flushEv();
       this.epoch++; this.mission = i; this.endT = 0; this.mk = [0, 0]; this.paused = false;
@@ -113,7 +133,7 @@
     },
     setPhase(name) {
       this.phase = name; this.phaseT = 0;
-      this.ctl(['phase', name, this.info()]);
+      this.ctl(['phase', name, this.makeInfo()]);
       this.notes.push({ type: 'phase', name });
     },
     setPause(on, who, why) {
@@ -139,7 +159,7 @@
       const ps = sim.players;
       for (const e of sim.events) {
         if (e.type === 'tankDestroyed' && e.team === 'e') {
-          this.kills[e.tankType] = (this.kills[e.tankType] || 0) + 1;
+          if (!e.again) this.kills[e.tankType] = (this.kills[e.tankType] || 0) + 1;
           const w = ps[0] && e.by === ps[0].id ? 0 : ps[1] && e.by === ps[1].id ? 1 : -1;
           if (w >= 0) { this.pk[w]++; this.mk[w]++; }
         }
@@ -153,9 +173,10 @@
       if (this.connected) this.send('ctl', ['e', this.evSeq, this.outEv]);
       this.evSeq += this.outEv.length; this.outEv = [];
     },
-    sendSnap() { if (this.sim && this.connected) { this.send('fast', encSnap(this.sim, this.epoch, this.ack)); this.snapCount++; } },
+    sendSnap() { if (this.sim && this.connected) { this.send('fast', encSnap(this.sim, this.epoch, this.ack, this.kind === 'campaign' ? null : this.xtra())); this.snapCount++; } },
     // one 60 Hz tick; inp is player 1's input. Returns true when the sim stepped (sim.events are fresh).
     tick(now, inp, confirm) {
+      if (this.kind !== 'campaign') return this.runTick(now, inp, confirm);
       this.heartbeat(now);
       this.phaseT++;
       let stepped = false;
@@ -174,7 +195,7 @@
                 if (extra) this.lives++;
                 this.clearInfo = { mission: this.mission, kills: Object.assign({}, sim.kills), mk: this.mk.slice(), extra };
               } else this.lives--;
-              this.ctl(['end', sim.status, this.info()]);
+              this.ctl(['end', sim.status, this.makeInfo()]);
               this.notes.push({ type: 'end', status: sim.status, lives: this.lives });
             }
             if (this.endT === 100) {
@@ -194,6 +215,8 @@
     }
   });
 
+  Object.defineProperty(Host.prototype, 'info', { get() { return this.makeInfo(); } });
+
   // ---------- guest: mirrors the host's state for the renderer; never runs game rules ----------
   function Guest(link, o) {
     o = o || {};
@@ -202,7 +225,7 @@
       phase: 'lobby', paused: false, pausedBy: 0, pauseWhy: '', lives: C.LIVES, cleared: 0, mission: 0, epoch: 0, info: null, over: null, hostSel: 0, hostBest: 1, code: '',
       mirror: null, snaps: [], latest: -1, newest: -1, rt: -1, evq: [], nextSeq: 0, out: [], pids: [0, 0], tobj: new Map(),
       inSeq: 0, hist: [], pred: null, off: { x: 0, y: 0 }, fseq: 0, mseq: 0, endStatus: null,
-      stats: { snaps: 0, stale: 0, evGap: 0, evDup: 0, events: 0 }, log: o.log ? [] : null, version: 0
+      stats: { snaps: 0, stale: 0, evGap: 0, evDup: 0, events: 0 }, log: o.log ? [] : null, version: 0, kind: 'campaign', hostMode: 'campaign', store: o.store || null
     });
     this.send('ctl', ['hello', { v: VERSION }]);
   }
@@ -223,13 +246,13 @@
           break;
         }
         case 'hello': this.version = m[1].v; this.code = m[1].code || ''; if (m[1].v !== VERSION) { this.over = 'version'; this.drop('version'); } break;
-        case 'lobby': this.hostSel = m[1]; this.hostBest = m[2]; break;
-        case 'mission': this.onMission(m[1]); break;
-        case 'phase': this.phase = m[1]; this.lives = m[2].lives; this.cleared = m[2].cleared; this.info = m[2]; this.paused = false; this.notes.push({ type: 'phase', name: m[1] }); break;
+        case 'lobby': this.hostSel = m[1]; this.hostBest = m[2]; this.hostMode = m[3] || 'campaign'; break;
+        case 'mission': this.kind = 'campaign'; this.onMission(m[1]); break;
+        case 'phase': this.phase = m[1]; this.lives = m[2].lives; this.cleared = m[2].cleared; this.info = m[2]; this.paused = false; this.notes.push({ type: 'phase', name: m[1] }); if (this.phaseHook) this.phaseHook(m[1]); break;
         case 'end': this.endStatus = m[1]; this.lives = m[2].lives; this.cleared = m[2].cleared; this.info = m[2]; this.notes.push({ type: 'end', status: m[1], lives: m[2].lives }); break;
         case 'pause': this.paused = !!m[1]; this.pausedBy = m[2]; this.pauseWhy = m[3] || ''; this.notes.push({ type: 'pause', on: this.paused }); break;
-        case 'bye': this.over = m[1] === 'end' ? 'end' : 'partner'; this.drop('bye'); break;
-        default: break;
+        case 'bye': this.over = m[1] === 'end' ? 'end' : m[1] === 'version' ? 'version' : 'partner'; this.drop('bye'); break;
+        default: if (this.modeMsg) this.modeMsg(m); break;
       }
     },
     drop(why) {
@@ -243,6 +266,8 @@
     deliver(list) {
       for (const [, , e] of list) {
         if (e.type === 'wallBreak' && this.mirror) this.mirror.grid[e.cy][e.cx] = C.TILE.FLOOR;
+        else if (e.type === 'svRegrow' && this.mirror) this.mirror.grid[e.cy][e.cx] = C.TILE.BREAK;
+        else if (this.mirror && this.mirror.exp && e.type.startsWith('exp')) RY.Expedition.guestEvent(this.mirror, e);
         this.out.push(e); this.stats.events++;
       }
       if (this.log) for (const x of list) this.log.push(JSON.stringify(x));
@@ -255,6 +280,7 @@
       this.snaps = []; this.latest = -1; this.newest = -1; this.rt = -1; this.tobj = new Map(); this.pred = null; this.hist = []; this.off = { x: 0, y: 0 };
       const dead = { alive: false, x: 0, y: 0, r: 13, xf: 0 };
       this.mirror = { mission: d.mission, district: lv.district, grid: lv.grid, tanks: [], shells: [], mines: [], mortars: [], clones: [], lobs: [], events: [], status: 'play', tick: 0, player: dead, players: [], mode: 'campaign', kills: {}, W: S().WPX, H: S().HPX };
+      RY.Forms.room(this.mirror);
       this.notes.push({ type: 'mission' });
     },
     onSnap(s) {
@@ -276,7 +302,8 @@
       const st = s.tanks.get(this.ownId());
       if (!st) return;
       this.hist = this.hist.filter((h) => h.seq > s.ack);
-      const c = { x: st.x, y: st.y, vx: st.vx, vy: st.vy, hull: st.hull, r: RY.TANKS.player2.r, def: RY.TANKS.player2, tread: 0 };
+      const def = this.predDef || RY.TANKS.player2;
+      const c = { x: st.x, y: st.y, vx: st.vx, vy: st.vy, hull: st.hull, r: def.r, def, tread: 0, pu: this.predPu };
       for (const h of this.hist) this.move(c, h.mx, h.my);
       if (this.pred) {
         this.off.x += this.pred.x - c.x; this.off.y += this.pred.y - c.y;
@@ -291,7 +318,7 @@
       const mir = this.mirror;
       if (!mir) return this.drain();
       inp = inp || {};
-      const live = this.phase === 'play' && !this.paused;
+      const live = this.phase === 'play' && !this.paused && !this.isFrozen();
       if (live && inp.click) this.fseq++;
       if (live && inp.mine) this.mseq++;
       const p = this.pred, mx = live ? inp.mx || 0 : 0, my = live ? inp.my || 0 : 0;
@@ -332,6 +359,7 @@
         const src = b || a;
         let t = this.tobj.get(id);
         if (!t) {
+          syncTypes();
           const ty = TYPES[src.ti], p2 = src.ti === P2T, def = p2 ? RY.TANKS.player2 : RY.TANKS[ty];
           t = { id, type: p2 ? 'player' : ty, def, team: p2 || ty === 'player' ? 'p' : 'e', r: def.r, maxHp: def.hp, tread: 0, alive: true, xf: 0, z: 0, iframes: 0, x: src.x, y: src.y, level: 1, vis: 1 };
           this.tobj.set(id, t);
@@ -347,6 +375,8 @@
           if (inp.ax != null) t.turret = Math.atan2(inp.ay - t.y, inp.ax - t.x);
         }
         t.level = src.lvl; t.vis = src.vis; RY.Enemies2.auxIn(t, src.aux);
+        if (src.rise != null) t.rise = src.rise; else delete t.rise;
+        if (src.stk && RY.Stickers) t.stk = RY.Stickers.unpack(src.stk); else delete t.stk;
         t.tread += Math.hypot(t.x - ox, t.y - oy);
         tanks.push(t); ids.add(id);
       }
@@ -370,12 +400,15 @@
       mir.clones = A.clones.map((c) => { const q = cA.get(c.id); return q ? { id: c.id, owner: c.owner, alive: true, r: 14, x: lerp(c.x, q.x, k), y: lerp(c.y, q.y, k), hull: lerpAng(c.hull, q.hull, k), turret: lerpAng(c.turret, q.turret, k), recoil: c.recoil, level: 1 } : Object.assign({ alive: true, r: 14, level: 1 }, c); });
       for (const c of mir.clones) { const o = this.tobj.get(c.owner); if (o) { c.level = o.level; c.type = o.type; c.def = o.def; c.team = 'e'; c.r = o.r; } }
       mir.lobs = A.lobs.map((m) => Object.assign({}, m, { t: Math.min(m.dur, m.t + dt) }));
+      if (RY.Enemies3 && (A.e3 || B.e3 || mir.e3)) RY.Enemies3.snapIn(mir, A.e3, B.e3, k, this.tobj);
       mir.players = [this.tobj.get(this.pids[0]), this.tobj.get(this.pids[1])].filter(Boolean);
       mir.player = this.tobj.get(own) || mir.player;
+      if (this.kind !== 'campaign') this.modeBuild(A, B, k, rt);
     },
+    isFrozen() { return false; },
     ownAlive() { const t = this.tobj.get(this.ownId()); return !!(t && t.alive); },
     partnerAlive() { const t = this.tobj.get(this.pids[0]); return !!(t && t.alive); }
   });
 
-  RY.CoopNet = { Host, Guest, encSnap, decSnap, encEv, SNAP, DELAY, TIMEOUT_MS, VERSION, TYPES };
+  RY.CoopNet = { Host, Guest, encSnap, decSnap, encEv, SNAP, DELAY, IDLE_SNAP, TIMEOUT_MS, VERSION, TYPES, STATUS, r1, r2, lerp, lerpAng, wire };
 })();

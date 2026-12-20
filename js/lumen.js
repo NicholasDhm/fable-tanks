@@ -12,6 +12,8 @@
   }
   const ready = (p) => p.form === 'lumen' && p.lxT >= LU.XF_DUR;
   const foes = (sim) => sim.tanks.filter((t) => t.alive && t.team === 'e');
+  // a continuous attack on a boss lands once per boss.rate ticks; the beam reaches a weak point within BOSS_W of its centre (plus its r)
+  const HOLD = { hold: true }, BOSS_W = 18;
   const killsTotal = (sim) => { let n = 0; for (const k in sim.kills) n += sim.kills[k]; return n; };
   const ev = (sim, type, o) => sim.events.push(Object.assign({ type }, o));
 
@@ -121,6 +123,7 @@
 
   function applyBeam(sim, p) {
     const b = p.beam, G = beamGeom(p, b.ang), HW = LC.half;
+    if (sim.exp) RY.Expedition.clipBeam(sim, G);
     Object.assign(b, G);
     const n = Math.max(1, Math.ceil(G.len / 8));
     for (const t of sim.tanks) {
@@ -227,6 +230,7 @@
         if (!t.alive || t.team !== 'e' || Math.hypot(t.x - p.x, t.y - p.y) >= p.r + t.r) continue;
         if (t.def.boss) S.damageTank(sim, t, 1); else destroyTank(sim, t, false);
       }
+      if (sim.exp && !d.boss && RY.Expedition.strikeAt(sim, p.x, p.y, p.r, 'power')) d.boss = true;
     }
     p.vx = c; p.vy = s;
     if (blocked || ++d.t >= LU.DASH.dur) {
@@ -254,6 +258,7 @@
       }
     }
     if (hit) sim.shells = sim.shells.filter((s) => s.alive);
+    if (sim.exp) RY.Expedition.strike(sim, (pt) => { for (let i = 1; i < T.length; i++) if (!T[i].start && segDist(pt.x, pt.y, T[i - 1].x, T[i - 1].y, T[i].x, T[i].y) < R + pt.r) return true; return false; }, 'power', HOLD);
   }
 
   // ---------- Time Fold ----------
@@ -271,7 +276,7 @@
     if (p.cdStar > 0) return;
     if (p.en < Z.cost) { empty(sim, p); return; }
     p.en -= Z.cost; p.cdStar = Z.cd;
-    const list = foes(sim).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+    const list = foes(sim).concat(sim.exp ? RY.Expedition.bossTargets(sim).map((pt) => ({ x: pt.x, y: pt.y, alive: true, id: 0, bpt: pt.id })) : []).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
     const base = aimAng != null ? aimAng : p.turret;
     for (let i = 0; i < Z.n; i++) {
       const tgt = list.length ? list[i % list.length] : null, ang = base + (i - (Z.n - 1) / 2) * 0.34;
@@ -290,6 +295,7 @@
       } else if (d.t < 24) {
         d.speed = 4.5 + d.t * 0.12; d.z = Math.min(46, d.z + 2); d.ang += d.side * 0.012;
       } else {
+        if (d.tgt && d.tgt.bpt != null) { const q = RY.Expedition.bossTargets(sim).find((z) => z.id === d.tgt.bpt); if (q) { d.tgt.x = q.x; d.tgt.y = q.y; } }
         if (d.tgt && !d.tgt.alive) {
           let best = null, bd = 1e9;
           for (const t of sim.tanks) if (t.alive && t.team === 'e') { const q = Math.hypot(t.x - d.x, t.y - d.y); if (q < bd) { bd = q; best = t; } }
@@ -305,6 +311,7 @@
             if (!t.alive || t.team !== 'e' || Math.hypot(t.x - d.x, t.y - d.y) >= Z.blast + t.r * 0.3) continue;
             t.iframes = 0; S.damageTank(sim, t, 1);
           }
+          if (sim.exp) RY.Expedition.strikeAt(sim, d.x, d.y, Z.blast, 'blast');
         }
       }
       if (d.alive) {
@@ -371,14 +378,11 @@
   // a clean world for a new Expedition room
   function room(sim) { sim.darts = []; sim.lumenGlow = []; sim.lumenWall = {}; }
 
-  // the Lance reaches the Pulper's open vents
+  // the Lance reaches the boss's open weak points
   function expPost(sim, p) {
-    const ex = sim.exp, b = ex.boss;
-    if (!(b && b.state === 'fight' && p.alive && p.beam && p.form === 'lumen' && ex.clock % 20 === 0)) return;
-    const HZ = RY.Hazards, B = RY.EX.BOSS;
-    for (const v of b.vents) {
-      if (v.state === 'open' && segDist(B.face, HZ.ventMid(v), p.beam.x0, p.beam.y0, p.beam.x1, p.beam.y1) < 24) HZ.hitVent(sim, v, B.mine);
-    }
+    const b = p.beam;
+    if (!(p.alive && b && p.form === 'lumen')) return;
+    RY.Expedition.strike(sim, (pt) => segDist(pt.x, pt.y, b.x0, b.y0, b.x1, b.y1) < BOSS_W + pt.r, 'beam', HOLD);
   }
 
   RY.Lumen = {

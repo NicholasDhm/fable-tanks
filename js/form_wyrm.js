@@ -17,7 +17,7 @@
     audio: AW,
     hud: { slots: RW.slots, iconColor: '#14634b', tint: 'rgba(47,184,138,0.16)' },
     howto: {
-      title: "DIRECTOR'S CUT  -  H: the Wyrm", artX: 56, artY: 54, minHeight: 150,
+      title: "DIRECTOR'S CUT  -  H: the Wyrm", artK: 1, artDx: -6,
       lines: [
         ['Passive', 'Constrict: loop over your body'],
         ['Space', 'Burrow / surface (tap): untouchable, under walls'],

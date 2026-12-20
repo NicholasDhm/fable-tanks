@@ -17,7 +17,7 @@ const sandbox = {
 };
 const ctx = vm.createContext(sandbox);
 const load = (f, dir = 'js') => vm.runInContext(fs.readFileSync(path.join(root, dir, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
-for (const f of ['config', 'menu_registry', 'forms', 'levels', 'ai', 'sim', 'form_colossus', 'lumen', 'wyrm', 'form_lumen', 'form_wyrm', 'survival', 'rooms', 'hazards', 'expedition', 'forms_hud']) load(f);
+for (const f of ['config', 'menu_registry', 'forms', 'levels', 'ai', 'sim', 'stickers', 'form_colossus', 'lumen', 'wyrm', 'form_lumen', 'form_wyrm', 'survival', 'exp_mods', 'rooms', 'hazards', 'expedition', 'forms_hud']) load(f);
 const RY = ctx.RY, S = RY.Sim, E = RY.Expedition, V = RY.Survival, F = RY.Forms, C = RY.CFG;
 let checks = 0, failures = 0;
 const ok = (c, m) => { checks++; if (!c) { failures++; console.log('  FAIL: ' + m); } };

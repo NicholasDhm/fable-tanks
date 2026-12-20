@@ -35,15 +35,22 @@
     version++;
   }
 
-  // How to Play: heading, keyed lines, then notes (lines with an empty key); art is drawn at the right edge
+  // How to Play: heading, keyed lines beside a reserved art box, then notes across the full width
+  const ART = { w: 124, h: 96 };
   function drawHowTo(f, c, x, y, w) {
-    const h = f.howto, HT = RY.HowTo, keyed = h.lines.filter((l) => l[0]), notes = h.lines.filter((l) => !l[0]);
+    const h = f.howto, HT = RY.HowTo, keyed = h.lines.filter((l) => l[0]), notes = h.lines.filter((l) => !l[0]), art = f.render.howtoArt;
     HT.heading(c, h.title, x, y);
-    keyed.forEach((l, i) => HT.line(c, l[0], l[1], x, y + 36 + i * 19));
-    const ny = y + 36 + keyed.length * 19 + 6;
-    notes.forEach((l, i) => HT.note(c, l[1], x, ny + i * 17));
-    if (f.render.howtoArt) { c.save(); c.translate(x + w - (h.artX || 40), y + (h.artY || 64)); f.render.howtoArt(c); c.restore(); }
-    return Math.max(ny - y + notes.length * 17 + 8, h.minHeight || 0);
+    let ry = y + 36;
+    for (const l of keyed) ry += HT.line(c, l[0], l[1], x, ry, w - (art ? ART.w : 0));
+    if (art) ry = Math.max(ry, y + 26 + ART.h);
+    ry += 4;
+    for (const l of notes) ry += HT.note(c, l[1], x, ry, w);
+    if (art) {
+      c.save(); c.beginPath(); c.rect(x + w - ART.w + 6, y + 18, ART.w - 6, ART.h + 8); c.clip();
+      c.translate(x + w - ART.w / 2 + 3 + (h.artDx || 0), y + 22 + ART.h / 2 + (h.artDy || 0)); c.scale(h.artK || 1, h.artK || 1);
+      art(c); c.restore();
+    }
+    return ry - y + 10;
   }
 
   // events and sfx names that start with a form's id belong to that form (longest id wins)

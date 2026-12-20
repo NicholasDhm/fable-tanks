@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const mem = new Map();
 const ctx = vm.createContext({ console, Math, localStorage: { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) } });
-for (const f of ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'enemies2', 'form_colossus', 'lumen', 'wyrm', 'dragon', 'form_lumen', 'form_wyrm', 'form_dragon', 'survival', 'rooms', 'hazards', 'expedition']) {
+for (const f of ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'stickers', 'enemies2', 'fable', 'enemies3', 'form_colossus', 'lumen', 'wyrm', 'dragon', 'form_lumen', 'form_wyrm', 'form_dragon', 'survival', 'exp_mods', 'rooms', 'hazards', 'expedition']) {
   vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
 }
 const RY = ctx.RY, S = RY.Sim, X = S.x, E = RY.Expedition, HZ = RY.Hazards, D = RY.Dragon, DG = RY.DG, LU = RY.LU, DC = RY.DC, C = RY.CFG, V = RY.Survival;
@@ -245,6 +245,8 @@ section('Fire Shot: path, burning strip, wall burst');
   say(`cooldown ${SH.cd} ticks (0.6 s) enforced; burning strips alive per shot ${maxG.join(',')} (cap ${DG.STRIPS}, oldest fades first)`);
 }
 
+// these sections check the flame at full reach; the travelling front has its own section below
+const GROW = BR.grow; BR.grow = 1e5;
 section('Fire Breath: reach, walls shape the flame');
 {
   const sim = dbare(), p = dragon(sim), a = AIM(1000, 300, { secondaryHeld: true });
@@ -547,6 +549,36 @@ section('Fire Breath: ignites, burns for 1 s, then costs a hit');
   const s6 = dbare(), q6 = dragon(s6), sh = shell(s6, 500, 300, 0.05, 0), mi = { id: s6.nextId++, x: 700, y: 300, owner: 99, team: 'e', age: 0, alive: true, nextBeep: 60 }; s6.mines.push(mi);
   S.step(s6, a); ok(!s6.shells.includes(sh) && !mi.alive, 'a shell or mine in the flame was not destroyed at once');
   say('shells and mines in the flame are still destroyed on the first tick');
+}
+
+BR.grow = GROW;
+section('Fire Breath: the flame travels out from the mouth');
+{
+  const sim = dbare(), p = dragon(sim), a = AIM(1000, 300, { secondaryHeld: true });
+  const nearT = dummy(sim, 'sentry', 400, 300), farT = dummy(sim, 'sentry', 900, 300);
+  S.step(sim, a);
+  const wallAt = 1000 - p.dgCone.ox, r1 = p.dgCone.reach;
+  ok(r1 > 0 && r1 <= BR.grow + BR.step, `on the first tick the flame is ${r1.toFixed(0)}px long (front speed ${BR.grow}px/tick)`);
+  ok(!(nearT.heat > 0) && !(farT.heat > 0), 'a tank was alight before the flame reached it');
+  let prev = r1, mono = true, tNear = -1, tFar = -1, tFull = -1;
+  for (let k = 2; k < 120; k++) {
+    S.step(sim, a);
+    const r = p.dgCone.reach;
+    if (r < prev) mono = false; prev = r;
+    ok(r <= k * BR.grow + BR.step, `tick ${k}: the flame is ${r.toFixed(0)}px, ahead of its front (${k * BR.grow}px)`);
+    if (tNear < 0 && nearT.heat > 0) tNear = k;
+    if (tFar < 0 && farT.heat > 0) tFar = k;
+    if (tFull < 0 && r >= wallAt - 10) tFull = k;
+  }
+  const dNear = 400 - p.dgCone.ox - nearT.r, dFar = 900 - p.dgCone.ox - farT.r;
+  ok(mono, 'the flame shrank while the breath was held');
+  ok(tNear > 1 && near(tNear, dNear / BR.grow, 3), `the near tank lit at tick ${tNear} (front arrives about tick ${(dNear / BR.grow).toFixed(0)})`);
+  ok(tFar > tNear && near(tFar, dFar / BR.grow, 3), `the far tank lit at tick ${tFar} (front arrives about tick ${(dFar / BR.grow).toFixed(0)})`);
+  ok(tFull > 0 && near(tFull, wallAt / BR.grow, 3), `the flame reached the far wall at tick ${tFull} (expected about ${(wallAt / BR.grow).toFixed(0)})`);
+  // a new breath starts from the mouth again
+  run(sim, 2, {}); S.step(sim, a);
+  ok(p.dgBrOn && p.dgCone.reach <= BR.grow + BR.step, `a second breath started at ${p.dgCone && p.dgCone.reach}px instead of at the mouth`);
+  say(`the flame front leaves the mouth at ${BR.grow}px/tick: near tank lit at tick ${tNear}, far tank at tick ${tFar}, far wall (${wallAt.toFixed(0)}px) at tick ${tFull}`);
 }
 
 section('Wing Guard');

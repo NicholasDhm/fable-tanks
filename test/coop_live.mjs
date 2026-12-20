@@ -1,5 +1,7 @@
 // Live two-browser co-op test: two headless Chromium instances, real PeerJS cloud signalling, real WebRTC.
-// Usage: node test/coop_live.mjs [path-to-chrome-headless-shell]
+// Usage: node test/coop_live.mjs [--exp] [--sv] [path-to-chrome-headless-shell]
+//   --exp  also play one co-op Expedition room transition (needs both pages live)
+//   --sv   also play one co-op Survival wave and the upgrade pick
 import { spawn, execSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = path.join(root, 'test', 'shots-coop');
-const BIN = process.argv[2] || execSync(`find ${os.homedir()}/Library/Caches/ms-playwright/chromium_headless_shell-1248 -name chrome-headless-shell -type f`).toString().trim().split('\n')[0];
+const FLAGS = process.argv.slice(2).filter((a) => a.startsWith('--')), ARGS = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const BIN = ARGS[0] || execSync(`find ${os.homedir()}/Library/Caches/ms-playwright/chromium_headless_shell-1248 -name chrome-headless-shell -type f`).toString().trim().split('\n')[0];
 const URL = 'file://' + path.join(root, 'index.html');
 const LW = 1040, LH = 688, HUD = 48;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -249,6 +252,68 @@ try {
   const e1 = await A.eval('RY.Main.state'), e2 = await B.eval('RY.Main.state');
   ok(e1 === 'menu' && e2 === 'menu', `host Enter on game over did not return both to the menu (${e1}, ${e2})`);
   console.log(`second session: code ${h2.code}, connected=${!!j2}, game over on both=${!!go1 && !!go2}, back to menu: ${e1}/${e2}`);
+
+  // optional: co-op Expedition room transition and Survival wave with the upgrade pick, two real browsers
+  if (FLAGS.includes('--exp') || FLAGS.includes('--sv')) {
+    ok(await openCoop(A, true) === 'coop' && await openCoop(B, true) === 'coop', 'could not reopen Co-op Online for the mode runs');
+    await A.move(60, 660); await A.key('Enter');
+    const h3 = await waitFor(A, (d) => d.page === 'host' && d.status === 'waiting', 15000, 'third host code');
+    await B.move(60, 660); await B.key('ArrowDown'); await B.key('Enter');
+    for (const ch of h3.code) await B.key('Key' + ch);
+    await B.key('Enter');
+    ok(!!(await waitFor(B, (d) => d.connected, 40000, 'third connection')), 'mode session did not connect');
+    await waitFor(A, (d) => d.connected, 5000, 'third host connected');
+    const clickRect = async (br, id) => { const r = await br.eval(`RY.Coop.rects().find((q) => q.id === '${id}')`); await br.click(r.x + r.w / 2, r.y + r.h / 2); await sleep(300); };
+    if (FLAGS.includes('--exp')) {
+      await clickRect(A, 'exp');
+      ok(!!(await waitFor(B, (d) => d.mode === 'exp', 4000, 'guest sees Expedition')), 'guest did not see the Expedition choice');
+      await A.shot('20-live-lobby-exp.png'); await B.shot('21-live-guest-lobby-exp.png');
+      await clickRect(A, 'start');
+      ok(!!(await waitFor(B, (d) => d.kind === 'exp' && d.phase === 'intro', 5000, 'exp intro')), 'guest did not get the expedition intro');
+      await A.key('Enter');
+      ok(!!(await waitFor(B, (d) => d.phase === 'play', 4000, 'exp play')), 'expedition never reached play');
+      await A.eval('RY.Coop.ui.sess.invulnerable = true; RY.Coop.ui.sess.sim.invulnerable = true');
+      await A.eval("(() => { const sim = RY.Coop.ui.sess.sim; sim.tanks.forEach((t) => { if (t.team === 'e' && t.alive) RY.Sim.damageTank(sim, t, 99); }); })()");
+      await sleep(2500);
+      await A.eval("(() => { const sim = RY.Coop.ui.sess.sim, e = sim.exp.room.exit, mid = (e.at + e.n / 2) * 40; sim.players[1].x = 26 * 40 + 6; sim.players[1].y = mid; })()");
+      const moved = await waitFor(B, (d) => d.players[0] && d.players[1] && d.players.every((p) => p && p.alive), 6000, 'both alive after the transition');
+      await sleep(1800);
+      const ri = await Promise.all([A.eval('RY.Coop.ui.sess.sim.exp.ri'), B.eval('RY.Coop.ui.sess.mirror.exp.ri')]);
+      ok(!!moved && ri[0] === 1 && ri[1] === 1, `room transition: host room ${ri[0]}, guest room ${ri[1]}`);
+      await A.shot('22-live-exp-room2-host.png'); await B.shot('23-live-exp-room2-guest.png');
+      await A.key('KeyP'); await sleep(300); await A.key('KeyQ'); await sleep(1500);
+    }
+    if (FLAGS.includes('--sv')) {
+      if (FLAGS.includes('--exp')) {
+        ok(await openCoop(A, true) === 'coop' && await openCoop(B, true) === 'coop', 'could not reopen Co-op Online for Survival');
+        await A.move(60, 660); await A.key('Enter');
+        const h4 = await waitFor(A, (d) => d.page === 'host' && d.status === 'waiting', 15000, 'fourth host code');
+        await B.move(60, 660); await B.key('ArrowDown'); await B.key('Enter');
+        for (const ch of h4.code) await B.key('Key' + ch);
+        await B.key('Enter');
+        await waitFor(B, (d) => d.connected, 40000, 'fourth connection');
+        await waitFor(A, (d) => d.connected, 5000, 'fourth host connected');
+      }
+      await clickRect(A, 'sv');
+      ok(!!(await waitFor(B, (d) => d.mode === 'sv', 4000, 'guest sees Survival')), 'guest did not see the Survival choice');
+      await A.shot('24-live-lobby-sv.png');
+      await clickRect(A, 'start');
+      ok(!!(await waitFor(B, (d) => d.kind === 'sv' && d.phase === 'intro', 5000, 'sv intro')), 'guest did not get the survival intro');
+      await A.key('Enter');
+      ok(!!(await waitFor(B, (d) => d.phase === 'play', 4000, 'sv play')), 'survival never reached play');
+      await A.eval('RY.Coop.ui.sess.invulnerable = true; RY.Coop.ui.sess.sim.invulnerable = true');
+      await sleep(1500);
+      await A.eval("(() => { const s = RY.Coop.ui.sess; const k = () => { if (s.shop) return; s.sim.tanks.forEach((t) => { if (t.team === 'e' && t.alive) { s.sim.cause = s.sim.players[0].id; RY.Sim.damageTank(s.sim, t, 99); } }); setTimeout(k, 50); }; k(); })()");
+      const shop = await waitFor(B, (d) => !!d.shop, 60000, 'upgrade pick on the guest');
+      ok(!!shop, 'the upgrade pick never opened on the guest');
+      await sleep(1500); await A.shot('25-live-sv-shop-host.png'); await B.shot('26-live-sv-shop-guest.png');
+      await A.key('Digit1'); await B.key('Digit2');
+      const next = await waitFor(B, (d) => !d.shop, 5000, 'wave 2 after both picked');
+      ok(!!next, 'wave did not start after both players confirmed');
+      await sleep(1500); await A.shot('27-live-sv-wave2-host.png'); await B.shot('28-live-sv-wave2-guest.png');
+      await A.key('KeyP'); await sleep(300); await A.key('KeyQ'); await sleep(1500);
+    }
+  }
   const errs = [...A.logs, ...B.logs].filter((l) => /EXCEPTION|Error/.test(l));
   ok(errs.length === 0, 'page errors: ' + errs.join(' | '));
   console.log(`session end: both back on the menu (A ${stA}, B ${stB}); page errors: ${errs.length}`);

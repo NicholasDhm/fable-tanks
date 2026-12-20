@@ -16,12 +16,11 @@
     audio: AL,
     hud: { slots: RL.slots, iconColor: '#3a2a8a', costColor: '#6a45c8', tint: 'rgba(123,79,214,0.22)' },
     howto: {
-      title: "DIRECTOR'S CUT  -  G: the Lumen", artX: 22, artY: 62, minHeight: 160,
+      title: "DIRECTOR'S CUT  -  G: the Lumen", artK: 1.1,
       lines: [
         ['Hold click', 'Lumen Lance: charge, then sweep a beam'], ['Space', 'Comet Dash, burning trail'], ['Right-click', 'Time Fold: enemies at 20% speed'], ['Shift / E', 'Starfall: 8 homing darts'],
         ['', 'Energy: aura deflects a shell for 12, a blast costs 40, the beam drains 22/s.'],
-        ['', 'Empty energy collapses the form (6 s lockout). +10 per kill, 14/s regen.'],
-        ['', 'Colossus: 3 armour pips that regrow. Mines arm after 1 s, kill anything in 2 cells, you too.']
+        ['', 'Empty energy collapses the form (6 s lockout). +10 per kill, 14/s regen.']
       ]
     }
   });
