@@ -333,10 +333,10 @@ console.log('== Submerge ==');
   const mine = { id: 950, x: i.p.x, y: i.p.y, owner: 99, team: 'e', age: 100, alive: true, nextBeep: 999 }; i.sim.mines.push(mine);
   run(i.sim, 10); ok(mine.alive, 'a mine triggered under the submerged Behemoth');
   say('immunity: shell passed through, blast ignored, mine did not trigger while submerged');
-  // under a tank, mine, pit; blocked by a wall
+  // under a tank, mine, pit and wall
   const u = bare(); u.p.x = 100; u.p.y = 300; u.sim.grid[7][6] = 3; u.sim.grid[7][7] = 3;
   const t = dummy(u.sim, 'bulwark', 330, 300); const m = { id: 951, x: 400, y: 300, owner: 99, team: 'e', age: 70, alive: true, nextBeep: 999 }; u.sim.mines.push(m);
-  u.sim.grid[7][14] = 1;
+  u.sim.grid[7][14] = 1; u.sim.grid[7][11] = 2;
   run(u.sim, 1, { space: true }); run(u.sim, SW.dive + 2);
   let passedPit = false, overTank = false, overMine = false;
   for (let k = 0; k < 160; k++) {
@@ -346,8 +346,13 @@ console.log('== Submerge ==');
     if (Math.hypot(u.p.x - m.x, u.p.y - m.y) < 8) overMine = true;
   }
   ok(passedPit && overTank && overMine && t.alive && m.alive, `passed pit ${passedPit}, over tank ${overTank}, over mine ${overMine}, tank alive ${t.alive}, mine alive ${m.alive}`);
-  ok(u.p.x < 14 * CELL - u.p.r + 0.5 && u.p.x > 14 * CELL - u.p.r - 6, `the wall did not block the swim: x ${u.p.x.toFixed(1)} (wall at ${14 * CELL})`);
-  say(`swim paths: crossed 2 pit cells, passed over a Bulwark and a mine (both untouched), stopped at the wall (x=${u.p.x.toFixed(1)} < ${14 * CELL})`);
+  ok(u.p.x > 15 * CELL && u.sim.grid[7][14] === 1 && u.sim.grid[7][11] === 2, `the swim was stopped by the interior wall: x ${u.p.x.toFixed(1)} (wall at ${14 * CELL})`);
+  say(`swim paths: crossed 2 pit cells, passed over a Bulwark and a mine (both untouched) and under a breakable and a solid interior wall (x=${u.p.x.toFixed(1)} > ${15 * CELL})`);
+  // the border still blocks
+  const bd = bare(); bd.p.x = 900; bd.p.y = 300; run(bd.sim, 1, { space: true }); run(bd.sim, SW.dive + 2); bd.p.x = 900; bd.p.y = 300;
+  run(bd.sim, 120, { mx: 1, my: 0 }); const bx = bd.p.x; run(bd.sim, 60, { mx: 0, my: -1 });
+  ok(bx <= 25 * CELL - bd.p.r + 0.5 && bd.p.y >= CELL + bd.p.r - 0.5, `submerged Behemoth crossed the border: ${bx.toFixed(1)}, ${bd.p.y.toFixed(1)}`);
+  say(`the border ring still stops the swim (x=${bx.toFixed(1)} <= ${25 * CELL - bd.p.r}, y=${bd.p.y.toFixed(1)})`);
   // cannot attack
   const a = bare(); run(a.sim, 1, { space: true }); run(a.sim, SW.dive + 2);
   const e0 = a.p.bhEn;
@@ -418,6 +423,52 @@ console.log('== Breach ==');
   run(u.sim, 1, { space: true }); run(u.sim, SW.dive + 2); u.p.x = 300; u.p.y = 300; run(u.sim, 1, { space: true }); run(u.sim, SW.rise + 2);
   ok(!ut.alive && u.p.bhSub === 0, 'a tank above the surfacing point survived');
   say(`surfacing over a pit lands on floor (tile ${tile}); under a Warden the Behemoth is moved clear; under an ordinary tank the tank is destroyed`);
+}
+
+console.log('== Surfacing breaks the walls above ==');
+{
+  const footCells = (x, y) => { const out = []; for (let cy = 1; cy < 15; cy++) for (let cx = 1; cx < 25; cx++) { if (Math.hypot(Math.max(cx * CELL, Math.min(x, cx * CELL + CELL)) - x, Math.max(cy * CELL, Math.min(y, cy * CELL + CELL)) - y) < 44) out.push(cy * 26 + cx); } return out; };
+  const submerged = (sim, p, x, y) => { run(sim, 1, { space: true }); run(sim, SW.dive + 2); p.x = x; p.y = y; };
+  for (const kind of [1, 2]) {
+    const { sim, p } = bare();
+    for (let cy = 4; cy <= 10; cy++) for (let cx = 8; cx <= 14; cx++) sim.grid[cy][cx] = kind;
+    submerged(sim, p, 11 * CELL + 8, 7 * CELL - 5);
+    const want = new Set(footCells(p.x, p.y));
+    S.step(sim, { space: true }); const got = [];
+    for (let k = 0; k < 40 && p.bhSub; k++) { S.step(sim, {}); got.push(...evs(sim, 'bhWallBreak')); }
+    const gotSet = new Set(got.map((e) => e.cy * 26 + e.cx));
+    let kept = 0, floorOk = true, wrong = 0, breach = 0;
+    for (let cy = 4; cy <= 10; cy++) for (let cx = 8; cx <= 14; cx++) {
+      const k = cy * 26 + cx;
+      if (want.has(k)) { if (sim.grid[cy][cx] !== 0) floorOk = false; }
+      else if (sim.grid[cy][cx] === kind) kept++;
+      else if (kind === 2 && Math.hypot((cx + 0.5) * CELL - p.x, (cy + 0.5) * CELL - p.y) < BH.BREACH.r) breach++;  // the Breach's own radius, unchanged
+      else wrong++;
+    }
+    ok(want.size >= 6 && gotSet.size === want.size && [...want].every((k) => gotSet.has(k)) && got.length === want.size, `kind ${kind}: events ${got.length} for ${gotSet.size} cells, footprint ${want.size}`);
+    ok(floorOk && wrong === 0 && kept === 49 - want.size - breach, `kind ${kind}: footprint floor ${floorOk}, untouched ${kept}, wrongly cleared ${wrong}`);
+    ok(got.every((e) => e.breakable === (kind === 2) && Number.isFinite(e.x + e.y)), `kind ${kind}: bhWallBreak flags wrong`);
+    ok(p.bhSub === 0 && sim.grid[Math.floor(p.y / CELL)][Math.floor(p.x / CELL)] === 0 && p.alive, `kind ${kind}: not on floor after surfacing`);
+    say(`surfacing under a ${kind === 1 ? 'solid' : 'breakable'} wall block: ${want.size} cells (exactly the 1.1-cell circle) became floor, ${got.length} bhWallBreak events, the other ${kept} cells kept, standing on floor at ${p.x.toFixed(0)},${p.y.toFixed(0)}`);
+  }
+  {
+    const { sim, p } = bare(); for (let cy = 5; cy <= 9; cy++) for (let cx = 9; cx <= 13; cx++) sim.grid[cy][cx] = 1;
+    submerged(sim, p, 11.5 * CELL, 7.5 * CELL); p.bhBreath = 3; let n = 0;
+    for (let k = 0; k < 80 && p.bhSub; k++) { S.step(sim, {}); n += evs(sim, 'bhWallBreak').length; }
+    ok(p.bhSub === 0 && n === footCells(p.x, p.y).length && sim.grid[7][11] === 0 && sim.grid[5][9] === 1, `forced surfacing broke ${n} cells, centre ${sim.grid[7][11]}`);
+    say(`forced surfacing (breath) under a wall breaks ${n} cells too`);
+  }
+  {
+    const { sim, p } = bare(); for (const [r, c] of [[7, 9], [7, 10], [6, 9], [8, 9], [6, 10], [8, 10]]) sim.grid[r][c] = 3;
+    submerged(sim, p, 9.5 * CELL, 7.5 * CELL);
+    S.step(sim, { space: true }); let n = 0; for (let k = 0; k < SW.rise + 3; k++) { S.step(sim, {}); n += evs(sim, 'bhWallBreak').length; }
+    const tile = sim.grid[Math.floor(p.y / CELL)][Math.floor(p.x / CELL)];
+    ok(p.bhSub === 0 && tile === 0 && n === 0 && [[7, 9], [7, 10], [6, 9], [8, 9]].every(([r, c]) => sim.grid[r][c] === 3), `pit: tile ${tile}, events ${n}`);
+    const b = bare(); submerged(b.sim, b.p, 1.2 * CELL, 5 * CELL);
+    S.step(b.sim, { space: true }); run(b.sim, SW.rise + 3);
+    ok(b.p.x >= CELL + b.p.r - 0.5 && b.sim.grid[5][0] === 1 && b.sim.grid[4][0] === 1 && b.p.bhSub === 0, `border broken or crossed: x ${b.p.x}`);
+    say('surfacing over a pit lands on floor and leaves the pit; surfacing beside the border leaves the border and stands inside it');
+  }
 }
 
 console.log('== Bellow ==');
@@ -538,13 +589,46 @@ console.log('== Expeditions ==');
   const il = ice(false, true), ln = ice(false, false), is = ice(true, true), sn = ice(true, false);
   ok(il < ln * 0.7 && Math.abs(is - sn) < 0.5, `ice: land ${il.toFixed(1)} vs ${ln.toFixed(1)} on plain floor, submerged ${is.toFixed(1)} vs ${sn.toFixed(1)}`);
   say(`conveyor: moved ${dl.toFixed(0)}px on land, ${ds.toFixed(1)}px submerged; ice: 60 ticks of walking cover ${il.toFixed(0)}px on ice vs ${ln.toFixed(0)}px on floor, swimming ${is.toFixed(0)}px on ice vs ${sn.toFixed(0)}px`);
-  // sliding wall blocks the swim
-  const sim = arena(), ex = sim.exp, p = sim.player; p.x = 200; p.y = 300; step(sim, 1, { formKey: 'behemoth' }); step(sim, 120);
-  ex.sl = [HZ.makeSlider({ cx: 8, cy: 7, ax: 'y', len: 0, per: 360, ph: 0 }, 0)];
-  step(sim, 1, { space: true }); step(sim, SW.dive + 2); p.x = 200; p.y = 7.5 * CELL;
-  step(sim, 150, { mx: 1, my: 0 });
-  ok(p.x < 8 * CELL - p.r + 1, `the sliding wall did not block the submerged Behemoth (x ${p.x.toFixed(1)})`);
-  say(`sliding wall blocks the swim (x ${p.x.toFixed(1)} < ${8 * CELL})`);
+  // sliding wall: passed under, resolved away from on surfacing
+  {
+    const sim = arena(), ex = sim.exp, p = sim.player; p.x = 200; p.y = 300; step(sim, 1, { formKey: 'behemoth' }); step(sim, 120);
+    ex.sl = [HZ.makeSlider({ cx: 8, cy: 7, ax: 'y', len: 0, per: 360, ph: 0 }, 0)];
+    step(sim, 1, { space: true }); step(sim, SW.dive + 2); p.x = 200; p.y = 7.5 * CELL;
+    step(sim, 70, { mx: 1, my: 0 });
+    ok(p.x > 8 * CELL + 20, `the submerged Behemoth did not pass under the sliding wall (x ${p.x.toFixed(1)})`);
+    const R = HZ.slideRect(ex.sl[0]); p.x = (R.x0 + R.x1) / 2; p.y = (R.y0 + R.y1) / 2; p.vx = p.vy = 0;
+    step(sim, 1, { space: true }); step(sim, SW.rise + 3);
+    ok(p.bhSub === 0 && !HZ.circleRect(HZ.slideRect(ex.sl[0]), p.x, p.y, p.r - 0.5) && sim.grid[Math.floor(p.y / CELL)][Math.floor(p.x / CELL)] === 0, `surfaced inside the slider (${p.x.toFixed(1)}, ${p.y.toFixed(1)})`);
+    say('sliding wall: swum under, and surfacing in it moves the Behemoth clear without breaking anything');
+  }
+  // a barrel in the footprint goes off without costing a plate
+  {
+    const sim = arena(), ex = sim.exp, p = sim.player; p.x = 200; p.y = 300; step(sim, 1, { formKey: 'behemoth' }); step(sim, 120);
+    step(sim, 1, { space: true }); step(sim, SW.dive + 2); p.x = 400; p.y = 300;
+    const bar = HZ.addBarrel(sim, 400, 316, 0); sim.grid[7][10] = 1;
+    step(sim, 1, { space: true }); step(sim, SW.rise + 30);
+    ok(!bar.alive && p.bhPl === BH.PLATES && p.form === 'behemoth' && p.alive, `barrel alive ${bar.alive}, plates ${p.bhPl}`);
+    ok(sim.grid[7][10] === 0, 'wall under the barrel not broken');
+    say(`barrel in the footprint went off on surfacing and cost no plate (plates ${p.bhPl}/${BH.PLATES})`);
+  }
+  // the border, a closed shutter and the boss face still stop the swim
+  {
+    const sim = arena(), ex = sim.exp, p = sim.player; p.x = 200; p.y = 300; step(sim, 1, { formKey: 'behemoth' }); step(sim, 120);
+    for (let cy = 5; cy <= 8; cy++) sim.grid[cy][25] = 1;
+    dummy(sim, 'sentry', 300, 500);
+    ex.shut = { cells: [[25, 5], [25, 6], [25, 7], [25, 8]], side: 'R', state: 'closed', t: 0 };
+    step(sim, 1, { space: true }); step(sim, SW.dive + 2); p.x = 900; p.y = 260;
+    step(sim, 120, { mx: 1, my: 0 });
+    ok(p.x < 25 * CELL && ex.ri === 0, `swam through a closed exit (x ${p.x.toFixed(1)}, room ${ex.ri})`);
+    say(`closed shutter in the border blocks the submerged Behemoth (x ${p.x.toFixed(1)} < ${25 * CELL})`);
+    const bs = arena(); bs.exp.boss = HZ.bossInit(0); for (let cy = 1; cy < 15; cy++) for (let cx = 20; cx < 25; cx++) bs.grid[cy][cx] = 1;
+    const q = bs.player; q.x = 200; q.y = 300; step(bs, 1, { formKey: 'behemoth' }); step(bs, 120); step(bs, 1, { space: true }); step(bs, SW.dive + 2); q.x = 600; q.y = 300;
+    step(bs, 200, { mx: 1, my: 0 });
+    ok(q.x < 20 * CELL, `swam into the boss face (x ${q.x.toFixed(1)})`);
+    q.x = 20 * CELL - q.r + 1; step(bs, 1, { space: true }); step(bs, SW.rise + 3);
+    ok(q.bhSub === 0 && [1, 7, 14].every((r) => bs.grid[r][20] === 1 && bs.grid[r][22] === 1), 'surfacing at the boss face broke it');
+    say(`boss face: the swim stops at x=${q.x.toFixed(0)} (< ${20 * CELL}); surfacing against it breaks nothing`);
+  }
   // pits in Expeditions
   const pit = arena(); pit.grid[7][5] = 3; pit.player.x = 100; pit.player.y = 300; step(pit, 1, { formKey: 'behemoth' }); step(pit, 120);
   step(pit, 100, { mx: 1, my: 0 }); ok(pit.player.x < 5 * CELL, 'a pit did not stop the walking Behemoth');
@@ -594,7 +678,7 @@ for (let i = 0; i < RY.LEVELS.length; i++) {
       for (const t of sim.tanks) if (!fin(t.x) || !fin(t.y) || !fin(t.hull) || !fin(t.turret) || (t.alive && (t.x < 0 || t.y < 0 || t.x > sim.W || t.y > sim.H))) throw new Error(`${label}: bad tank ${t.type}`);
       for (const s of sim.shells) if (!fin(s.x) || !fin(s.y) || !fin(s.vx) || !fin(s.vy)) throw new Error(`${label}: bad shell`);
       if (!fin(p.bhEn) || !fin(p.x) || !fin(p.y) || !fin(p.bhX) || !fin(p.bhBreath) || (p.bhBeam && !fin(p.bhBeam.x1 + p.bhBeam.y1))) throw new Error(`${label}: non-finite player state`);
-      if (p.alive) {
+      if (p.alive && !p.bhSub) {
         const cx = Math.floor(p.x / 40), cy = Math.floor(p.y / 40), v = (cx < 1 || cy < 1 || cx > 24 || cy > 14) ? 1 : sim.grid[cy][cx];
         if (v === 1 || v === 2 || (v === 3 && !p.hover)) bad++;
       }

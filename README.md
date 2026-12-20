@@ -82,10 +82,10 @@ It has 5 shell plates, shown above it and in the HUD. A hit removes one (0.7 s o
 | Input (Behemoth) | Ability |
 | --- | --- |
 | Hold left click | Lantern Beam: the Lumen's beam rules (read from the same constants), drawn as an amber-white core in a seafoam sheath. Slow turn, movement at most 25% of the tank's speed while firing |
-| Space | Submerge (toggle): a 0.4 s dive; only a wake, shadow and bobbing lantern glow show. Immune to shells and blasts, passes under tanks, mines and pits but not walls, cannot attack. 5 s of breath, refilled in 4 s; at 0 it surfaces by itself. Surfacing erupts: about 1.7 cells kills tanks (the Warden takes 2), breaks breakables and sets off mines; about 2.5 cells swats shells |
+| Space | Submerge (toggle): a 0.4 s dive; only a wake, shadow and bobbing lantern glow show. Immune to shells and blasts, passes under tanks, mines, pits and every interior wall (solid or breakable) but not the outer border, cannot attack. 5 s of breath, refilled in 4 s; at 0 it surfaces by itself. Surfacing happens in place: every interior wall cell within about 1.1 cells of the Behemoth is destroyed (not the border, beam-proof steel, the boss face, pits or sliding walls; there it moves to the nearest floor), then it erupts: about 1.7 cells kills tanks (the Warden takes 2), breaks breakables and sets off mines; about 2.5 cells swats shells |
 | Right click | Bellow (land only): a pressure wave out to 5 cells. Stuns tanks for 2.5 s (the Warden 1 s), shatters enemy shells, detonates mines, cracks breakables and breaks those within 1.5 cells. No direct damage. 7 s cooldown |
 
-Shift is unbound. In Expeditions' Director's Cut the Lance Gate beams cost a plate, also when submerged; submerged it ignores conveyors, ice and barrels, but walls and sliding walls block it. The HUD adds the form selector, the three ability slots and the plate, beam and breath gauges with a distinct reticle. The built-in music gains a swaying bass and distant bells in Behemoth form; all sound is synthesized.
+Shift is unbound. In Expeditions' Director's Cut the Lance Gate beams cost a plate, also when submerged; submerged it ignores conveyors, ice, barrels, interior walls and sliding walls, but still cannot cross the border, a closed exit or the boss face. Barrels set off by a surfacing cost no plate. The HUD adds the form selector, the three ability slots and the plate, beam and breath gauges with a distinct reticle. The built-in music gains a swaying bass and distant bells in Behemoth form; all sound is synthesized.
 
 #### The Dragon (J)
 

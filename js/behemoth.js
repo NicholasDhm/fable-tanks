@@ -10,7 +10,7 @@
     PLATES: 5, HIT_IFRAMES: 42, REGROW: 360,
     SPEED: 0.46, ACCEL: 0.075, TURN: 0.045, FIRE_SPEED: 0.25, FIRE_TURN: 0.02, STRIDE: 34, RECOIL: 1.4,
     SWIM: { speed: 1.7, accel: 0.12, turn: 0.1, dive: 24, rise: 18, breath: 300, refill: 240, min: 40, redive: 30 },
-    BREACH: { r: 68, shells: 100, dmg: 2 },
+    BREACH: { r: 68, shells: 100, dmg: 2, foot: 44, barrelGuard: 40 },
     BELLOW: { r: 200, dur: 30, stun: 150, boss: 60, cd: 420, wall: 60 }
   };
   const SW = BH.SWIM, BR = BH.BREACH, BL = BH.BELLOW;
@@ -210,7 +210,7 @@
     if (!dx && !dy && Math.abs(p.vx) + Math.abs(p.vy) < 0.03) p.vx = p.vy = 0;
     const ox = p.x, oy = p.y;
     p.x += p.vx; p.y += p.vy;
-    X.resolveWalls(sim, p);
+    if (p.bhSub) resolveSub(sim, p); else X.resolveWalls(sim, p);
     const moved = Math.hypot(p.x - ox, p.y - oy);
     p.tread += moved;
     if (face != null) p.hull = S.turnToward(p.hull, face, turn);
@@ -218,7 +218,36 @@
     return moved;
   }
 
-  // under the surface, sliding walls still block (they ignore untouchable bodies, so push out here)
+  // submerged, only the outer ring and (in an Expedition's boss room) the boss face still block: every other wall,
+  // sliding wall, barrel, belt and ice is passed under. The ring holds the exits, shutters and the door that shuts behind you.
+  function subBlocked(sim, cx, cy) {
+    if (!X.solidCell(sim, cx, cy)) return false;
+    if (cx <= 0 || cy <= 0 || cx >= COLS - 1 || cy >= ROWS - 1) return true;
+    return !!(sim.exp && sim.exp.boss && cx * CELL >= RY.EX.BOSS.face);
+  }
+
+  function resolveSub(sim, p) {
+    for (let pass = 0; pass < 2; pass++) {
+      const cx0 = Math.floor((p.x - p.r) / CELL), cx1 = Math.floor((p.x + p.r) / CELL);
+      const cy0 = Math.floor((p.y - p.r) / CELL), cy1 = Math.floor((p.y + p.r) / CELL);
+      for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+        if (!subBlocked(sim, cx, cy)) continue;
+        const qx = clamp(p.x, cx * CELL, cx * CELL + CELL), qy = clamp(p.y, cy * CELL, cy * CELL + CELL);
+        const dx = p.x - qx, dy = p.y - qy, d = Math.hypot(dx, dy);
+        if (d >= p.r) continue;
+        if (d > 1e-6) { const k = (p.r - d) / d; p.x += dx * k; p.y += dy * k; }
+        else {
+          const l = p.x - cx * CELL, r = cx * CELL + CELL - p.x, u = p.y - cy * CELL, b = cy * CELL + CELL - p.y, m = Math.min(l, r, u, b);
+          if (m === l) p.x = cx * CELL - p.r; else if (m === r) p.x = cx * CELL + CELL + p.r;
+          else if (m === u) p.y = cy * CELL - p.r; else p.y = cy * CELL + CELL + p.r;
+        }
+      }
+    }
+    if (sim.exp) RY.Expedition.clamp(sim, p);
+    else { p.x = clamp(p.x, p.r, WPX - p.r); p.y = clamp(p.y, p.r, HPX - p.r); }
+  }
+
+  // sliding walls cannot be broken: surfacing inside one pushes out the short way
   function pushOutSliders(sim, p) {
     if (!sim.exp || !sim.exp.sl.length) return;
     const HZ = RY.Hazards;
@@ -256,7 +285,24 @@
       if (d > 1e-6) { p.x = t.x + dx / d * (min + 1); p.y = t.y + dy / d * (min + 1); } else p.x = t.x + min + 1;
     }
     X.resolveWalls(sim, p);
+    pushOutSliders(sim, p);
     settleIfNeeded(sim, p);
+  }
+
+  // every interior wall cell under the rising Behemoth goes; the border, steel, the boss face, pits and sliders stay
+  function crushFootprint(sim, p) {
+    const R = BR.foot, x = p.x, y = p.y;
+    for (let cy = Math.max(1, Math.floor((y - R) / CELL)); cy <= Math.min(ROWS - 2, Math.floor((y + R) / CELL)); cy++) {
+      for (let cx = Math.max(1, Math.floor((x - R) / CELL)); cx <= Math.min(COLS - 2, Math.floor((x + R) / CELL)); cx++) {
+        const v = sim.grid[cy][cx];
+        if (v !== TT.WALL && v !== TT.BREAK) continue;
+        if (Math.hypot(clamp(x, cx * CELL, cx * CELL + CELL) - x, clamp(y, cy * CELL, cy * CELL + CELL) - y) >= R) continue;
+        if (sim.exp && ((sim.exp.boss && cx * CELL >= RY.EX.BOSS.face) || sim.exp.proof[cy * COLS + cx])) continue;
+        sim.grid[cy][cx] = TT.FLOOR;
+        ev(sim, 'wallBreak', { cx, cy });
+        ev(sim, 'bhWallBreak', { x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, cx, cy, breakable: v === TT.BREAK });
+      }
+    }
   }
 
   function breach(sim, p, why) {
@@ -282,7 +328,10 @@
 
   function surface(sim, p, why) {
     p.bhSub = 0; p.bhSubT = 0; p.bhCdDive = SW.redive; p.vx *= 0.3; p.vy *= 0.3;
+    crushFootprint(sim, p);
     landingSpot(sim, p);
+    // barrels the breach sets off must not cost a plate
+    if (sim.exp && sim.exp.barrels.some((b) => b.alive && Math.hypot(b.x - p.x, b.y - p.y) < BR.r + RY.EX.BARREL.r)) p.iframes = Math.max(p.iframes, BR.barrelGuard);
     breach(sim, p, why);
   }
 
@@ -291,7 +340,6 @@
     const k = p.bhSub === 1 ? p.bhSubT / SW.dive : p.bhSub === 3 ? 1 - p.bhSubT / SW.rise : 1;
     const scale = BH.SPEED + (SW.speed - BH.SPEED) * clamp(k, 0, 1);
     walk(sim, p, dx, dy, scale, SW.accel, SW.turn);
-    pushOutSliders(sim, p);
     if (p.bhSub === 1 && p.bhSubT >= SW.dive) { p.bhSub = 2; p.bhSubT = 0; }
     else if (p.bhSub === 2) {
       if (inp.space) rise(sim, p, 'space');
