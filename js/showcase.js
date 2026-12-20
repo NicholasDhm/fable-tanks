@@ -27,14 +27,15 @@
     warden: ['Boss: three hits, mines, fast shells.', ['Its shells are fast and bank off walls; it lays mines.', 'Its hit points show as pips above it. Keep moving and land three hits.']],
     echo: ['Its halo shell ricochets for ever.', ['Only a tank or another shell stops it, and it can return for its owner.', 'Shoot the shell down before it comes round again.']],
     phantom: ['Invisible apart from its tread marks.', ['It shows itself for a moment every few seconds, and whenever it fires.', 'Follow the marks and shoot where it is going. It can be hit while hidden.']],
-    rocketeer: ['Slow rocket with a wide blast.', ['The rocket does not ricochet but is hard to graze past.', 'Move out of its line, then shoot while it reloads.']],
+    rocketeer: ['Fast rocket that bursts where it hits.', ['The rocket does not ricochet; on any impact it bursts about one cell around, walls unharmed.', 'Do not wait against a wall in its line: step well clear, then shoot while it reloads.']],
     rattler: ['Spins up, then sprays bullets.', ['The spin-up gives you about half a second of warning.', 'Any shell of yours cancels a bullet. Stay behind cover during the burst.']],
     janus: ['Fires front and back at once.', ['It holds fire when the rear shot would come back at it.', 'Stand where only one barrel can reach you.']],
     hound: ['Homing missile with a limited turn.', ['The missile curves after you but cannot turn sharply.', 'Shoot it down, put a wall between you, or out-turn it.']],
     skater: ['Dashes out of the way of a shell.', ['It has a limited number of dashes; one returns every 4 seconds.', 'Fire repeatedly until the dashes run out.']],
     mirage: ['Splits into harmless decoys.', ['A hit on a clone removes only that clone.', 'A hit on the real one removes them all.']],
-    tosser: ['Lobs mines that land near your path.', ['A marker shows where the mine will land; it arms after a second.', 'At most three are out at once: stay clear of the landing marks.']],
+    tosser: ['Lobs mines that land near your path.', ['A marker shows where the mine will land; it arms after a second.', 'Level 2 mines bounce once to a second marked spot; level 3 throws three at once.', 'Stay clear of every mark while the mines are in the air.']],
     quartermaster: ['Shoots and lays mines at chokepoints.', ['It keeps clear of its own mines.', 'Do not squeeze through gaps it has just passed.']],
+    fable: ['Reads every shell and slips between them.', ['It traces each shell along its ricochets and drives where none will reach it.', 'Its own gun is an ordinary one-ricochet shell.', 'Pin it in a corner and fire a quick volley: with nowhere left to go, it falls.']],
     colossus: ['Armoured giant: missile, jump, grapple.', ['Three armour pips regrow over time.', 'Its missile and shockwave never hurt you.']],
     lumen: ['A bird of light: lance, dash, starfall.', ['Energy powers every ability and empties quickly.', 'Its aura deflects shells while the energy lasts.']],
     wyrm: ['Paper serpent: whip, burrow, sinkhole.', ['Eight body segments are its health.', 'Burrowed, it passes under walls and cannot be hit.']],
@@ -124,8 +125,14 @@
       if (JSON.stringify(a[k]) === JSON.stringify(b[k]) || a[k] === undefined && b[k] === undefined) continue;
       out.push(PRETTY[k] + ': ' + fmtv(k, a[k] === undefined ? 0 : a[k]) + ' to ' + fmtv(k, b[k]));
     }
+    if (LVX[e.type]) out.push(...LVX[e.type](lvl, a, b));
     return out;
   }
+  // what a level changes that is not a plain stat
+  const LVX = {
+    tosser: (l, a, b) => [b.fan > (a.fan || 1) ? `Throws a fan of ${b.fan} mines across your path, each bouncing once.` : '', b.bounce && !a.bounce ? 'Each mine bounces once: it lands on the first mark, hops along your path and arms on the second. Both marks show while it flies.' : ''].filter(Boolean),
+    fable: () => ['Its dodging is already exact prediction, so the level dodging bonus does not apply.']
+  };
 
   // ---------- forms: registered ability slots ----------
   function formSlots(f, sim) {
@@ -221,9 +228,12 @@
     }
     this.caption = cur;
   };
+  // also dips around each `cuts` tick, where a scenario moves its units for a second beat
   Demo.prototype.fade = function () {
     const L = this.scen.loop, t = this.t;
-    return t < FADE ? 1 - t / FADE : t > L - FADE ? (t - (L - FADE)) / FADE : 0;
+    let f = t < FADE ? 1 - t / FADE : t > L - FADE ? (t - (L - FADE)) / FADE : 0;
+    for (const k of this.scen.cuts || []) f = Math.max(f, 1 - Math.abs(t - k) / (FADE / 2));
+    return f;
   };
   Demo.prototype.step = function () {
     const sc = this.scen, c = this.c, sim = this.sim;

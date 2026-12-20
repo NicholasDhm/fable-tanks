@@ -35,6 +35,11 @@
       case 'e2pop': tone(B, 'sine', 1500, t, 0.05, 0.09, { slide: 700 }); break;
       case 'e2lob': tone(B, 'sine', 300, t, 0.7, 0.18, { slide: 1100, attack: 0.08 }); noise(B, t, 0.1, 0.14, { freq: 700 }); break;
       case 'e2lobLand': noise(B, t, 0.18, 0.3, { freq: 600, freqEnd: 100 }); tone(B, 'sine', 90, t, 0.2, 0.4, { slide: 40 }); tone(B, 'triangle', 1500, t + 0.05, 0.12, 0.08); break;
+      case 'e2lobHop': tone(B, 'sine', 420, t, 0.16, 0.09, { slide: 820 }); noise(B, t, 0.05, 0.12, { freq: 900 }); break;
+      case 'e2rocketBoom':
+        noise(B, t, 0.05, 0.42, { type: 'highpass', freq: 2800 }); noise(B, t, 0.2, 0.42, { type: 'bandpass', freq: 1800, freqEnd: 260 });
+        tone(B, 'triangle', 150, t, 0.16, 0.42, { slide: 45 }); tone(B, 'square', 640, t + 0.01, 0.05, 0.06, { slide: 220, lp: 2400 });
+        break;
       case 'e2charge': tone(B, 'sine', 1200, t, 0.1, 0.08, { slide: 1800 }); break;
       default: break;
     }

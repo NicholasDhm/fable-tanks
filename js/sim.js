@@ -275,7 +275,7 @@
   }
 
   function explode(sim, x, y, radius, o) {
-    sim.events.push({ type: 'explosion', x, y, radius, small: !!o.small });
+    sim.events.push({ type: o.fx || 'explosion', x, y, radius, small: !!o.small });
     if (sim.exp) RY.Expedition.onExplode(sim, x, y, radius, o);
     for (const t of sim.tanks) {
       if (!t.alive) continue;

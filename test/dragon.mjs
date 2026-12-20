@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const mem = new Map();
 const ctx = vm.createContext({ console, Math, localStorage: { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) } });
-for (const f of ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'enemies2', 'form_colossus', 'lumen', 'wyrm', 'dragon', 'form_lumen', 'form_wyrm', 'form_dragon', 'survival', 'rooms', 'hazards', 'expedition']) {
+for (const f of ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'enemies2', 'fable', 'form_colossus', 'lumen', 'wyrm', 'dragon', 'form_lumen', 'form_wyrm', 'form_dragon', 'survival', 'rooms', 'hazards', 'expedition']) {
   vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
 }
 const RY = ctx.RY, S = RY.Sim, X = S.x, E = RY.Expedition, HZ = RY.Hazards, D = RY.Dragon, DG = RY.DG, LU = RY.LU, DC = RY.DC, C = RY.CFG, V = RY.Survival;

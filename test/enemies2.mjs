@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const vt = { now: 0, timers: [] };
 const ctx = vm.createContext({ console, Math, JSON, Date, setTimeout: (fn, ms) => { vt.timers.push({ at: vt.now + (ms || 0), fn }); return vt.timers.length; } });
-for (const f of ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'enemies2', 'form_colossus', 'lumen', 'form_lumen', 'survival', 'net', 'coop', 'render', 'render_enemies2']) {
+for (const f of ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'enemies2', 'fable', 'form_colossus', 'lumen', 'form_lumen', 'survival', 'net', 'coop', 'render', 'render_enemies2']) {
   vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
 }
 const RY = ctx.RY, S = RY.Sim, E = RY.Enemies2, K = RY.E2, C = RY.CFG, CELL = C.CELL, V = RY.Survival, N = RY.Net, CN = RY.CoopNet;
@@ -246,7 +246,29 @@ say('== Rocketeer ==');
   // does it kill the player in one hit and does it fire only one at a time
   const w = arena(3), r = add(w, 'rocketeer', 500, 300, 1); let n = 0; for (let k = 0; k < 4; k++) { r.cool = 0; if (S.fireWeapon(w, r, 0)) n++; }
   ok(n === 1, 'Rocketeer fired more than one rocket at a time');
-  say(`rocketeer: shell speed ${d.shellSpeed} (fastest old ${fastest}), radius ${K.ROCKET.rad}, never ricochets, one at a time`);
+  // the rocket bursts against a breakable wall (column 20) 30 px past a player hugging it: the blast kills, the wall stays
+  const T = C.TILE;
+  const wallShot = (py) => {
+    const w = arena(3); for (let y = 1; y < 15; y++) w.grid[y][20] = T.WALL; w.grid[7][20] = T.BREAK;
+    w.player.x = 20 * CELL - w.player.r - 1; w.player.y = py;
+    const r = add(w, 'rocketeer', 300, 300, 1); S.fireWeapon(w, r, 0);
+    const before = JSON.stringify(w.grid); let booms = [], breaks = 0, hitWall = false, k;
+    for (k = 0; k < 120 && !booms.length; k++) { S.step(w, {}); booms = evs(w, 'e2rocketBoom'); breaks += evs(w, 'wallBreak').length; }
+    const b = booms[0];
+    if (b) hitWall = b.x > 20 * CELL - 20 && Math.abs(b.y - 300) < 15;
+    return { b, hitWall, alive: w.player.alive, breaks, same: JSON.stringify(w.grid) === before, dist: b ? Math.hypot(w.player.x - b.x, w.player.y - b.y) : -1 };
+  };
+  const near = wallShot(330), far = wallShot(300 + 2 * CELL);
+  ok(near.b && near.hitWall && near.b.radius === K.ROCKET.boom && near.b.radius === 40, `rocket burst on the wall with radius ${near.b && near.b.radius}`);
+  ok(!near.alive, `player 30 px off the rocket line against the wall survived the blast (${near.dist.toFixed(1)} px)`);
+  ok(far.b && far.hitWall && far.alive, `player two cells along the wall died (${far.dist.toFixed(1)} px)`);
+  ok(near.breaks === 0 && far.breaks === 0 && near.same && far.same, 'rocket blast broke a wall');
+  // a direct hit still bursts, and a shell meeting a rocket sets it off
+  { const w = arena(3), tg = add(w, 'sentry', 700, 300, 1), r = add(w, 'rocketeer', 300, 300, 1); S.fireWeapon(w, r, 0); let k; for (k = 0; k < 120 && tg.alive; k++) S.step(w, {}); ok(!tg.alive && w.events.some((e) => e.type === 'e2rocketBoom'), 'rocket hit on a tank without a burst'); }
+  { const w = arena(3), r = add(w, 'rocketeer', 300, 300, 1); S.fireWeapon(w, r, 0); pshell(w, { x: 700, y: 300, ang: Math.PI });
+    let boomed = 0; for (let k = 0; k < 90; k++) { S.step(w, {}); boomed += evs(w, 'e2rocketBoom').length; }
+    ok(boomed === 1 && w.shells.every((s) => !s.alive || s.kind !== 'rocket') && !w.shells.some((s) => s.alive && s.team === 'p'), `shell meeting a rocket: ${boomed} bursts`); }
+  say(`rocketeer: shell speed ${d.shellSpeed} (fastest old ${fastest}), radius ${K.ROCKET.rad}, never ricochets, one at a time; burst radius ${K.ROCKET.boom}: kills at ${near.dist.toFixed(0)} px from the impact, spares at ${far.dist.toFixed(0)} px, no wall broken`);
 }
 
 say('== Rattler ==');
@@ -524,8 +546,61 @@ say('== Tosser ==');
   const lt = add(w, 'tosser', 200, 300, 1, true); let peak = 0, lobs = 0;
   for (let k = 0; k < 3000; k++) { w.player.x = 900 + Math.sin(k / 30) * 40; S.step(w, {}); lobs += evs(w, 'e2lob').length; peak = Math.max(peak, S.liveMines(w, lt) + (w.lobs || []).filter((l) => l.owner === lt.id).length); }
   ok(peak === 3 && lobs >= 3 && S.liveMines(w, lt) <= 3, `tosser peak ${peak} live mines+lobs, ${lobs} lobs`);
-  // a lob lands near the player's path
   say(`tosser: mine lands exactly on the marker after ${dur} ticks, safe until it arms at ${C.MINE.arm}, cap ${peak} (${lobs} lobs in 50 s)`);
+  ok(E.defFor('tosser', 1).bounce === 0 && E.defFor('tosser', 1).fan === 1 && E.defFor('tosser', 1).maxMines === 3, 'Tosser L1 changed');
+  ok(E.defFor('tosser', 2).bounce === 1 && E.defFor('tosser', 2).fan === 1 && E.defFor('tosser', 2).maxMines === 3, 'Tosser L2: one bounce, cap 3');
+  ok(E.defFor('tosser', 3).bounce === 1 && E.defFor('tosser', 3).fan === 3 && E.defFor('tosser', 3).maxMines === 6, 'Tosser L3: fan of 3, cap 6');
+  // L2: lands on the first marker, hops along the player's heading to the second, and only arms there
+  {
+    const w = arena(2, false); w.player.x = 900; w.player.y = 520;
+    const t2 = add(w, 'tosser', 200, 300, 2);
+    E.lobMine(w, t2, { x: 600, y: 400, ux: 1, uy: 0 });
+    const l = Object.assign({}, w.lobs[0]);
+    ok(w.lobs.length === 1 && l.bx === 600 + K.TOSSER.hopDist && l.by === 400, `bounce target (${l.bx}, ${l.by})`);
+    let hop = null, hopTick = -1, land = null, landTick = -1;
+    for (let k = 1; k <= K.TOSSER.flight + K.TOSSER.hop + 5; k++) {
+      S.step(w, {});
+      const h = evs(w, 'e2lobHop')[0], e = evs(w, 'e2lobLand')[0];
+      if (h && !hop) { hop = h; hopTick = k; ok(w.mines.length === 0, 'mine laid at the first touch'); }
+      if (e && !land) { land = e; landTick = k; }
+    }
+    ok(hop && hop.x === 600 && hop.y === 400 && hop.tx === l.bx && Math.abs(hopTick - K.TOSSER.flight) <= 1, `first touch at tick ${hopTick} on the first marker`);
+    ok(land && land.x === l.bx && land.y === l.by && Math.abs(landTick - K.TOSSER.flight - K.TOSSER.hop) <= 1, `landed at tick ${landTick} on the second marker`);
+    ok(w.mines.length === 1 && w.mines[0].x === l.bx && w.mines[0].y === l.by && w.mines[0].age <= 6, 'one mine, at the second spot');
+    // the bounce spot is never inside a wall
+    const v = arena(2, false); for (let y = 1; y < 15; y++) v.grid[y][16] = C.TILE.WALL;
+    const t3 = add(v, 'tosser', 200, 300, 2); E.lobMine(v, t3, { x: 600, y: 400, ux: 1, uy: 0 });
+    ok(!S.x.solidCell(v, Math.floor(v.lobs[0].bx / CELL), Math.floor(v.lobs[0].by / CELL)), 'bounce spot inside a wall');
+  }
+  // L3: three lobs across the heading, each bouncing; the live AI keeps mines+lobs within 6
+  {
+    const w = arena(2, false); w.player.x = 900; w.player.y = 520;
+    const t3 = add(w, 'tosser', 200, 300, 3);
+    E.lobMine(w, t3, { x: 600, y: 400, ux: 1, uy: 0 });
+    const ys = w.lobs.map((l) => l.ty).sort((a, b) => a - b);
+    ok(w.lobs.length === 3 && w.lobs.every((l) => l.tx === 600 && l.bx != null) && ys[1] === 400 && ys[2] - ys[1] === K.TOSSER.spread && ys[1] - ys[0] === K.TOSSER.spread, `fan of ${w.lobs.length}: ${ys}`);
+    ok(evs(w, 'e2lob').length === 1 && evs(w, 'e2lob')[0].n === 3, 'one throw event for the fan');
+    run(w, K.TOSSER.flight + K.TOSSER.hop + 3);
+    ok(w.mines.length === 3 && w.mines.every((m) => m.x === 600 + K.TOSSER.hopDist), 'the fan did not land three mines at the bounce spots');
+    for (const lv of [2, 3]) {
+      const v = arena(6, true); v.player.x = 900; v.player.y = 520;
+      const lt = add(v, 'tosser', 200, 300, lv, true); let pk = 0, throws = 0, fans = 0;
+      for (let k = 0; k < 3000; k++) { v.player.x = 900 + Math.sin(k / 30) * 40; v.player.y = 520 + Math.cos(k / 45) * 30; S.step(v, {}); for (const e of evs(v, 'e2lob')) { throws++; if (e.n === 3) fans++; } pk = Math.max(pk, S.liveMines(v, lt) + (v.lobs || []).filter((l) => l.owner === lt.id).length); }
+      const cap = K.TOSSER.mines[lv - 1];
+      ok(pk <= cap && pk >= (lv === 3 ? 6 : 3) && throws >= 2 && (lv === 2 || fans === throws), `tosser L${lv} peak ${pk} (cap ${cap}), ${throws} throws, ${fans} fans`);
+      say(`tosser L${lv}: peak ${pk} live mines+lobs (cap ${cap}), ${throws} throws in 50 s`);
+    }
+  }
+  // lobs keep their bounce through a co-op snapshot
+  {
+    const w = arena(2, false); const t2 = add(w, 'tosser', 200, 300, 3);
+    E.lobMine(w, t2, { x: 600, y: 400, ux: 0, uy: 1 }); run(w, 3);
+    const snap = CN.decSnap(JSON.parse(JSON.stringify(CN.encSnap(w, 1, 0))));
+    ok(snap.lobs.length === 3 && snap.lobs.every((l, i) => l.bx === Math.round(w.lobs[i].bx) && l.by === Math.round(w.lobs[i].by) && l.hop === 0 && l.tx === Math.round(w.lobs[i].tx)), 'bounce targets lost in the snapshot');
+    run(w, K.TOSSER.flight);
+    const s2 = CN.decSnap(JSON.parse(JSON.stringify(CN.encSnap(w, 1, 0))));
+    ok(s2.lobs.length === 3 && s2.lobs.every((l) => l.hop === 1 && l.bx == null), 'hop state lost in the snapshot');
+  }
 }
 
 say('== Quartermaster ==');
@@ -548,6 +623,106 @@ say('== Quartermaster ==');
   ok(crossed === 0, `Quartermaster stood on its own mine for ${crossed} ticks`);
   ok(maxLive <= 3, `Quartermaster live mines peaked at ${maxLive}`);
   say(`quartermaster: ${shots} shells and ${mines} mines over 6 x 60 s, max ${maxLive} live, stood on its own mine ${crossed} ticks; ${killedSelf} of 6 runs ended with it caught in a blast or ricochet of its own making (same as the ricocheting old types)`);
+}
+
+say('== Fable Tank ==');
+{
+  const d = RY.TANKS.fable, dr = RY.TANKS.drifter, FB = K.FABLE;
+  ok(d && d.e2 && C.LEGEND.A === 'fable' && !Object.values(RY.TANKS).some((o) => o !== d && o.color === d.color), 'Fable Tank roster entry / legend letter / unique colour');
+  ok(d.shellSpeed === dr.shellSpeed && d.ric === dr.ric && d.fireKind === dr.fireKind && d.maxShells === 2 && d.speed === RY.TANKS.twin.speed, `Fable shell ${d.shellSpeed}/${d.ric} vs Drifter ${dr.shellSpeed}/${dr.ric}`);
+  { const w = arena(3), f = add(w, 'fable', 300, 300, 1); S.fireWeapon(w, f, 0); const s = w.shells[0];
+    ok(s && s.kind === 'basic' && !s.x2 && s.speed === dr.shellSpeed && s.ric === dr.ric, 'Fable L1 shell is not an ordinary shell'); }
+  for (const lv of [2, 3]) { const a = E.defFor('fable', lv), b = E.defFor('drifter', lv); ok(a.dodge === d.dodge && a.cooldown === Math.round(d.cooldown * K.LEVEL.reload[lv - 1]) && a.ric === b.ric, `Fable L${lv} levels: generic reload/ricochet, no dodge bonus`); }
+  const T = C.TILE;
+  // a field with the player firing aimed single shots (with lead) from a ring of angles; the Fable may not fire back
+  const duel = (seed, ang, shots, gap) => {
+    const w = arena(seed, true); w.anchor.x = 60; w.anchor.y = 580;
+    const f = add(w, 'fable', 520, 300, 1, true); f.cool = 1e9;
+    w.player.x = 520 + Math.cos(ang) * 260; w.player.y = 300 + Math.sin(ang) * 260;
+    let fired = 0;
+    for (let k = 0; k < shots * gap + 120 && f.alive; k++) {
+      const p = w.player, tl = Math.hypot(f.x - p.x, f.y - p.y) / RY.TANKS.player.shellSpeed;
+      const fire = k % gap === 0 && fired < shots && S.rayCast(w, p, Math.atan2(f.y - p.y, f.x - p.x), 1).hit === f;
+      if (fire) fired++;
+      S.step(w, { ax: f.x + f.vx * tl, ay: f.y + f.vy * tl, fire }); f.cool = 1e9;
+    }
+    return { alive: f.alive, fired };
+  };
+  let lived = 0, total = 0, shotsAll = 0;
+  for (let i = 0; i < 8; i++) for (const seed of [1, 2]) { const r = duel(seed, i * Math.PI / 4, 4, 45); total++; shotsAll += r.fired; if (r.alive) lived++; }
+  ok(lived === total && shotsAll >= total * 3, `Fable survived ${lived}/${total} duels of single aimed shots (${shotsAll} shots)`);
+  // a drifter in its place dies to the same fire
+  { let died = 0; for (let i = 0; i < 4; i++) { const w = arena(1, true), f = add(w, 'drifter', 520, 300, 1, true); w.player.x = 520 + Math.cos(i * 1.57) * 260; w.player.y = 300 + Math.sin(i * 1.57) * 260; for (let k = 0; k < 300 && f.alive; k++) { f.cool = 1e9; S.step(w, { ax: f.x, ay: f.y, fire: k % 45 === 0 }); } if (!f.alive) died++; } ok(died >= 3, `a Drifter under the same fire died ${died}/4`); }
+  // a ricochet shot: reflected off the top wall into the Fable; a frozen one dies to it, the live one steps aside
+  const bank = (live) => {
+    const w = arena(4, true); const f = add(w, 'fable', 600, 200, 1, live); f.cool = 1e9;
+    w.player.x = 200; w.player.y = 520;
+    const top = CELL + 5.5, mx = 600, my = 2 * top - 200, ang = Math.atan2(my - 200, mx - 300);
+    pshell(w, { x: 300, y: 200, ang, speed: RY.TANKS.player.shellSpeed, ric: 1 });
+    let bounced = 0; for (let k = 0; k < 200 && f.alive; k++) { S.step(w, {}); bounced += evs(w, 'ricochet').length; f.cool = 1e9; }
+    return { alive: f.alive, bounced };
+  };
+  const bf = bank(false), bl = bank(true);
+  ok(!bf.alive && bf.bounced >= 1, `the bank shot misses a frozen tank (bounced ${bf.bounced})`);
+  ok(bl.alive, 'Fable did not dodge a ricochet shot');
+  // cornered: a closed 14x8 room, the Fable in the top-right corner, the player 147 px away firing at the real reload
+  const corner = (seed, shots) => {
+    const w = S.create(0, { seed, invulnerable: true }); w.tanks.length = 1; w.shells = []; w.mines = [];
+    for (let y = 1; y < 15; y++) for (let x = 1; x < 25; x++) w.grid[y][x] = x > 14 || y > 8 ? T.WALL : T.FLOOR;
+    const a = S.addTank(w, 'sentry', 100, 300, 'e'); a.frozen = true;
+    const f = add(w, 'fable', 580, 60, 1, true); f.cool = 1e9;
+    w.player.x = 580 - 104; w.player.y = 164;
+    let fired = 0, k;
+    for (k = 0; k < 240 && f.alive; k++) {
+      const p = w.player, tl = Math.hypot(f.x - p.x, f.y - p.y) / RY.TANKS.player.shellSpeed * 0.5;
+      const fire = fired < shots && p.cool <= 0; if (fire) fired++;
+      S.step(w, { ax: f.x + f.vx * tl, ay: f.y + f.vy * tl, fire }); f.cool = 1e9;
+    }
+    return { alive: f.alive, k, fired };
+  };
+  let cDead = 0, cOne = 0; const cWhen = [];
+  for (let seed = 1; seed <= 6; seed++) { const r = corner(seed, 5); if (!r.alive) { cDead++; cWhen.push(r.k); } if (corner(seed, 1).alive) cOne++; }
+  ok(cDead === 6, `cornered Fable survived a five-shell volley (${cDead}/6 died)`);
+  ok(cOne === 6, `cornered Fable died to a single shell (${cOne}/6 lived)`);
+  // pits and mines: under fire in a field of pits and the player's armed mines, it never stands on a pit and never sets a mine off
+  let onPit = 0, mineKills = 0, pitRuns = 0;
+  for (const seed of [1, 2, 3]) {
+    const w = arena(seed, true);
+    for (const [x, y] of [[10, 5], [11, 5], [12, 5], [13, 9], [14, 9], [9, 8], [15, 6], [12, 10], [16, 8]]) w.grid[y][x] = T.PIT;
+    for (const [x, y] of [[420, 300], [620, 260], [540, 420]]) w.mines.push({ id: w.nextId++, x, y, owner: w.player.id, team: 'p', age: C.MINE.arm, alive: true, nextBeep: 999 });
+    const f = add(w, 'fable', 500, 330, 1, true); f.cool = 1e9; pitRuns++;
+    for (let k = 0; k < 1200 && f.alive; k++) {
+      const p = w.player, tl = Math.hypot(f.x - p.x, f.y - p.y) / RY.TANKS.player.shellSpeed;
+      S.step(w, { mx: Math.sin(k / 50), my: Math.cos(k / 70), ax: f.x + f.vx * tl, ay: f.y + f.vy * tl, fire: k % 40 === 0 }); f.cool = 1e9;
+      if (w.grid[Math.floor(f.y / CELL)][Math.floor(f.x / CELL)] === T.PIT) onPit++;
+      if (!f.alive && w.via && w.via.k === 'mine') mineKills++;
+    }
+  }
+  ok(onPit === 0, `Fable stood on a pit for ${onPit} ticks`);
+  ok(mineKills === 0, `Fable died in a mine blast ${mineKills} times`);
+  // deterministic for a fixed seed
+  const trail = (seed) => { const w = arena(seed, true); const f = add(w, 'fable', 520, 300, 1, true); const out = []; for (let k = 0; k < 600; k++) { S.step(w, { mx: Math.sin(k / 40), my: Math.cos(k / 60), ax: f.x, ay: f.y, fire: k % 30 === 0 }); out.push(f.x.toFixed(3), f.y.toFixed(3), f.alive ? 1 : 0); } return out.join(','); };
+  ok(trail(7) === trail(7), 'Fable not deterministic for a fixed seed');
+  // cost: four Fables against shells in flight, time per tick against four Drifters
+  const cost = (type) => {
+    const w = arena(5, true); const fs = [];
+    for (const [x, y] of [[400, 200], [700, 200], [400, 420], [700, 420]]) { const f = add(w, type, x, y, 1, true); fs.push(f); }
+    const times = []; let maxShells = 0;
+    for (let k = 0; k < 900; k++) {
+      for (const f of fs) f.cool = 1e9;
+      const live = fs.filter((f) => f.alive); const tg = live[k % Math.max(1, live.length)] || w.player;
+      const t0 = performance.now();
+      S.step(w, { mx: Math.sin(k / 50), my: Math.cos(k / 70), ax: tg.x, ay: tg.y, fire: k % 13 === 0 });
+      times.push(performance.now() - t0); maxShells = Math.max(maxShells, w.shells.length);
+    }
+    const avg = times.slice(60).reduce((a, b) => a + b, 0) / (times.length - 60);
+    return { avg, p99: pct(times.slice(60), 0.99), maxShells, alive: fs.filter((f) => f.alive).length };
+  };
+  cost('fable');
+  const cf = cost('fable'), cd = cost('drifter');
+  ok(cf.avg < 4 && cf.maxShells >= 5, `four Fables cost ${cf.avg.toFixed(3)} ms per tick (max ${cf.maxShells} shells)`);
+  say(`fable: ${lived}/${total} duels of single aimed shots survived (${shotsAll} shots, 8 angles); bank shot dodged (a frozen tank dies to it); cornered: dies to five shells ${cDead}/6 (ticks ${cWhen.join(',')}), lives through one ${cOne}/6; ${pitRuns} runs over pits and mines: ${onPit} pit ticks, ${mineKills} mine deaths`);
+  say(`fable cost: four Fables ${cf.avg.toFixed(3)} ms/tick avg, p99 ${cf.p99.toFixed(3)} ms (up to ${cf.maxShells} shells, ${cf.alive}/4 alive at the end); four Drifters ${cd.avg.toFixed(3)} ms/tick; horizon ${FB.horizon}, replan every ${FB.every}, ${FB.dirs} headings`);
 }
 
 // ====================================================================================
@@ -662,8 +837,9 @@ say('== Survival: waves 1-10 identical, new types after their unlock waves ==');
   }
   const bad = NEW.filter((t) => first[t] !== V.UNLOCK[t]);
   ok(bad.length === 0 && NEW.every((t) => V.UNLOCK[t] > 12), `new types first appear off their unlock waves: ${bad.map((t) => t + ':' + first[t] + '/' + V.UNLOCK[t])}`);
+  ok(V.UNLOCK.fable === 24 && first.fable === 24 && V.COST.fable && V.SCRAP.fable, `Fable Tank first appears at wave ${first.fable} (unlock ${V.UNLOCK.fable})`);
   ok(firstL[2] > 12 && firstL[3] > firstL[2] && firstL[3] >= 19, `levels 2/3 first appear at waves ${firstL[2]}/${firstL[3]}`);
-  say(`5 seeds x waves 1-10: ${same}/50 plans identical to the pre-change generator; unlock waves ${NEW.map((t) => t + '@' + first[t]).join(' ')}; level 2 from wave ${firstL[2]}, level 3 from wave ${firstL[3]}`);
+  say(`5 seeds x waves 1-10: ${same}/50 plans identical to the pre-change generator; unlock waves ${NEW.concat('fable').map((t) => t + '@' + first[t]).join(' ')}; level 2 from wave ${firstL[2]}, level 3 from wave ${firstL[3]}`);
   // a real survival wave with new types: no exceptions, Mirage stays whole while its portal is open
   let errs = 0; const spawned = new Set();
   for (const wv of [14, 20, 22, 26]) {

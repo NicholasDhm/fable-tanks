@@ -122,7 +122,7 @@ Rules: the host is Player 1 (coral tank), the guest Player 2 (sky blue). Same co
 
 **Co-op Survival.** Both players fight the waves of the chosen arena. Waves are 40% bigger (`RY.COOP.SV_SCALE` in `config.js`, one number, applied to the wave budget and the concurrent-enemy cap). Scraps and combo are per player and credited to whoever got the kill; the team score (wave bonuses included) is the sum. Between waves each player picks one upgrade from their own offer of three; the next wave starts when both have picked, or after a 25 s countdown (`RY.COOP.CARD_T`) shown to both, and a player who did not pick gets nothing that wave. A player who is down returns at the start of the next wave; the run ends when both are down in the same wave. Results go to a separate co-op top 5 per arena (`ry_svco_<arena>`, entries `{score, wave, date, p: [P1 score, P2 score]}`), written by each side to its own browser; the solo boards are untouched.
 
-How it connects: the browsers talk directly (WebRTC data channels, STUN `stun.l.google.com:19302`, no relay server). To find each other with only the short code, both briefly use the free public PeerJS signalling server (`0.peerjs.com`); only the room code and WebRTC connection data are sent, and the signalling socket is closed once the direct connection is open. Some strict networks (corporate, some campus or mobile carriers, symmetric NAT) block direct connections; if "Connection failed" appears, try another network, such as a phone hotspot. The host runs the game; the guest sends its controls and draws the host's state about 100 ms behind, with its own tank predicted locally. State snapshots (30 Hz) use the unreliable channel; events, room changes, the shop and phase changes use the reliable one. Every mission, room and run carries an epoch, and snapshots from an earlier one are dropped. The protocol is version 3: a host and guest on different versions refuse each other with a message asking both to reload.
+How it connects: the browsers talk directly (WebRTC data channels, STUN `stun.l.google.com:19302`, no relay server). To find each other with only the short code, both briefly use the free public PeerJS signalling server (`0.peerjs.com`); only the room code and WebRTC connection data are sent, and the signalling socket is closed once the direct connection is open. Some strict networks (corporate, some campus or mobile carriers, symmetric NAT) block direct connections; if "Connection failed" appears, try another network, such as a phone hotspot. The host runs the game; the guest sends its controls and draws the host's state about 100 ms behind, with its own tank predicted locally. State snapshots (30 Hz) use the unreliable channel; events, room changes, the shop and phase changes use the reliable one. Every mission, room and run carries an epoch, and snapshots from an earlier one are dropped. The protocol is version 4: a host and guest on different versions refuse each other with a message asking both to reload.
 
 ## Expeditions
 
@@ -152,16 +152,17 @@ Pause with P / Esc, Q quits to the menu. Code: `rooms.js` (data), `hazards.js` (
 | Warden | boss, 3 hit points, mines, 2-ricochet fast shells |
 | Echo | indigo, halo shells that ricochet forever; only a tank or another shell stops them, and they come back for their owner too (2 live shells) |
 | Phantom | pale paper ghost, invisible except for its tread marks; shows itself for a moment every 5 s and whenever it fires, and as a faint outline when you are close; still hittable while hidden |
-| Rocketeer | magenta, large and slow to reload; a fast rocket with a wide hit radius, no ricochet |
+| Rocketeer | magenta, large and slow to reload; a fast rocket with a wide hit radius, no ricochet. It bursts on any end (a wall, a tank or a shell) in a small blast (40 px) that kills a tank hugging the wall it hits; the blast never breaks walls |
 | Rattler | brown, spins its barrel up for half a second, then sprays 10-14 small bullets with a spread; any shell cancels a bullet |
 | Janus | black and white, two barrels: every shot also leaves out the back. It waits or repositions when the return path would cross itself (it misjudges about 1 time in 6 at level 1) |
 | Hound | green, fires a homing missile with a limited turn rate; shoot it down, put cover between you, or out-turn it |
 | Skater | yellow on runners, dashes sideways away from a shell that would hit it; two charges, one comes back every 4 s |
 | Mirage | rose crystal, splits into two decoys that fire harmless shells; a real hit on the right one removes all of them. The clones draw a lighter shadow |
-| Tosser | steel blue, lobs mines that land near your path (a marker shows the spot) and arm after 1 s; at most 3 out |
+| Tosser | steel blue, lobs mines that land near your path (a marker shows the spot) and arm after 1 s; at most 3 out. Level 2: the mine bounces once, 64 px further along your path, and arms there (both spots are marked). Level 3: a fan of three bouncing mines 46 px apart, at most 6 out |
 | Quartermaster | olive, shoots and lays mines at chokepoints and behind you, and keeps clear of its own |
+| Fable Tank | ivory paper hull with ink treads, a gold foil stripe and a folded-page pennant; an ordinary shell (like a Drifter's), but it reads every shell in flight, ricochets included, and mine blasts about 1.7 s ahead and drives the line none of them reach, away from mines and pits. A faint dotted line marks the path it has read. Single shots almost never land; corner it and send a volley |
 
-Tank levels: every type can appear at level 1 (plain), level 2 (brass trim and a chevron: hardened shells that your shells cannot cancel, about 20% faster reload) and level 3 (gold trim and two chevrons: also +1 ricochet where the type ricochets, faster shells, better aim and dodging, and a type extra: Hound 2 missiles, Rattler longer burst, Skater 3 charges, Mirage 3 clones, Echo 3 live shells, Quartermaster 5 mines). Hardened shells show a steel ring.
+Tank levels: every type can appear at level 1 (plain), level 2 (brass trim and a chevron: hardened shells that your shells cannot cancel, about 20% faster reload) and level 3 (gold trim and two chevrons: also +1 ricochet where the type ricochets, faster shells, better aim and dodging, and a type extra: Hound 2 missiles, Rattler longer burst, Skater 3 charges, Mirage 3 clones, Echo 3 live shells, Quartermaster 5 mines, Tosser bouncing fan of three). The Fable Tank's dodging is already exact prediction, so the level dodging bonus does not apply to it. Hardened shells show a steel ring.
 
 50 missions in 8 districts; missions 6, 12, 18 and 24 are Warden fights, and so are 30 (level 1), 36 (level 2) and 43 (level 3); mission 50 is the finale with two level-3 Wardens and an elite escort. You start with 3 lives and gain one after every 4th mission cleared.
 
@@ -169,10 +170,10 @@ Tank levels: every type can appear at level 1 (plain), level 2 (brass trim and a
 |---|---|---|
 | 25-30 | Lantern Quarter | Echo, Phantom, Rocketeer, Rattler; Warden at 30 |
 | 31-36 | Tape Reservoir | Janus, Hound, Skater, Mirage, Tosser; level 2 Warden at 36 |
-| 37-43 | Scissor Heights | Quartermaster, level 2 and 3 tanks; level 3 Warden at 43 |
-| 44-50 | Binding Vault | level 2 and 3 mixes, the grand finale at 50 |
+| 37-43 | Scissor Heights | Quartermaster, level 2 and 3 tanks, the Fable Tank at 40; level 3 Warden at 43 |
+| 44-50 | Binding Vault | level 2 and 3 mixes, Fable Tanks at 44 (level 2) and 48 (level 3), the grand finale at 50 |
 
-Survival introduces the new types after wave 12 (Echo at 13, up to Quartermaster at 22) and level 2 and 3 tanks late (from waves 14 and 20); waves 1-10 are unchanged. Co-op snapshots carry level, Phantom visibility, clones, missiles, lobbed mines and bullets (protocol version 2).
+Survival introduces the new types after wave 12 (Echo at 13, up to Quartermaster at 22 and the Fable Tank at 24) and level 2 and 3 tanks late (from waves 14 and 20); waves 1-10 are unchanged. Co-op snapshots carry level, Phantom visibility, clones, missiles, lobbed mines with their bounce, and bullets (protocol version 4).
 
 ## Tank Showcase
 
@@ -194,7 +195,7 @@ node test/boot_dragon.mjs  # stubbed boot flow: Director's Cut, J, every Dragon 
 node test/forms.mjs   # the form registry with a runtime fixture form (test/fixture_form.js): transforms for every pair, lockouts, input, routing, audio dispatch, HUD layout, mode gating
 node test/expedition.mjs  # Expeditions rules: all 15 rooms validated with the tightest gate window per room, transitions, unseen shooters, gates, hazards, AI, every Pulper phase and variation, scripted full runs and 60 s per-room stress
 node test/boot_expedition.mjs  # stubbed boot flow: Expeditions menu, room 1 to 2, death and retry, the Pulper, completion card, Director's Cut start
-node test/enemies2.mjs  # new enemy types and tank levels: every behaviour, 50 mission validation, clearing 25-50, Survival plans, loopback co-op on new missions
+node test/enemies2.mjs  # new enemy types and tank levels: every behaviour (rocket blast, Tosser bounce and fan, Fable Tank dodging, cornering, pits, cost), 50 mission validation, clearing 25-50, Survival plans, loopback co-op on new missions
 node test/boot_enemies2.mjs  # stubbed boot flow: Mission Select with 50 missions, starting 25 and 50, clear, victory, How to Play pages
 node test/showcase.mjs  # every unit has an entry and a demo (also for a fixture type and form), 3 loops per scenario at every level with its defining behaviour asserted, identical loops
 node test/boot_showcase.mjs  # stubbed boot flow: menu, Tank Showcase list, unit pages, levels, Next/Prev, every unit, Back/Esc, Campaign unaffected

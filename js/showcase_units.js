@@ -425,17 +425,24 @@
   // ---------- Rocketeer ----------
   SC.scenario('t:rocketeer', {
     loop: 780, seed: 5, rows: PILLARS, inv: true,
-    setup(c) { put(c.p, 2.5, 4.5, 0); c.s = add(c, 'rocketeer', 12.5, 4.5, Math.PI); },
+    setup(c) { put(c.p, 1, 4.5, 0); c.s = add(c, 'rocketeer', 12.5, 4.5, Math.PI); c.d.dm = dummy(c, 1, 3.5, 'drifter'); },
     act(c) {
-      const inp = Object.assign(mkAim(c, c.s), dodge(c) || {});
-      shoot(c, inp, 470, 40);
+      const d = c.d, p = c.p, inp = mkAim(c, c.s);
+      // wait against the wall beside the dummy, then step down out of the rocket's line once it is in the air
+      if (d.out == null && c.sim.shells.some((s) => s.kind === 'rocket')) d.out = c.t;
+      if (d.out == null || c.t < d.out + 6) return inp;
+      if (c.t < d.out + 60) { Object.assign(inp, U.toward(p, pc(2.5), pc(7.5))); return inp; }
+      Object.assign(inp, dodge(c) || {});
+      shoot(c, inp, 430, 24);
       return inp;
     },
-    caps: [[0, 'The Rocketeer fires a fast rocket with a wide hit radius.'], [120, 'Step out of its line: the reload is long.'], [440, 'Shoot while it reloads.']],
-    sample(c) { return { hit: hitsOnHelper(c) }; },
+    caps: [[0, 'A tank waits against the wall beside a parked one...'], [(c) => (c.d.out != null ? 'The Rocketeer fires; the tank steps out of its line.' : '')], [(c) => (c.d.boom ? 'The rocket bursts on the wall: the blast catches the tank beside it.' : '')], [430, 'Its reload is long: shoot back now.']],
+    sample(c) { if (c.sim.events.some((e) => e.type === 'e2rocketBoom')) c.d.boom = true; return { hit: hitsOnHelper(c), dm: c.d.dm.alive }; },
     check(c, log) {
-      const r = evs(log, 'spawn', (e) => e.owner === c.s.id && e.kind === 'rocket');
-      return [ok('rockets fired', r.length >= 2, r.length), ok('long reload', r.length < 2 || r[1].t - r[0].t >= c.s.def.cooldown * 0.9), ok('destroyed', !c.s.alive)];
+      const r = evs(log, 'spawn', (e) => e.owner === c.s.id && e.kind === 'rocket'), bm = evs(log, 'e2rocketBoom'), k = evs(log, 'tankDestroyed', (e) => e.tankType === 'drifter')[0];
+      const wallBoom = bm.find((e) => S().solidPx(c.sim, e.x - 4, e.y) || S().solidPx(c.sim, e.x + 4, e.y) || S().solidPx(c.sim, e.x, e.y - 4) || S().solidPx(c.sim, e.x, e.y + 4));
+      return [ok('rockets fired', r.length >= 2, r.length), ok('long reload', r.length < 2 || r[1].t - r[0].t >= c.s.def.cooldown * 0.9),
+        ok('rocket burst on a wall', !!wallBoom, bm.length), ok('blast caught the tank at the wall', k && wallBoom && k.t === wallBoom.t && k.via === null, k && k.t), ok('no wall broke', !evs(log, 'wallBreak').length), ok('destroyed', !c.s.alive)];
     }
   });
 
@@ -567,9 +574,19 @@
       }
       return inp;
     },
-    caps: [[0, 'The Tosser lobs mines to where you are heading.'], [(c) => (c.sim.lobs || []).length ? 'A marker shows where the mine will land.' : ''], [(c) => c.sim.mines.some((m) => m.lobbed && m.age > 60) ? 'It arms after a second and waits.' : ''], [520, 'A shell sets it off from afar.']],
-    sample(c) { return { armed: c.sim.mines.filter((m) => m.lobbed && m.age >= 60).length, lobs: (c.sim.lobs || []).length }; },
-    check(c, log, ser) { return [ok('mines lobbed', evs(log, 'e2lob').length >= 2, evs(log, 'e2lob').length), ok('mine landed', evs(log, 'e2lobLand').length >= 1), ok('landed mine armed', ser.some((q) => q.armed > 0)), ok('marker shown in flight', ser.some((q) => q.lobs > 0))]; }
+    caps: [[0, (c) => (c.lvl === 3 ? 'An elite Tosser throws three mines at once.' : 'The Tosser lobs mines to where you are heading.')],
+      [(c) => (c.sim.lobs || []).length ? (c.lvl > 1 ? 'Two marks: where it lands first, and where it bounces to.' : 'A marker shows where the mine will land.') : ''],
+      [(c) => c.sim.mines.some((m) => m.lobbed && m.age > 60) ? (c.lvl > 1 ? 'It hops along your path and arms on the second mark.' : 'It arms after a second and waits.') : ''], [520, 'A shell sets it off from afar.']],
+    sample(c) { const L = c.sim.lobs || []; return { armed: c.sim.mines.filter((m) => m.lobbed && m.age >= 60).length, lobs: L.length, two: L.filter((l) => l.bx != null).length }; },
+    check(c, log, ser) {
+      const out = [ok('mines lobbed', evs(log, 'e2lob').length >= 2, evs(log, 'e2lob').length), ok('mine landed', evs(log, 'e2lobLand').length >= 1), ok('landed mine armed', ser.some((q) => q.armed > 0)), ok('marker shown in flight', ser.some((q) => q.lobs > 0))];
+      if (c.lvl > 1) {
+        const hops = evs(log, 'e2lobHop'), land = evs(log, 'e2lobLand');
+        out.push(ok('bounced, landing on the second mark', hops.length >= 1 && hops.filter((h) => h.t + RY.E2.TOSSER.hop < c.demo.scen.loop - 1).every((h) => land.some((q) => q.t > h.t && Math.hypot(q.x - h.tx, q.y - h.ty) < 0.01)), hops.length), ok('both marks shown in flight', ser.some((q) => q.two > 0)));
+      }
+      if (c.lvl === 3) out.push(ok('three mines in one throw', evs(log, 'e2lob', (e) => e.n === 3).length >= 1 && ser.some((q) => q.lobs >= 3), Math.max(...ser.map((q) => q.lobs))));
+      return out;
+    }
   });
 
   // ---------- Quartermaster ----------
@@ -596,5 +613,38 @@
     },
     caps: [[0, 'The Quartermaster shoots...'], [(c) => c.sim.mines.some((m) => m.owner === c.s.id) ? '...and lays mines at chokepoints.' : ''], [620, 'It keeps clear of its own mines.']],
     check(c, log) { const m = evs(log, 'mineLaid', (e) => true).length; return [ok('laid mines', m >= 1, m), ok('fired', evs(log, 'fire', (e) => e.id === c.s.id).length >= 2)]; }
+  });
+
+  // ---------- Fable Tank ----------
+  const CUT = 330;
+  SC.scenario('t:fable', {
+    loop: 600, seed: 3, inv: true, cuts: [CUT],
+    setup(c) { put(c.p, 2, 4.5, 0); c.s = add(c, 'fable', 9.5, 4.5, Math.PI); c.d.v = 0; },
+    act(c) {
+      const s = c.s, p = c.p, d = c.d, inp = mkAim(c, s);
+      if (c.t === CUT) {
+        // second beat: it sits in a corner of the yard, you stand a few cells out
+        c.sim.shells.length = 0;
+        put(s, 14, 1, Math.PI); put(p, 11.4, 3.6, 0); s.vx = s.vy = p.vx = p.vy = 0; s.ai = {}; s.cool = s.def.cooldown; p.cool = 0;
+      }
+      if (!s.alive) return Object.assign(inp, dodge(c) || {});
+      if (c.t < CUT) {
+        // single aimed shots from range: each one is read and slipped
+        Object.assign(inp, dodge(c) || {});
+        if (c.t >= 30 && c.t % 32 === 4 && openLine(c, s, [])) inp.fire = true;
+      } else {
+        // a quick five-shell volley fanned over the corner
+        Object.assign(inp, lead(p, s, SHELL, 0.5));
+        if (d.v < 5 && p.cool <= 0 && openLine(c, s, [])) { inp.fire = true; d.v++; }
+      }
+      return inp;
+    },
+    caps: [[0, 'The Fable Tank reads every shell, ricochets included...'], [60, '...and drives where none of them will reach it.'], [CUT, 'Pinned in a corner...'], [CUT + 30, '...a quick volley leaves it nowhere to go.']],
+    sample(c) { return { x: c.s.x, y: c.s.y, alive: c.s.alive }; },
+    check(c, log, ser) {
+      const shots = evs(log, 'fire', (e) => e.team === 'p'), k = evs(log, 'tankDestroyed', (e) => e.tankType === 'fable')[0], open = shots.filter((e) => e.t < CUT).length, vol = shots.filter((e) => e.t >= CUT && (!k || e.t <= k.t)).length;
+      return [ok('read single shots and survived them', open >= 6 && ser.find((q) => q.t === CUT - 1).alive, open),
+        ok('fired back', evs(log, 'fire', (e) => e.id === c.s.id).length >= 1), ok('destroyed by the volley in the corner', k && k.t > CUT && k.x > pc(12) && k.y < pc(3) && vol <= 5, k && vol)];
+    }
   });
 })();

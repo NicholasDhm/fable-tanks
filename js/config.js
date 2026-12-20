@@ -122,17 +122,19 @@
     LEVEL: { reload: [1, 0.8, 0.75], speedK: [1, 1, 1.12], aimK: [1, 1, 0.55], dodgeAdd: [0, 0, 0.25] },
     ECHO: { halo: 8 },
     PHANTOM: { revealFire: 42, revealEvery: 300, revealFor: 26, near: 80, nearVis: 0.24, fade: 0.3 },
-    ROCKET: { speed: 6.6, rad: 5.5 },
+    ROCKET: { speed: 6.6, rad: 5.5, boom: 40 },
     RATTLER: { spin: 30, burst: [10, 14], burst3: [14, 18], gap: 3, spread: 0.15, speed: 6.4, life: 46, rad: 2.2 },
     JANUS: { err: [0.16, 0.06, 0], rays: 1500 },
     HOUND: { speed: 2.6, turn: [0.042, 0.042, 0.06], life: 420, boom: 30, rad: 4.5 },
     SKATER: { charges: [2, 2, 3], recharge: 240, dashT: 9, dashSpeed: 3.7, warn: 20 },
     MIRAGE: { clones: [2, 2, 3], resplit: 80, shadowReal: 0.46, shadowClone: 0.26 },
-    TOSSER: { flight: 66, minRange: 120 },
-    QM: { mines: [3, 4, 5], spacing: 120 }
+    TOSSER: { flight: 66, minRange: 120, bounce: [0, 1, 1], fan: [1, 1, 3], mines: [3, 3, 6], hop: 34, hopDist: 64, hopH: 46, spread: 46 },
+    QM: { mines: [3, 4, 5], spacing: 120 },
+    // the Fable Tank: horizon and replan period in ticks, candidate headings, extra clearance in px, range of the shot it assumes you could fire now
+    FABLE: { horizon: 100, every: 2, dirs: 16, hold: 20, margin: 2.5, latent: 220 }
   };
-  Object.assign(RY.CFG.LEGEND, { E: 'echo', F: 'phantom', R: 'rocketeer', G: 'rattler', J: 'janus', H: 'hound', Z: 'skater', I: 'mirage', V: 'tosser', Q: 'quartermaster' });
-  Object.assign(RY.CFG.DANGER, { echo: 1.1, phantom: 1.0, rocketeer: 0.9, rattler: 1.0, janus: 1.0, hound: 1.0, skater: 0.9, mirage: 1.0, tosser: 0.9, quartermaster: 1.0 });
+  Object.assign(RY.CFG.LEGEND, { E: 'echo', F: 'phantom', R: 'rocketeer', G: 'rattler', J: 'janus', H: 'hound', Z: 'skater', I: 'mirage', V: 'tosser', Q: 'quartermaster', A: 'fable' });
+  Object.assign(RY.CFG.DANGER, { echo: 1.1, phantom: 1.0, rocketeer: 0.9, rattler: 1.0, janus: 1.0, hound: 1.0, skater: 0.9, mirage: 1.0, tosser: 0.9, quartermaster: 1.0, fable: 1.2 });
   Object.assign(RY.TANKS, {
     echo: def({ name: 'Echo', color: '#3f55d1', dark: '#232f86', speed: 1.0, turn: 0.045, shellSpeed: 3.4, ric: 0, cooldown: 130, maxShells: 2, aimErr: 0.03, lead: 0.3, dodge: 0.45, move: 'chase', keep: 230, fireKind: 'echo', e2: true, e2fire: true, tier: 5 }),
     phantom: def({ name: 'Phantom', color: '#d9d3ee', dark: '#8a80b0', speed: 1.3, turn: 0.05, shellSpeed: 4.2, ric: 1, cooldown: 120, maxShells: 2, aimErr: 0.05, lead: 0.4, dodge: 0.4, move: 'chase', keep: 190, e2: true, tier: 5 }),
@@ -143,7 +145,8 @@
     skater: def({ name: 'Skater', color: '#f7e04a', dark: '#a08e12', r: 13, speed: 1.7, turn: 0.07, shellSpeed: 4.4, ric: 1, cooldown: 100, maxShells: 2, aimErr: 0.04, lead: 0.4, dodge: 0.3, move: 'chase', keep: 200, e2: true, tier: 5 }),
     mirage: def({ name: 'Mirage', color: '#f2a9c4', dark: '#a85c7d', speed: 1.3, turn: 0.05, shellSpeed: 4.0, ric: 1, cooldown: 110, maxShells: 2, aimErr: 0.06, lead: 0.3, dodge: 0.35, move: 'chase', keep: 220, e2: true, tier: 5 }),
     tosser: def({ name: 'Tosser', color: '#2f6f9a', dark: '#1a4263', speed: 1.2, turn: 0.05, shellSpeed: 3, cooldown: 190, maxShells: 1, maxMines: 3, dodge: 0.3, move: 'kite', keepMin: 200, keepMax: 380, fire: 'mortar', fireKind: 'lob', e2: true, tier: 5 }),
-    quartermaster: def({ name: 'Quartermaster', color: '#6a7435', dark: '#3c4219', r: 15, speed: 1.1, turn: 0.05, shellSpeed: 4.0, ric: 1, cooldown: 110, maxShells: 2, maxMines: 3, aimErr: 0.07, lead: 0.3, dodge: 0.3, move: 'chase', keep: 230, e2: true, tier: 5 })
+    quartermaster: def({ name: 'Quartermaster', color: '#6a7435', dark: '#3c4219', r: 15, speed: 1.1, turn: 0.05, shellSpeed: 4.0, ric: 1, cooldown: 110, maxShells: 2, maxMines: 3, aimErr: 0.07, lead: 0.3, dodge: 0.3, move: 'chase', keep: 230, e2: true, tier: 5 }),
+    fable: def({ name: 'Fable Tank', color: '#efdcae', dark: '#2e2a3a', speed: 1.6, turn: 0.06, shellSpeed: 3.8, ric: 1, cooldown: 100, maxShells: 2, aimErr: 0.03, lead: 0.6, move: 'chase', keep: 230, bank: true, scan: 20, e2: true, tier: 6 })
   });
   RY.DISTRICTS.push(
     { name: 'Lantern Quarter', floor: '#3a2a3e', floor2: '#413046', line: 'rgba(255,200,170,0.07)', wall: '#e2cfae', wallTop: '#f8ead0', wallSide: '#bda47e', brk: '#e5705a', brkTop: '#f4937c', brkSide: '#a8432f' },
