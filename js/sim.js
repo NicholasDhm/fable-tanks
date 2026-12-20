@@ -249,6 +249,7 @@
   }
 
   function damageTank(sim, t, dmg, src) {
+    if (t.sb) return RY.Sailback.hurt(sim, t, dmg, src);
     if (!t.alive || t.iframes > 0) return;
     if (t.team === 'p') {
       if (sim.invulnerable || untouchable(t) || busy(t)) return;
@@ -325,8 +326,9 @@
           continue;
         }
         s.x = nx; s.y = ny;
+        if (sim.sb && RY.Sailback.shell(sim, s)) break;
         for (const t of sim.tanks) {
-          if (!t.alive || (t === sim.player && (untouchable(t) || s.noSelf))) continue;
+          if (!t.alive || t.noShell || (t === sim.player && (untouchable(t) || s.noSelf))) continue;
           if (t.id === s.owner && s.age < 8 && s.bounces === 0) continue;
           if (s.skip && s.skip.has(t.id)) continue;
           const dx = s.x - t.x, dy = s.y - t.y, rr = t.r + (s.rad || 3);
@@ -647,12 +649,13 @@
       if (t.alive && t !== p && t !== p2) updateEnemy(sim, t);
     }
     if (sim.e2) RY.Enemies2.tick(sim);
+    if (sim.sb) RY.Sailback.step(sim);
     separateTanks(sim);
     updateShells(sim);
     updateMortars(sim);
     updateMines(sim);
     if (sim.exp) RY.Expedition.post(sim);
-    if (sim.status === 'play') {
+    if (sim.status === 'play' && !(sim.sb && RY.Sailback.post(sim))) {
       if (!p.alive && !(p2 && p2.alive)) { sim.status = 'lost'; sim.endTick = sim.tick; }
       else if (!sim.sv && !sim.exp && !sim.tanks.some((t) => t.team === 'e' && t.alive)) { sim.status = 'won'; sim.endTick = sim.tick; }
     }

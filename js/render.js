@@ -179,7 +179,7 @@
           break;
         case 'pipLost': spark(e.x, e.y, 14, '#53f0d8', 4, 16); ring(e.x, e.y, 50, '83,240,216', 14); fx.shake = Math.max(fx.shake, 6); fx.flash = Math.max(fx.flash, 0.18); break;
         case 'pipGain': spark(e.x, e.y, 8, '#53f0d8', 2.4, 16); break;
-        default: if (e.type.startsWith('exp') && RY.RenderExp) RY.RenderExp.consume(e, sim); else if (e.type.startsWith('e2') && RY.RenderE2) RY.RenderE2.consume(e, sim); else RY.Forms.consume(e, sim); break;
+        default: if (e.type.startsWith('exp') && RY.RenderExp) RY.RenderExp.consume(e, sim); else if (e.type.startsWith('e2') && RY.RenderE2) RY.RenderE2.consume(e, sim); else if (e.type.startsWith('sb') && RY.RenderSB) RY.RenderSB.consume(e, sim); else RY.Forms.consume(e, sim); break;
       }
     }
   };
@@ -234,6 +234,7 @@
     RY.Forms.updateRender(sim);
     if (RY.RenderE2) RY.RenderE2.update(sim);
     if (sim.exp && RY.RenderExp) RY.RenderExp.update(sim);
+    if (sim.sb && RY.RenderSB) RY.RenderSB.update(sim);
   };
 
   // a tank with heat > 0 (any effect may set it, 0..1) is drawn tinted toward hot red; only its own pixels are tinted
@@ -704,6 +705,7 @@
     }
     for (const m of sim.mines) drawMine(ctx, m);
     if (RY.RenderE2) RY.RenderE2.drawFloor(ctx, sim);
+    if (sim.sb && RY.RenderSB) RY.RenderSB.drawFloor(ctx, sim);
     drawWalls(ctx, sim, D);
     if (sim.exp && RY.RenderExp) RY.RenderExp.drawWalls(ctx, sim);
     for (const g of fx.ghosts) {
@@ -712,7 +714,7 @@
     }
     let pl = null, plF = null;
     for (const t of sim.tanks) {
-      if (!t.alive) continue;
+      if (!t.alive || t.sb) continue;
       if (t === sim.player && (plF = RY.Forms.renderOwner(t))) { pl = t; continue; }
       if (t === sim.player && t.xf > 0) { pl = t; continue; }
       if (t.rise < 1) RY.SurvivalArt.drawRising(ctx, t, drawTank); else drawTank(ctx, t);
@@ -736,6 +738,7 @@
     }
 
     if (RY.RenderE2) RY.RenderE2.drawAbove(ctx, sim);
+    if (sim.sb && RY.RenderSB) RY.RenderSB.drawAbove(ctx, sim);
     RY.Forms.drawAbove(ctx, sim);
     if (sim.sv) RY.SurvivalUI.drawAbove(ctx, sim);
     if (sim.exp && RY.RenderExp) RY.RenderExp.drawAbove(ctx, sim);

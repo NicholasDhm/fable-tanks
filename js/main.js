@@ -190,7 +190,7 @@
   }
 
   function update() {
-    A.syncTrack(((state === 'play' && !paused) || (state === 'coop' && RY.Coop.inPlay()) || (state === 'survival' && RY.SurvivalUI.inPlay()) || (state === 'exped' && RY.Expedition.UI.inPlay())) && !trans);
+    A.syncTrack(((state === 'play' && !paused) || (state === 'coop' && RY.Coop.inPlay()) || (state === 'survival' && RY.SurvivalUI.inPlay()) || (state === 'exped' && RY.Expedition.UI.inPlay()) || (state === 'boss' && RY.BossUI.inPlay())) && !trans);
     if (notice && --notice.t <= 0) notice = null;
     const confirm = I.take('confirm');
     if (I.take('mute')) A.toggleMute();
@@ -224,6 +224,7 @@
       case 'coop': RY.Coop.update(); break;
       case 'survival': RY.SurvivalUI.update(); break;
       case 'exped': RY.Expedition.UI.update(); break;
+      case 'boss': RY.BossUI.update(); break;
       case 'clear':
         R.update(sim);
         if (stateT === 70 && clearInfo && clearInfo.extra) A.jingle('extraLife');
@@ -695,6 +696,7 @@
       case 'coop': RY.Coop.draw(ctx); break;
       case 'survival': RY.SurvivalUI.draw(ctx); break;
       case 'exped': RY.Expedition.UI.draw(ctx); break;
+      case 'boss': RY.BossUI.draw(ctx); break;
       case 'clear': drawClear(); break;
       case 'gameover': drawEndScreen('GAME OVER', P.coralDark, 'The yard claims another tank.'); break;
       case 'victory': drawEndScreen('VICTORY', P.gold, `All ${TOTAL} missions cleared.`); break;
@@ -702,7 +704,7 @@
     }
     drawTrans();
     if (notice) R.text(ctx, notice.text, LW / 2, LH - 24, { size: 18, align: 'center', color: P.coral, shadow: 'rgba(8,12,24,0.8)', sd: 2 });
-    canvas.style.cursor = (state === 'play' && !paused) || (state === 'coop' && RY.Coop.hideCursor()) || (state === 'survival' && RY.SurvivalUI.hideCursor()) || (state === 'exped' && RY.Expedition.UI.hideCursor()) ? 'none' : 'default';
+    canvas.style.cursor = (state === 'play' && !paused) || (state === 'coop' && RY.Coop.hideCursor()) || (state === 'survival' && RY.SurvivalUI.hideCursor()) || (state === 'exped' && RY.Expedition.UI.hideCursor()) || (state === 'boss' && RY.BossUI.hideCursor()) ? 'none' : 'default';
   }
 
   function frame(ts) {
