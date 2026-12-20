@@ -545,7 +545,7 @@
       }
       return inp;
     },
-    caps: [[0, 'A Mirage splits into decoys that fire harmless shells.'], [90, 'A hit on a clone removes only that clone.'], [240, 'A hit on the real tank removes them all.']],
+    caps: [[0, 'A Mirage splits into decoys that fire harmless shells.'], [190, 'A hit on a clone removes only that clone.'], [385, 'A hit on the real tank removes them all.']],
     sample(c) { if (c.sim.events.some((e) => e.type === 'e2cloneDie')) c.d.clone = true; return { clones: (c.s.cl || []).length, alive: c.s.alive }; },
     check(c, log, ser) {
       const cd = evs(log, 'e2cloneDie'), kill = evs(log, 'tankDestroyed')[0], first = cd[0];

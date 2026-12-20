@@ -16,6 +16,7 @@ Title (click) leads to a menu with animated demo tanks behind it. Navigate with 
 - **Director's Cut**: the same 50 missions and enemies, with five transformations, the Colossus (F), the Lumen (G), the Wyrm (H), the Behemoth (B) and the Dragon (J) (below). Every form is a registered module (see Adding a form).
 - **Co-op Online**: two players on two computers play the Campaign missions together (below).
 - **Expeditions**: three self-contained five-room expeditions, one machine at the end of each (below).
+- **Tank Showcase**: a list of your tank, every hostile type and every Director's Cut form; open one for a live, looping scripted demo on the real simulation, its stats from config and (hostiles) a Level 1/2/3 switch (below).
 - **Mission Select**: grid of the 50 missions by district, two pages of four districts (tabs at the top right, or Left/Right on them). A toggle at the top picks Campaign or Director's Cut; missions up to the best reached in that mode are open, the rest are locked.
 - **How to Play**: controls for both modes and every enemy type.
 - **Sound**: mute toggle, plus load (L) / clear (K) custom music as buttons.
@@ -169,6 +170,12 @@ Tank levels: every type can appear at level 1 (plain), level 2 (brass trim and a
 
 Survival introduces the new types after wave 12 (Echo at 13, up to Quartermaster at 22) and level 2 and 3 tanks late (from waves 14 and 20); waves 1-10 are unchanged. Co-op snapshots carry level, Phantom visibility, clones, missiles, lobbed mines and bullets (protocol version 2).
 
+## Tank Showcase
+
+Menu row `showcase` (order 60). The list has three columns (your tank and the forms, the original hostiles, the newer hostiles) and pages if a new type does not fit. Mouse hover and click, or arrows and Enter; Esc or Back returns. On a unit page, Left/Right (or the Prev/Next arrows) step through units, Up/Down or 1/2/3 pick the level of a hostile, Enter or a click on the demo restarts it, Esc returns to the same list row.
+
+Entries come from config: every `RY.TANKS` type except the player and the mite, and every `RY.Forms.list()` form. A type or form with no hand-written demo gets a generic one, so a new type needs no edit here. Demos are scenarios (`SC.scenario(id, def)` in `js/showcase_units.js`; forms are small input tables in `js/showcase_forms.js`) run on the real sim and AI with fade-and-restart looping and a fixed seed. Form demos drive the form only through the game's input object, using the registered HUD slots, and `WYRM_TAP` at the top of `showcase_forms.js` picks hold or tap for the Wyrm's burrow. Sounds are the normal effects on a quieter bus (mute is respected, music keeps playing); leaving resets the renderer and drops the sim, and nothing is saved.
+
 ## Tests
 
 ```
@@ -185,6 +192,8 @@ node test/expedition.mjs  # Expeditions rules: all 15 rooms validated with the t
 node test/boot_expedition.mjs  # stubbed boot flow: Expeditions menu, room 1 to 2, death and retry, the Pulper, completion card, Director's Cut start
 node test/enemies2.mjs  # new enemy types and tank levels: every behaviour, 50 mission validation, clearing 25-50, Survival plans, loopback co-op on new missions
 node test/boot_enemies2.mjs  # stubbed boot flow: Mission Select with 50 missions, starting 25 and 50, clear, victory, How to Play pages
+node test/showcase.mjs  # every unit has an entry and a demo (also for a fixture type and form), 3 loops per scenario at every level with its defining behaviour asserted, identical loops
+node test/boot_showcase.mjs  # stubbed boot flow: menu, Tank Showcase list, unit pages, levels, Next/Prev, every unit, Back/Esc, Campaign unaffected
 node test/coop.mjs    # two-player rules + host/guest sessions over an in-memory link with latency, jitter and loss
 node test/coop_live.mjs   # two headless Chromium instances, real PeerJS signalling and WebRTC (needs internet;
                           # finds Playwright's chrome-headless-shell, or pass its path as the first argument)
@@ -194,7 +203,7 @@ node test/coop_live.mjs   # two headless Chromium instances, real PeerJS signall
 
 `js/menu_registry.js` loads right after `config.js`, so any feature file can register itself without touching `main.js`:
 
-- `RY.Menu.register({ id, label, sub, order, enter, badge })` adds a main-menu row. `enter()` runs when it is chosen; `badge()` (optional) returns the right-aligned text. Rows are sorted by `order` (built-ins: Campaign 10, Director's Cut 20, Co-op 30, Mission Select 80, How to Play 90, Sound 100; use 40-70 for new modes). Up to 10 rows fit; the card shrinks rows automatically past 6.
+- `RY.Menu.register({ id, label, sub, order, enter, badge })` adds a main-menu row. `enter()` runs when it is chosen; `badge()` (optional) returns the right-aligned text. Rows are sorted by `order` (built-ins: Campaign 10, Director's Cut 20, Co-op 30, Tank Showcase 60, Mission Select 80, How to Play 90, Sound 100; use 40-70 for new modes). Up to 10 rows fit; the card shrinks rows automatically past 6.
 - `RY.HowTo.register({ id, title, order, draw(ctx, x, y, w) })` adds a How to Play section; `draw` paints from the top `y` and returns the height used. Sections flow through two columns and extra pages (Left/Right or the arrows). Helpers: `RY.HowTo.heading/line/note`.
 - `unregister(id)` exists on both. Tests should select a menu item by id (`menu().sel === id`), never by counting key presses (see `pick()` in `test/boot.mjs`).
 

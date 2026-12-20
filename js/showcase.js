@@ -14,32 +14,32 @@
 
   // ---------- texts ----------
   const TEXT = {
-    you: ['Fast, five shells in flight, ricochets and mines.', ['Drive with WASD, aim with the mouse, click to fire.', 'A shell bounces once off a wall: bank shots around cover.', 'Space or right click lays a mine; it arms after a second and hurts you too.', 'A shell of yours cancels any shell it meets.']],
+    you: ['Five shells at once; ricochets and mines.', ['Drive with WASD, aim with the mouse, click to fire.', 'A shell bounces once off a wall: bank shots around cover.', 'Space or right click lays a mine; it arms after a second and hurts you too.', 'A shell of yours cancels any shell it meets.']],
     sentry: ['Stationary turret with slow shells.', ['It never moves; the turret turns slowly to follow you.', 'Its shells are slow: sidestep them, then shoot back.']],
     drifter: ['Patrols the yard and fires on sight.', ['It wanders between random spots and shoots when it sees you.', 'Stay behind walls, then lean out and shoot first.']],
-    twin: ['Chases you and fires two fast shells side by side.', ['Its shells do not ricochet but come in a pair.', 'Break line of sight, or dodge well clear of both.']],
+    twin: ['Chases you; two shells side by side.', ['Its shells do not ricochet but come in a pair.', 'Break line of sight, or dodge well clear of both.']],
     sapper: ['Fast tank that lays mines on its routes.', ['Mines arm after one second and blow up anything near them.', 'Shoot a mine from a distance to set it off.']],
-    lobber: ['Keeps away and lobs mortar shells over walls.', ['Walls do not stop a mortar; a ring shows where it lands.', 'Step off the ring, then close in.']],
-    mirror: ['Banks shots off walls to reach you around corners.', ['Three ricochets and a very steady aim.', 'Cover is not safe from a banked shot: keep moving.']],
+    lobber: ['Lobs mortar shells over walls.', ['Walls do not stop a mortar; a ring shows where it lands.', 'Step off the ring, then close in.']],
+    mirror: ['Banks shots round corners.', ['Three ricochets and a very steady aim.', 'Cover is not safe from a banked shot: keep moving.']],
     bulwark: ['A frontal shield deflects direct shells.', ['Shells from the front bounce off.', 'Hit it from the side or rear, with a ricochet, or with a mine.']],
-    charger: ['Very fast; fires a 3-shell fan at close range.', ['It rushes straight at you.', 'Keep away, or sidestep the fan and shoot while it reloads.']],
-    splitter: ['Splits into two Mites when it is destroyed.', ['Each Mite is small, quick and has its own shell.', 'Shoot the Splitter from range so the Mites start far away.']],
-    warden: ['Boss: three hit points, mines and fast shells.', ['Its shells are fast and bank off walls; it lays mines.', 'Its hit points show as pips above it. Keep moving and land three hits.']],
+    charger: ['Very fast; 3-shell fan up close.', ['It rushes straight at you.', 'Keep away, or sidestep the fan and shoot while it reloads.']],
+    splitter: ['Splits into two Mites when destroyed.', ['Each Mite is small, quick and has its own shell.', 'Shoot the Splitter from range so the Mites start far away.']],
+    warden: ['Boss: three hits, mines, fast shells.', ['Its shells are fast and bank off walls; it lays mines.', 'Its hit points show as pips above it. Keep moving and land three hits.']],
     echo: ['Its halo shell ricochets for ever.', ['Only a tank or another shell stops it, and it can return for its owner.', 'Shoot the shell down before it comes round again.']],
     phantom: ['Invisible apart from its tread marks.', ['It shows itself for a moment every few seconds, and whenever it fires.', 'Follow the marks and shoot where it is going. It can be hit while hidden.']],
-    rocketeer: ['Slow to reload; fires a fast rocket with a wide hit radius.', ['The rocket does not ricochet but is hard to graze past.', 'Move out of its line, then shoot while it reloads.']],
-    rattler: ['Spins its barrel up, then sprays small bullets.', ['The spin-up gives you about half a second of warning.', 'Any shell of yours cancels a bullet. Stay behind cover during the burst.']],
-    janus: ['Two barrels: every shot also leaves out the back.', ['It holds fire when the rear shot would come back at it.', 'Stand where only one barrel can reach you.']],
-    hound: ['Fires a homing missile with a limited turn rate.', ['The missile curves after you but cannot turn sharply.', 'Shoot it down, put a wall between you, or out-turn it.']],
-    skater: ['Dashes sideways away from a shell that would hit it.', ['It has a limited number of dashes; one returns every 4 seconds.', 'Fire repeatedly until the dashes run out.']],
-    mirage: ['Splits into decoys that fire harmless shells.', ['A hit on a clone removes only that clone.', 'A hit on the real one removes them all.']],
+    rocketeer: ['Slow rocket with a wide blast.', ['The rocket does not ricochet but is hard to graze past.', 'Move out of its line, then shoot while it reloads.']],
+    rattler: ['Spins up, then sprays bullets.', ['The spin-up gives you about half a second of warning.', 'Any shell of yours cancels a bullet. Stay behind cover during the burst.']],
+    janus: ['Fires front and back at once.', ['It holds fire when the rear shot would come back at it.', 'Stand where only one barrel can reach you.']],
+    hound: ['Homing missile with a limited turn.', ['The missile curves after you but cannot turn sharply.', 'Shoot it down, put a wall between you, or out-turn it.']],
+    skater: ['Dashes out of the way of a shell.', ['It has a limited number of dashes; one returns every 4 seconds.', 'Fire repeatedly until the dashes run out.']],
+    mirage: ['Splits into harmless decoys.', ['A hit on a clone removes only that clone.', 'A hit on the real one removes them all.']],
     tosser: ['Lobs mines that land near your path.', ['A marker shows where the mine will land; it arms after a second.', 'At most three are out at once: stay clear of the landing marks.']],
     quartermaster: ['Shoots and lays mines at chokepoints.', ['It keeps clear of its own mines.', 'Do not squeeze through gaps it has just passed.']],
-    colossus: ['Armoured giant: missile, jump, teleport, grapple.', ['Three armour pips regrow over time.', 'Its missile and shockwave never hurt you.']],
-    lumen: ['A hovering bird of light: lance, dash, time fold, starfall.', ['Energy powers every ability and empties quickly.', 'Its aura deflects shells while the energy lasts.']],
-    wyrm: ['A paper serpent: whip, burrow and sinkhole.', ['Eight body segments are its health.', 'Burrowed, it passes under walls and cannot be hit.']],
-    behemoth: ['A deep-sea beast: lantern beam, dive and bellow.', ['Five shell plates are its health.', 'Under water it is quick and cannot be hit.']],
-    dragon: ['A fire-breathing dragon: fireball, breath, flight and guard.', ['Four embers are its health.', 'Fire burns for three seconds and never breaks walls.']]
+    colossus: ['Armoured giant: missile, jump, grapple.', ['Three armour pips regrow over time.', 'Its missile and shockwave never hurt you.']],
+    lumen: ['A bird of light: lance, dash, starfall.', ['Energy powers every ability and empties quickly.', 'Its aura deflects shells while the energy lasts.']],
+    wyrm: ['Paper serpent: whip, burrow, sinkhole.', ['Eight body segments are its health.', 'Burrowed, it passes under walls and cannot be hit.']],
+    behemoth: ['Deep-sea beast: beam, dive and bellow.', ['Five shell plates are its health.', 'Under water it is quick and cannot be hit.']],
+    dragon: ['Fireball, breath, flight and wing guard.', ['Four embers are its health.', 'Fire burns for three seconds and never breaks walls.']]
   };
 
   const isForm = (e) => e.kind === 'form';
@@ -69,7 +69,7 @@
     const tr = d.move === 'static' ? 'stationary' : d.move === 'patrol' ? 'patrols' : d.move === 'kite' ? 'keeps its distance' : 'chases you';
     return {
       id: 't:' + type, kind: 'hostile', group: d.e2 ? 'hostile2' : 'hostile', type, name: d.name || type, color: d.color,
-      line: tx ? tx[0] : `A ${tr}; shells at ${(d.shellSpeed * 60 / CELL).toFixed(1)} cells/s.`,
+      line: tx ? tx[0] : `${tr[0].toUpperCase() + tr.slice(1)}; shells at ${(d.shellSpeed * 60 / CELL).toFixed(1)} cells/s.`,
       how: tx ? tx[1] : [`It ${tr} and fires ${d.maxShells > 1 ? 'up to ' + d.maxShells + ' shells' : 'one shell'} at a time.`, 'Test it on the practice range.']
     };
   }
@@ -101,7 +101,7 @@
     const d = defAt(e.type, lvl || 1), out = [['Health', d.hp > 1 ? d.hp + ' hits' : '1 hit']];
     out.push(['Speed', d.speed ? cps(d.speed) : 'stationary']);
     out.push(['Shell speed', cps(d.shellSpeed)]);
-    out.push(['Ricochets', String(d.ric === Infinity ? 0 : d.ric)]);
+    out.push(['Ricochets', d.fireKind === 'echo' || d.ric === Infinity ? 'endless' : String(d.ric)]);
     out.push(['Reload', secs(d.cooldown)]);
     out.push(['Shells at once', String(d.maxShells)]);
     if (d.maxMines) out.push(['Mines', String(d.maxMines)]);

@@ -60,7 +60,7 @@
     if (ents(ui.idx).kind === 'hostile') for (let l = 1; l <= 3; l++) out.push({ id: 'l' + l, x: 698 + (l - 1) * 98, y: LEVEL_Y, w: 90, h: 32 });
     return out;
   }
-  const LEVEL_Y = 536;
+  const LEVEL_Y = 472;
   const ents = (i) => ui.ents[i];
 
   // ---------- lifecycle ----------
@@ -260,7 +260,7 @@
     } else {
       const def = RY.TANKS[e.type], r = Math.min(def.r, 14) * 0.95;
       ctx.scale(k, k);
-      R().drawTank(ctx, { x: 0, y: 0, r, hull: -0.3, turret: -0.5, def: level > 1 ? SC().defAt(e.type, level) : def, type: e.type, recoil: 0, tread: mode || 0, hp: def.hp, maxHp: def.hp, alive: true, level: level || 1, vis: 1, id: 1, spin: 0.3 });
+      R().drawTank(ctx, { x: 0, y: 0, r, hull: -0.3, turret: -0.5, def: Object.assign({}, level > 1 ? SC().defAt(e.type, level) : def, { hp: 1 }), type: e.type, recoil: 0, tread: mode || 0, hp: 1, maxHp: 0, alive: true, level: level || 1, vis: 1, id: 1, spin: 0.3 });
     }
     ctx.restore();
   }
@@ -341,12 +341,12 @@
     if (e.kind === 'hostile') {
       for (let l = 1; l <= 3; l++) { const r = rs.find((q) => q.id === 'l' + l); button(ctx, r, 'Level ' + l, ui.level === l); }
       let ny = LEVEL_Y + 52;
-      for (const n of SC().levelNotes(e, ui.level)) for (const ln of wrap(ctx, n, W - 10, 11.5, 'normal')) { if (ny > 650) break; T(ctx, ln, X + 8, ny, { size: 11.5, weight: 'normal', color: P.ink }); ny += 14; }
+      for (const n of SC().levelNotes(e, ui.level)) for (const ln of wrap(ctx, n, W - 10, 11.5, 'normal')) { if (ny > 656) break; T(ctx, ln, X + 8, ny, { size: 11.5, weight: 'normal', color: P.ink }); ny += 14; }
     }
     button(ctx, rs.find((q) => q.id === 'back'), 'Back');
     button(ctx, rs.find((q) => q.id === 'prev'), '<'); button(ctx, rs.find((q) => q.id === 'next'), '>');
-    T(ctx, `${ui.idx + 1} / ${ui.ents.length}`, 290, 637, { size: 14, color: INK });
-    T(ctx, e.kind === 'hostile' ? '< >  units   Up/Down  level   Enter  restart   Esc  list' : '< >  units   Enter  restart   Esc  list', 336, 637, { size: 12, weight: 'normal', color: 'rgba(20,27,43,0.5)' });
+    T(ctx, `${ui.idx + 1} / ${ui.ents.length}`, 284, 637, { size: 14, color: INK, align: 'left' });
+    T(ctx, e.kind === 'hostile' ? '< >  units   Up/Down  level   Enter  restart   Esc  list' : '< >  units   Enter  restart   Esc  list', 366, 637, { size: 12, weight: 'normal', color: 'rgba(20,27,43,0.5)', align: 'left' });
   }
 
   // the form's registered slots with their own icons; the one in use lights up

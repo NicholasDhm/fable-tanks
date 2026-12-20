@@ -10,6 +10,7 @@
   // inputs and public event names, so a changed form needs a change here and nowhere else.
 
   // Wyrm Space: false = hold to burrow (today); true = tap to burrow, tap again to surface.
+  const NOTE = 'untouchable, and it passes under walls';
   const WYRM_TAP = false;
 
   const ROWS = [
@@ -29,8 +30,8 @@
   //   steps: { slot (index into the form's HUD slots), at (ticks after the form is ready), len, btn, aim, move, ev, note }
   //   btn: click | rclick | space | shift   aim: [cx, cy] or a dummy name   ev: public events any of which proves the ability
   const burrow = (at, hold, move, aim) => (WYRM_TAP
-    ? [{ slot: 1, at, len: 6, btn: 'space', move, aim }, { slot: 1, at: at + hold, len: 6, btn: 'space', move: [0, 0], aim, ev: ['wyrmDive'], tap: true }]
-    : [{ slot: 1, at, len: hold, btn: 'space', move, aim, ev: ['wyrmDive'] }]);
+    ? [{ slot: 1, at, len: 6, btn: 'space', move, aim, note: NOTE }, { slot: 1, at: at + hold, len: 6, btn: 'space', move: [0, 0], aim, ev: ['wyrmDive'], tap: true, note: NOTE }]
+    : [{ slot: 1, at, len: hold, btn: 'space', move, aim, ev: ['wyrmDive'], note: NOTE }]);
 
   const SPEC = {
     colossus: {
@@ -77,7 +78,7 @@
         { slot: 0, at: 0, btn: 'click', aim: 'a', ev: ['dragonShot'], note: 'a fireball that leaves a burning trail' },
         { slot: 1, at: 50, len: 60, btn: 'rclick', aim: 'b', ev: ['dragonBreathStart'], note: 'a cone of flame' },
         { slot: 3, at: 130, len: 60, btn: 'shift', aim: 'a', ev: ['dragonGuard'], note: 'wings bat shells away' },
-        { slot: 2, at: 210, btn: 'space', ev: ['dragonTakeoff'], note: 'take off' },
+        { slot: 2, at: 210, btn: 'space', ev: ['dragonTakeoff'], note: 'take off and fly over the walls' },
         { slot: 2, at: 330, btn: 'space', ev: ['dragonLand'], note: 'land with a slam' }
       ],
       tail: 40
@@ -109,12 +110,13 @@
         const list = [{ at: KEY0, btn: 'key', form: f.id }];
         for (const s of steps) list.push({ at: T0 + s.at, len: s.len || 1, btn: s.btn, aim: typeof s.aim === 'function' ? s.aim : aimOf(s.aim), move: s.move });
         list.push({ at: FOLD, btn: 'key', form: f.id });
+        steps.forEach((s, i) => { if (c.t === T0 + s.at) (c.d.cap ||= {})[i] = slotAt(c, s.slot); });
         const cur = steps.filter((s) => c.t >= T0 + s.at).pop();
         if (cur && cur.aim) c.d.aim = typeof cur.aim === 'function' ? cur.aim(c) : aimOf(cur.aim);
         return gesture(list, c, { ax: c.d.aim[0], ay: c.d.aim[1], mx: 0, my: 0 });
       },
       caps: [[0, 'Press ' + key + ' and the tank transforms into the ' + f.name + '.']].concat(
-        steps.map((s) => [T0 + s.at, (c) => slotAt(c, s.slot) + (s.note ? ': ' + s.note : '')]), [[FOLD, 'Press ' + key + ' again: it folds back into the tank.']]),
+        steps.map((s, i) => [T0 + s.at, (c) => ((c.d.cap && c.d.cap[i]) || slotAt(c, s.slot)) + (s.note ? ': ' + s.note : '')]), [[FOLD, 'Press ' + key + ' again: it folds back into the tank.']]),
       sample(c) { return { form: c.p.form, alive: c.p.alive }; },
       check(c, log, ser) {
         const names = (list) => list || [];
