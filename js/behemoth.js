@@ -162,13 +162,13 @@
       if (border) { glow.push({ cx, cy, k: 1, border: true }); continue; }
       if (sim.grid[cy][cx] === TT.BREAK) {
         sim.grid[cy][cx] = TT.FLOOR;
-        ev(sim, 'wallBreak', { cx, cy }); ev(sim, 'behemothBoom', { x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, size: 30 });
+        ev(sim, 'wallBreak', { cx, cy }); ev(sim, 'behemothBoom', { x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, size: 30, cx, cy });
         continue;
       }
       const w = (wall[key] || 0) + 1;
       if (w >= LC.wall) {
         delete wall[key]; sim.grid[cy][cx] = TT.FLOOR;
-        ev(sim, 'wallBreak', { cx, cy }); ev(sim, 'behemothBoom', { x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, size: 34 }); ev(sim, 'behemothMelt', { x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, cx, cy });
+        ev(sim, 'wallBreak', { cx, cy }); ev(sim, 'behemothBoom', { x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, size: 34, cx, cy }); ev(sim, 'behemothMelt', { x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, cx, cy });
       } else { wall[key] = w; glow.push({ cx, cy, k: w / LC.wall, border: false }); }
     }
     sim.bhGlow = glow;
