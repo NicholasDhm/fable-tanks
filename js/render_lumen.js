@@ -272,57 +272,45 @@
     }
   }
 
-  // the face: two soft eyes that follow the aim point (o.look is the world angle), a tiny folded beak
-  function drawFace(ctx, o) {
-    const a = clamp01(o.core), ch = o.charge, fr = o.fire;
-    if (a < 0.05) return;
-    const look = o.look == null ? 0 : Math.max(-0.9, Math.min(0.9, wrap(o.look - o.ang)));
-    const ph = o.T % 250, blink = ph > 238 ? Math.sin((ph - 238) / 12 * Math.PI) : 0;
-    const open = Math.max(0.08, (1 - 0.5 * ch) * (1 - 0.92 * blink) * (1 + 0.35 * fr));
-    ctx.save(); ctx.globalAlpha *= a; ctx.lineJoin = 'round';
-    // beak: two tiny folded wedges hinged behind the prism, parting a little while the beam charges and fires
-    const gap = 0.15 + 1.1 * ch + 1.2 * fr;
-    ctx.beginPath(); ctx.moveTo(21.5, 0); ctx.lineTo(30, 0); ctx.strokeStyle = 'rgba(70,50,160,0.5)'; ctx.lineWidth = 0.6; ctx.stroke();
-    for (const sg of [-1, 1]) {
-      ctx.fillStyle = sg < 0 ? '#ece4ff' : '#cdbaff';
-      ctx.beginPath(); ctx.moveTo(21, sg * 0.3); ctx.lineTo(30.5, sg * (0.4 + gap)); ctx.lineTo(23.5, sg * 2.7); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 0.6; ctx.stroke();
-    }
-    // eyes
-    const glow = 0.65 + 0.25 * ch + 0.6 * fr;
-    for (const sg of [-1, 1]) {
-      const ex = 12.5, ey = sg * 4.6, w = 4.2, h = 3 * open;
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      const g = ctx.createRadialGradient(ex, ey, 0, ex, ey, 11);
-      g.addColorStop(0, `rgba(255,225,255,${0.7 * glow})`); g.addColorStop(1, 'rgba(200,100,255,0)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ex, ey, 11, 0, TAU); ctx.fill(); ctx.restore();
-      ctx.beginPath(); ctx.ellipse(ex, ey, w, h, sg * 0.28, 0, TAU);
-      const eg = ctx.createRadialGradient(ex, ey, 0, ex, ey, w);
-      eg.addColorStop(0, '#ffffff'); eg.addColorStop(0.7, '#ffd9ff'); eg.addColorStop(1, '#d58cff');
-      ctx.fillStyle = eg; ctx.fill();
-      ctx.strokeStyle = 'rgba(70,40,170,0.55)'; ctx.lineWidth = 0.6; ctx.stroke();
-      // the pupil leans toward the aim point
-      const px = ex + Math.cos(look) * 1.5, py = ey + Math.sin(look) * Math.min(1.1, h * 0.5);
-      ctx.fillStyle = 'rgba(60,24,150,0.9)'; ctx.beginPath(); ctx.ellipse(px, py, 1.15 * (1 + 0.3 * fr), Math.max(0.3, h * 0.62), 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.arc(px - 0.5, py - 0.5 * h * 0.4, 0.38, 0, TAU); ctx.fill();
-    }
+  // the head: a broad folded hawk head seen from above, heavy brow, short beak, three crown feathers that lift with the charge
+  const fillP = (ctx, pts, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.closePath(); ctx.fill(); };
+  const lineP = (ctx, pts, close) => { ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); if (close) ctx.closePath(); ctx.stroke(); };
+  const mir = (pts) => pts.concat(pts.slice().reverse().map((q) => [q[0], -q[1]]));
+  function feather(ctx, x, y, ang, L, wd, glow) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+    const g = ctx.createLinearGradient(0, 0, L, 0); g.addColorStop(0, '#5a45c8'); g.addColorStop(0.75, '#c9a6ff'); g.addColorStop(1, '#ffd9fb');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(L * 0.5, -wd, L, 0); ctx.quadraticCurveTo(L * 0.5, wd, 0, 0); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 0.7; ctx.stroke();
+    ctx.globalCompositeOperation = 'lighter';
+    const tg = ctx.createRadialGradient(L, 0, 0, L, 0, 5); tg.addColorStop(0, `rgba(255,225,255,${glow})`); tg.addColorStop(1, 'rgba(255,110,235,0)');
+    ctx.fillStyle = tg; ctx.beginPath(); ctx.arc(L, 0, 5, 0, TAU); ctx.fill();
     ctx.restore();
   }
+  function drawSkull(ctx, o) {
+    const up = 0.2 + 0.8 * clamp01(o.charge + o.fire);
+    ctx.lineJoin = 'round';
+    for (const [sg, L] of [[-1, 12], [1, 12], [0, 15]]) feather(ctx, 30, sg * 3.2, Math.PI - sg * (0.3 + 0.55 * up), L, 2, 0.25 + 0.6 * up);
+    fillP(ctx, [[26.5, 0], [30, -6.6], [38.5, -6.8], [45, -3], [45, 0]], '#8f74f0'); fillP(ctx, [[26.5, 0], [30, 6.6], [38.5, 6.8], [45, 3], [45, 0]], '#4b3fbd');
+    fillP(ctx, [[30, -6.6], [38.5, -6.8], [35, -2]], '#b9a2ff'); fillP(ctx, [[30, 6.6], [38.5, 6.8], [35, 2]], '#6a55d8');
+    ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 1; lineP(ctx, mir([[26.5, 0], [30, -6.6], [38.5, -6.8], [45, -3]]), true);
+    for (const sg of [-1, 1]) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = `rgba(255,150,240,${0.7 + 0.3 * up})`; ctx.lineWidth = 1.5 - 0.5 * o.charge; ctx.lineCap = 'round';
+      lineP(ctx, [[37.2, sg * 4.4], [41.6, sg * 2.6]], false); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.6; ctx.stroke(); ctx.restore();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.lineCap = 'round'; lineP(ctx, [[34.5, sg * 6], [43.5, sg * 3.4]], false);
+    }
+    fillP(ctx, [[44.2, -3.2], [46.6, -2.4], [46.6, 2.4], [44.2, 3.2]], '#3a2c92');
+    fillP(ctx, [[46.2, -2.8], [55, 0], [46.2, 0]], '#ffffff'); fillP(ctx, [[46.2, 2.8], [55, 0], [46.2, 0]], o.fire > 0.5 ? '#fff0ff' : '#d9c8ff');
+    ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 0.9; lineP(ctx, [[46.2, -2.8], [55, 0], [46.2, 2.8]], false);
+    ctx.strokeStyle = 'rgba(190,120,240,0.8)'; ctx.lineWidth = 0.5; lineP(ctx, [[46.2, 0], [55, 0]], false);
+  }
 
-  function drawPrism(ctx, o) {
-    const T = o.T, cx = 39, ch = o.charge, boost = 1 + o.fire * 0.5;
-    const P = [[49, 0], [39, -6.8], [29.5, 0], [39, 6.8]], cols = [[255, 255, 255], [255, 205, 255], [224, 130, 255], [150, 90, 255]];
+  function drawHead(ctx, o) {
+    const T = o.T, cx = 39, ch = o.charge;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     const gr = 15 + ch * 16 + o.fire * 8, g = ctx.createRadialGradient(cx + 4, 0, 0, cx + 4, 0, gr);
     g.addColorStop(0, `rgba(255,235,255,${0.55 + 0.25 * ch})`); g.addColorStop(0.45, 'rgba(255,110,230,0.28)'); g.addColorStop(1, 'rgba(170,90,255,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx + 4, 0, gr, 0, TAU); ctx.fill(); ctx.restore();
-    for (let i = 0; i < 4; i++) {
-      const a = P[i], b = P[(i + 1) % 4], k = 0.8 + 0.2 * Math.sin(T * 0.12 + i * 1.7);
-      ctx.fillStyle = rgba(cols[i].map((v) => Math.min(255, v * k * boost)), 1);
-      ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.closePath(); ctx.fill();
-    }
-    ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 1; ctx.lineJoin = 'round';
-    ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); for (let i = 1; i < 4; i++) ctx.lineTo(P[i][0], P[i][1]); ctx.closePath(); ctx.stroke();
+    drawSkull(ctx, o);
     if (ch > 0.02) {
       // the charge orb at the nose
       const r = 3 + 21 * ch, ox = 54 + r * 0.5, pu = 0.9 + 0.1 * Math.sin(T * 0.8);
@@ -341,7 +329,7 @@
     const sc = BS * (0.5 + 0.5 * o.body); ctx.scale(sc, sc);
     ctx.globalAlpha = o.alpha;
     drawWing(ctx, -1, o); drawWing(ctx, 1, o);
-    drawBody(ctx, o); if (LU.FACE) drawFace(ctx, o); drawPrism(ctx, o);
+    drawBody(ctx, o); drawHead(ctx, o);
     ctx.restore();
   }
 
@@ -368,7 +356,7 @@
     const T = fx.time, lx = p.lx, rd = ready(p), mo = p.morph;
     const pLift = sst(lx, 0, 0.3), bob = Math.sin(T * 0.07) * 2.5 * (rd ? 1 : sst(lx, 0.6, 1));
     const lift = LIFT * pLift + bob * pLift;
-    const o = { T, ang: RL.on ? RL.ang : p.turret, bank: RL.bank, spd: RL.spd, body: sst(lx, 0.22, 0.52), wing: sst(lx, 0.3, 0.72), rib: sst(lx, 0.42, 0.72), core: sst(lx, 0.5, 0.75), alpha: sst(lx, 0.2, 0.42), charge: p.chg > 0 ? p.chg / LC.charge : 0, fire: p.beam ? 1 : 0, look: p.turret };
+    const o = { T, ang: RL.on ? RL.ang : p.turret, bank: RL.bank, spd: RL.spd, body: sst(lx, 0.22, 0.52), wing: sst(lx, 0.3, 0.72), rib: sst(lx, 0.42, 0.72), core: sst(lx, 0.5, 0.75), alpha: sst(lx, 0.2, 0.42), charge: p.chg > 0 ? p.chg / LC.charge : 0, fire: p.beam ? 1 : 0 };
     // detached shadow
     const sa = 0.34 * pLift * (0.4 + 0.6 * o.body);
     if (sa > 0.01) {
