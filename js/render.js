@@ -179,7 +179,7 @@
           break;
         case 'pipLost': spark(e.x, e.y, 14, '#53f0d8', 4, 16); ring(e.x, e.y, 50, '83,240,216', 14); fx.shake = Math.max(fx.shake, 6); fx.flash = Math.max(fx.flash, 0.18); break;
         case 'pipGain': spark(e.x, e.y, 8, '#53f0d8', 2.4, 16); break;
-        default: if (RY.RenderLumen) RY.RenderLumen.consume(e, sim); if (RY.RenderWyrm) RY.RenderWyrm.consume(e, sim); break;
+        default: if (e.type.startsWith('exp') && RY.RenderExp) RY.RenderExp.consume(e, sim); else { if (RY.RenderLumen) RY.RenderLumen.consume(e, sim); if (RY.RenderWyrm) RY.RenderWyrm.consume(e, sim); } break;
       }
     }
   };
@@ -233,6 +233,7 @@
     for (const s of sim.shells) if (fx.time % 2 === 0) fx.parts.push({ kind: 'smoke', x: s.x - s.vx * 0.5, y: s.y - s.vy * 0.5, vx: 0, vy: 0, life: 20, max: 20, size: 3, drag: 1, thin: true });
     if (RY.RenderLumen) RY.RenderLumen.update(sim);
     if (RY.RenderWyrm) RY.RenderWyrm.update(sim);
+    if (sim.exp && RY.RenderExp) RY.RenderExp.update(sim);
   };
 
   function drawTank(ctx, t) {
@@ -639,12 +640,13 @@
 
   R.drawWorld = function (ctx, sim, opts) {
     opts = opts || {};
-    const D = RY.DISTRICTS[sim.district || 0];
+    const D = sim.palette || RY.DISTRICTS[sim.district || 0];
     ctx.save();
     ctx.translate(fx.sx, HUD + fx.sy);
     ctx.beginPath(); ctx.rect(-6, -6, COLS * CELL + 12, ROWS * CELL + 12); ctx.clip();
     drawFloor(ctx, D);
     drawPits(ctx, sim);
+    if (sim.exp && RY.RenderExp) RY.RenderExp.drawFloor(ctx, sim);
     for (const d of fx.decals) {
       if (d.kind === 'scorch') {
         ctx.fillStyle = 'rgba(8,10,20,0.28)'; ctx.beginPath(); ctx.ellipse(d.x, d.y, d.r, d.r * 0.85, d.rot, 0, TAU); ctx.fill();
@@ -680,6 +682,7 @@
     }
     for (const m of sim.mines) drawMine(ctx, m);
     drawWalls(ctx, sim, D);
+    if (sim.exp && RY.RenderExp) RY.RenderExp.drawWalls(ctx, sim);
     for (const g of fx.ghosts) {
       if (g.fold) { const k = 1 - g.life / g.max; drawGhost(ctx, g, 0.75 * (1 - k * k), 1 + k * 0.5, Math.max(0.06, 1 - k * 1.8)); }
       else drawGhost(ctx, g, 0.3 * (g.life / g.max), 1, 1);
@@ -712,7 +715,8 @@
     if (RY.RenderLumen) RY.RenderLumen.drawAbove(ctx, sim);
     if (RY.RenderWyrm) RY.RenderWyrm.drawAbove(ctx, sim);
     if (sim.sv) RY.SurvivalUI.drawAbove(ctx, sim);
-    for (const p of fx.parts) {
+    if (sim.exp && RY.RenderExp) RY.RenderExp.drawAbove(ctx, sim);
+    for (const p of opts.noParts ? [] : fx.parts) {
       if (p.delay > 0 || p.kind === 'cb') continue;
       const a = Math.max(0, p.life / p.max);
       switch (p.kind) {
@@ -864,6 +868,8 @@
     });
     ctx.restore();
   }
+
+  R.drawDirectorHud = drawDirectorHud;
 
   R.drawHud = function (ctx, h) {
     const W = COLS * CELL, P = RY.PALETTE;

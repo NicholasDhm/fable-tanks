@@ -15,6 +15,7 @@ Title (click) leads to a menu with animated demo tanks behind it. Navigate with 
 - **Campaign**: the original game, mission 1 onward.
 - **Director's Cut**: the same 24 missions and enemies, with three transformations, the Colossus (F), the Lumen (G) and the Wyrm (H) (below).
 - **Co-op Online**: two players on two computers play the Campaign missions together (below).
+- **Expeditions**: three self-contained five-room expeditions, one machine at the end of each (below).
 - **Mission Select**: grid of the 24 missions by district. A toggle at the top picks Campaign or Director's Cut; missions up to the best reached in that mode are open, the rest are locked.
 - **How to Play**: controls for both modes and every enemy type.
 - **Sound**: mute toggle, plus load (L) / clear (K) custom music as buttons.
@@ -92,6 +93,18 @@ Rules: the host is Player 1 (coral tank), the guest Player 2 (sky blue). Same co
 
 How it connects: the browsers talk directly (WebRTC data channels, STUN `stun.l.google.com:19302`, no relay server). To find each other with only the short code, both briefly use the free public PeerJS signalling server (`0.peerjs.com`); only the room code and WebRTC connection data are sent, and the signalling socket is closed once the direct connection is open. Some strict networks (corporate, some campus or mobile carriers, symmetric NAT) block direct connections; if "Connection failed" appears, try another network, such as a phone hotspot. The host runs the game; the guest sends its controls and draws the host's state about 100 ms behind, with its own tank predicted locally.
 
+## Expeditions
+
+Single player, three expeditions of five rooms (26x16 each). Pick an expedition and Tank or Director's Cut on the select screen (Left/Right, Up/Down, Enter). Three lives per expedition: dying restarts the current room (enemies reset) with one life fewer, no lives ends the expedition. The best room and a cleared flag (with the best time) are stored per expedition in `ry_expeditions`.
+
+- **Rooms continue**: borders have 2-3 cell openings and a dim strip of the next room shows through. Driving through slides the view (about 0.5 s) and you arrive just inside the matching opening; shells leave the room, enemies never do, and the way back shuts. **Sealed** rooms keep a folded-paper shutter closed until every hostile is dead. Turrets in the next room can shoot through an opening; a muzzle glint is the only warning, and the same turrets are there when you arrive.
+- **Lance Gates**: a 300-tick cycle (2 s charge with an iris, motes, a warning line and a countdown ring, then a 0.8 s beam across the whole room, 1-2 cells thick, row or column emitters, each with its own phase). The beam destroys tanks (powered forms pay their normal damage cost), shells, mines, breakable walls and barrels. Only striped beam-proof blocks stop it. Beams can arrive from the next room through an opening. High-skill enemies leave a line that is about to fire; low-skill ones get caught.
+- **Other hazards**: explosive barrels (they chain), ice, conveyors, sliding walls (they shove, never crush; a trapped tank makes the block wait) and four pickups lasting about 12 s each with a HUD timer: triple shot, one-hit shield, speed, extra ricochet.
+- **The Pulper** (room 5 of each expedition): a machine built into the far wall. Only an open vent takes damage (a shell 1, a mine or powered hit 2, at most 2 per opening). Phase 1: vents open one at a time, mortar salvos with markers, a sweeping beam, Mite spits. At 2/3 HP: twin beams in alternation around a moving safe lane, drum suction that curves shells and drags tanks, conveyors switch on. At 1/3 HP: shrapnel rings with gaps, a faster vent cycle, dropped barrels. Touching the drum destroys a tank. Each expedition has more HP and one extra attack: Mk I (14 HP) fires five-shell salvos, Mk II (18) adds a column beam from the roof, Mk III (22) has a faster, stronger drum. The boss plays a darker arrangement of the music.
+- **Expeditions**: Staple Row Freight (Loading Dock, Three Gates, Barrel Hall, The Long Sweep, The Pulper), Glue Canyon Detour (Slick Entry, Belt Line, Crusher Run, Glue Stairs, The Pulper) and Compass Spire (Glass Floor, Staggered Lines, Mill Floor, Gauntlet of Light, The Pulper).
+
+Pause with P / Esc, Q quits to the menu. Code: `rooms.js` (data), `hazards.js` (gates, barrels, floors, sliders, pickups, the Pulper), `expedition.js` (rooms, transitions, lives, unseen shooters), `render_expedition.js`, `audio_expedition.js`, `expedition_ui.js`; `sim.js` / `ai.js` only call into them when `sim.exp` is set.
+
 ## Enemies
 
 | Type | Notes |
@@ -118,6 +131,8 @@ node test/lumen.mjs   # Lumen rules, every ability, campaign isolation, a script
 node test/boot_lumen.mjs  # stubbed boot flow: Director's Cut, G, every Lumen ability, collapse, F/G cross-morph, mission clear
 node test/wyrm.mjs    # Wyrm rules, every ability, campaign/co-op isolation, a scripted run of all 24 missions and a 90 s respawn stress per mission
 node test/boot_wyrm.mjs   # stubbed boot flow: Director's Cut, H, every Wyrm ability, loop, burrow/erupt, collapse, cross-morphs, mission clear
+node test/expedition.mjs  # Expeditions rules: all 15 rooms validated with the tightest gate window per room, transitions, unseen shooters, gates, hazards, AI, every Pulper phase and variation, scripted full runs and 60 s per-room stress
+node test/boot_expedition.mjs  # stubbed boot flow: Expeditions menu, room 1 to 2, death and retry, the Pulper, completion card, Director's Cut start
 node test/coop.mjs    # two-player rules + host/guest sessions over an in-memory link with latency, jitter and loss
 node test/coop_live.mjs   # two headless Chromium instances, real PeerJS signalling and WebRTC (needs internet;
                           # finds Playwright's chrome-headless-shell, or pass its path as the first argument)

@@ -76,7 +76,7 @@
       noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-      for (const n of ['kick', 'hat', 'snare', 'bass', 'chord', 'lead', 'counter', 'power', 'lumen', 'wyrm']) {
+      for (const n of ['kick', 'hat', 'snare', 'bass', 'chord', 'lead', 'counter', 'power', 'lumen', 'wyrm', 'boss']) {
         layer[n] = ctx.createGain(); layer[n].gain.value = 0; layer[n].connect(musicBus);
       }
       treadGain = ctx.createGain(); treadGain.gain.value = 0; treadGain.connect(sfxBus);
@@ -101,11 +101,12 @@
     const d = danger, c = (v) => Math.max(0, Math.min(1, v));
     let t;
     if (track) t = { kick: 0, hat: 0, snare: 0, bass: 0, chord: 0, lead: 0, counter: 0, power: 0 };
-    else if (mode === 'game') t = { kick: 0.3 + 0.7 * c(d * 4), hat: 0.4 + 0.6 * c(d * 3), snare: c((d - 0.2) * 3), bass: 0.75, chord: c((d - 0.1) * 3), lead: c((d - 0.3) * 3), counter: c((d - 0.55) * 3), power: powerOn ? 1 : 0 };
+    else if (mode === 'game' || mode === 'boss') t = { kick: 0.3 + 0.7 * c(d * 4), hat: 0.4 + 0.6 * c(d * 3), snare: c((d - 0.2) * 3), bass: 0.75, chord: c((d - 0.1) * 3), lead: c((d - 0.3) * 3), counter: c((d - 0.55) * 3), power: powerOn ? 1 : 0 };
     else if (mode === 'title') t = { kick: 0, hat: 0.45, snare: 0, bass: 0.55, chord: 0, lead: 0.85, counter: 0.6, power: 0 };
     else t = { kick: 0, hat: 0, snare: 0, bass: 0, chord: 0, lead: 0, counter: 0, power: 0 };
     t.lumen = !track && mode === 'game' && lumenOn ? 1 : 0;
     t.wyrm = !track && mode === 'game' && wyrmOn ? 1 : 0;
+    t.boss = !track && mode === 'boss' ? 1 : 0;
     for (const n in layer) layer[n].gain.setTargetAtTime(t[n], now(), n === 'power' ? 0.25 : n === 'lumen' ? 0.6 : 0.35);
   }
 
@@ -166,7 +167,7 @@
       if (title) {
         tone(layer.lead, 'sine', mtof(n.m + 12), t, dur + 0.15, 0.22);
         tone(layer.lead, 'sine', mtof(n.m + 24), t, dur * 0.5, 0.06);
-      } else tone(layer.lead, 'square', mtof(n.m), t, dur, 0.1, { lp: 2600 });
+      } else tone(layer.lead, 'square', mtof(n.m - (mode === 'boss' ? 12 : 0)), t, dur, 0.1, { lp: mode === 'boss' ? 1500 : 2600 });
     }
     // power layer: sixteenth arpeggio and doubled drums
     if (!title && (powerOn || t < powerUntil)) {
@@ -179,6 +180,7 @@
     }
     if (!title && (lumenOn || t < lumenUntil) && A.lumenStep) A.lumenStep(layer.lumen, ch, i, t);
     if (!title && (wyrmOn || t < wyrmUntil) && A.wyrmStep) A.wyrmStep(layer.wyrm, ch, i, t);
+    if (!title && mode === 'boss' && A.bossStep) A.bossStep(layer.boss, ch, i, bar, t);
     // counter-melody
     for (const [cs, ci, cl] of COUNTER) if (cs === i) tone(layer.counter, 'triangle', mtof(ch.stab[ci] + 12), t, cl * STEP, 0.16);
   }
@@ -288,7 +290,7 @@
         break;
       case 'pipLost': tone(B, 'triangle', 820, t, 0.2, 0.3, { slide: 220 }); noise(B, t, 0.12, 0.4, { freq: 2200, freqEnd: 300 }); break;
       case 'pipGain': tone(B, 'sine', 660, t, 0.08, 0.2); tone(B, 'sine', 990, t + 0.07, 0.14, 0.2); break;
-      default: if (A.lumenSfx && name.startsWith('lumen')) A.lumenSfx(name, o); else if (A.wyrmSfx && name.startsWith('wyrm')) A.wyrmSfx(name, o); else if (A.svSfx && name.startsWith('sv')) A.svSfx(name, o); break;
+      default: if (A.expSfx && name.startsWith('exp')) A.expSfx(name, o); else if (A.lumenSfx && name.startsWith('lumen')) A.lumenSfx(name, o); else if (A.wyrmSfx && name.startsWith('wyrm')) A.wyrmSfx(name, o); else if (A.svSfx && name.startsWith('sv')) A.svSfx(name, o); break;
     }
   };
 
