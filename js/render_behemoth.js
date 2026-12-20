@@ -21,15 +21,36 @@
   const TREES = 5;
 
   const RB = {
-    parts: [], floor: [], wet: [], cuts: [], cracks: [], scars: [], waves: [], warps: [], after: [], wake: [], on: false, o: null,
+    parts: [], floor: [], wet: [], cuts: [], cracks: [], scars: [], waves: [], warps: [], after: [], on: false, o: null,
     aimA: 0, ign: 0, flare: 0, warn: 0, flash: 0, hitFlash: 0, subK: 0, roar: 0, heave: 0, flinch: 0, mv: 0, rock: 0, neck: 0, tail: 0, lastHull: 0, recoil: 0,
-    reefK: [1, 1, 1, 1, 1], seen: new WeakSet(), plates: 5, charge: 0, fire: 0, wave: 0, drips: 0
+    reefK: [1, 1, 1, 1, 1], seen: new WeakSet(), plates: 5, charge: 0, fire: 0, wave: 0, drips: 0,
+    bend: new Float64Array(8), bw: new Float64Array(8), bv: new Float64Array(8), bx: 0, by: 0, bsim: null,
+    wk: new Float64Array(96), wkI: 0, wkN: 0
   };
 
   function reset() {
-    for (const k of ['parts', 'floor', 'wet', 'cuts', 'cracks', 'scars', 'waves', 'warps', 'after', 'wake']) RB[k].length = 0;
+    for (const k of ['parts', 'floor', 'wet', 'cuts', 'cracks', 'scars', 'waves', 'warps', 'after']) RB[k].length = 0;
     RB.on = false; RB.o = null; RB.flare = RB.warn = RB.flash = RB.hitFlash = RB.subK = RB.roar = RB.heave = RB.flinch = RB.recoil = RB.ign = RB.charge = RB.fire = RB.wave = 0;
-    RB.reefK = [1, 1, 1, 1, 1]; RB.plates = 5; RB.drips = 0;
+    RB.reefK = [1, 1, 1, 1, 1]; RB.plates = 5; RB.drips = 0; RB.bend.fill(0); RB.bsim = null; RB.wkN = 0;
+  }
+  // the body behind the neck root lags the head through a turn: a chain of damped springs on world angle, each joint
+  // chasing the one ahead of it (the first is the head's own heading), so the bend grows toward the tail and the tail
+  // swings a little past before it settles. Drawing only: the sim's heading is the head's.
+  const BK = 0.32, BD = 0.6, BMAX = 0.35;
+  function bendReset(p, sim) { RB.bw.fill(p.hull); RB.bv.fill(0); RB.bend.fill(0); RB.bx = p.x; RB.by = p.y; RB.bsim = sim; }
+  function bendStep(p, sim) {
+    const W = RB.bw, V = RB.bv, n = W.length;
+    if (RB.bsim !== sim || Math.abs(p.x - RB.bx) + Math.abs(p.y - RB.by) > 40 || Math.abs(wrap(p.hull - W[0])) > 0.5) bendReset(p, sim);
+    RB.bx = p.x; RB.by = p.y;
+    for (let q = 0; q < 2; q++) {
+      W[0] = p.hull;
+      for (let i = 1; i < n; i++) {
+        V[i] += (BK * wrap(W[i - 1] - W[i]) - BD * V[i]) * 0.5; W[i] += V[i] * 0.5;
+        const d = wrap(W[i] - W[i - 1]);
+        if (d > BMAX || d < -BMAX) { W[i] = W[i - 1] + (d > 0 ? BMAX : -BMAX); V[i] = 0; }
+      }
+    }
+    for (let i = 0; i < n; i++) RB.bend[i] = wrap(W[i] - p.hull);
   }
   const owns = (p) => !!p && (p.form === 'behemoth' || p.bhT > 0);
   const ready = (p) => p.form === 'behemoth' && p.bhT >= BH.XF_DUR;
@@ -110,21 +131,39 @@
     const mixc = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
     const hwAt = (s) => { for (let i = 0; i < BODY.length - 1; i++) if (s <= BODY[i][0] && s >= BODY[i + 1][0]) { const k = (BODY[i][0] - s) / (BODY[i][0] - BODY[i + 1][0]); return BODY[i][1] + (BODY[i + 1][1] - BODY[i][1]) * k; } return 2; };
 
+    // o.bend: the body's lag behind the head, local angles at the knots s = NECK0 - i * BEND_DS (0 at the neck root, so the
+    // head and mouth never move); the body behind the neck root is laid out backward from it
+    const BEND_N = 8, BEND_DS = 30;
+    function bendAt(bd, s) {
+      if (!bd || s >= NECK0) return 0;
+      const f = (NECK0 - s) / BEND_DS, i = Math.min(BEND_N - 2, f | 0), k = Math.min(1, f - i);
+      return bd[i] + (bd[i + 1] - bd[i]) * k;
+    }
     function spine(o) {
-      const T = o.T || 0, tail = o.tail || 0, neck = o.neck || 0, rock = o.rock || 0, mv = o.mv || 0, yaw = rock * 0.1, step = 2;
-      const F = [{ x: 0, y: 0, a: yaw }], B = [{ x: 0, y: 0, a: yaw }];
+      const T = o.T || 0, tail = o.tail || 0, neck = o.neck || 0, rock = o.rock || 0, mv = o.mv || 0, yaw = rock * 0.1, step = 2, bd = o.bend;
+      const F = [{ x: 0, y: 0, a: yaw }];
       let x = 0, y = 0;
       for (let s = step; s <= 80; s += step) { const a = yaw + neck * 0.6 * ss(NECK0, HEAD_S, s); x += Math.cos(a) * step; y += Math.sin(a) * step; F.push({ x, y, a }); }
-      x = 0; y = 0;
-      for (let s = -step; s >= TAIL_S - 30; s -= step) {
-        const u = clamp01((-s - TAIL0) / (-TAIL_S - TAIL0)), a = yaw - (tail * 1.05 * u + Math.sin(T * 0.06 - u * 4.2) * 0.16 * u * (1 + 0.5 * mv) + rock * 0.4 * u);
+      const R0 = F[NECK0 / step], B = [R0];
+      x = R0.x; y = R0.y;
+      for (let s = NECK0 - step; s >= TAIL_S - 30; s -= step) {
+        const u = clamp01((-s - TAIL0) / (-TAIL_S - TAIL0)), a = yaw - (tail * 1.05 * u + Math.sin(T * 0.06 - u * 4.2) * 0.16 * u * (1 + 0.5 * mv) + rock * 0.4 * u) + bendAt(bd, s);
         x -= Math.cos(a) * step; y -= Math.sin(a) * step; B.push({ x, y, a });
       }
       return (s) => {
-        const arr = s >= 0 ? F : B, f = Math.abs(s) / step, i = Math.min(arr.length - 2, Math.floor(f)), k = f - i, p = arr[i], q = arr[i + 1];
+        const fw = s >= NECK0, arr = fw ? F : B, f = (fw ? s : NECK0 - s) / step, i = Math.min(arr.length - 2, Math.floor(f)), k = f - i, p = arr[i], q = arr[i + 1];
         return { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, a: p.a + (q.a - p.a) * k };
       };
     }
+    // the hind legs ride the bent hips: a rigid move of the flat leg drawing onto the spine at the hip (identity when straight)
+    const HIP = -6;
+    function hipT(P, o) {
+      const da = bendAt(o.bend, HIP);
+      if (!da) return null;
+      const h = P(HIP), r = P(NECK0), c = Math.cos(da), s = Math.sin(da), y0 = (o.rock || 0) * 0.1, qx = r.x - Math.cos(y0) * (NECK0 - HIP), qy = r.y - Math.sin(y0) * (NECK0 - HIP);
+      return [c, s, -s, c, h.x - (c * qx - s * qy), h.y - (s * qx + c * qy)];
+    }
+    const onHip = (ctx, m, fn) => { if (!m) { fn(); return; } ctx.save(); ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]); fn(); ctx.restore(); };
     const nrm = (a) => [Math.sin(a), -Math.cos(a)];
     const side = (P, hw, sg) => { const n = nrm(P.a); return [P.x + n[0] * hw * sg, P.y + n[1] * hw * sg]; };
     function lightOf(o) { const r = -(o.rot || 0), lx = -0.6, ly = -0.8; return [lx * Math.cos(r) - ly * Math.sin(r), lx * Math.sin(r) + ly * Math.cos(r)]; }
@@ -275,19 +314,79 @@
         }
       });
     }
-    // the reef's upper branches alone: what still cuts the surface while the beast swims under it
+    // the reef's upper branches alone: what still pokes up through the paper while the beast swims under it, each out of a little slit
     function tips(ctx, P, o, T) {
       const R_ = reefGeo(P, o);
-      R_.forEach((r, ri) => {
-        r.segs.slice(3).forEach(([a, b, wa, wb], i) => {
-          const a2 = [a[0] + (b[0] - a[0]) * 0.4, a[1] + (b[1] - a[1]) * 0.4], w = Math.max(1.2, wa * 0.8), ph = T * 0.06 + ri * 1.7 + i;
-          ctx.strokeStyle = `rgba(235,252,245,${0.7})`; ctx.lineWidth = 1.4;
-          ctx.beginPath(); ctx.ellipse(b[0], b[1] + 2, 8 * r.k + 3 + Math.sin(ph) * 1.2, 4.5 * r.k + 2, 0, 0, TAU); ctx.stroke();
-          ctx.strokeStyle = 'rgba(235,252,245,0.35)'; ctx.beginPath(); ctx.ellipse(b[0], b[1] + 2, 13 * r.k + 5 + Math.sin(ph + 1) * 1.5, 7.5 * r.k + 3, 0, 0, TAU); ctx.stroke();
+      ctx.lineCap = 'round';
+      R_.forEach((r) => {
+        r.segs.forEach(([a, b, wa, wb], si) => {
+          if (!si) return;
+          const a2 = [a[0] + (b[0] - a[0]) * (si < 3 ? 0.55 : 0.2), a[1] + (b[1] - a[1]) * (si < 3 ? 0.55 : 0.2)], w = Math.max(1.2, wa * 0.8), g = w + 2.5;
+          ctx.fillStyle = 'rgba(4,8,20,0.55)'; ctx.beginPath(); ctx.ellipse(a2[0], a2[1] + 1, g + 1.5, g * 0.6, 0, 0, TAU); ctx.fill();
+          ctx.strokeStyle = 'rgba(243,232,201,0.85)'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.ellipse(a2[0], a2[1] + 1, g + 1.5, g * 0.6, 0, 0.15, Math.PI - 0.15); ctx.stroke();
           branch(ctx, a2, b, w, wb * 0.9, CORAL(0.72), CORAL(0.4));
           ctx.fillStyle = CORAL(1); ctx.beginPath(); ctx.arc(b[0], b[1], 2.4 * r.k, 0, TAU); ctx.fill();
         });
       });
+      void T;
+    }
+    // under the paper: the fins that still cut through it, each rising out of a slit (tail paddle and the jaw frills)
+    function fins(ctx, P, o) {
+      const S = [-100, -108, -116, -124, -132, -139], ext = [9, 15, 19, 18, 14, 9];
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for (const sg of [-1, 1]) {
+        const inner = S.map((s) => side(P(s), hwAt(s) + 1, sg)), outer = S.map((s, i) => side(P(s - 3), hwAt(s) + ext[i], sg));
+        ctx.strokeStyle = 'rgba(4,8,20,0.6)'; ctx.lineWidth = 4; ctx.beginPath(); inner.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.stroke();
+        const shape = inner.concat(outer.slice().reverse());
+        edged(ctx, shape, 'rgba(159,242,220,0.9)');
+        fillPoly(ctx, shape, CORAL(sg < 0 ? 0.78 : 0.48));
+        for (let i = 0; i < S.length - 1; i += 2) fillPoly(ctx, [inner[i], outer[i], outer[i + 1], inner[i + 1]], CORAL(sg < 0 ? 0.55 : 0.28));
+        ctx.strokeStyle = 'rgba(243,232,201,0.9)'; ctx.lineWidth = 1.3; ctx.beginPath(); inner.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.stroke();
+      }
+      const h = headFrame(P, o), T = o.T || 0;
+      ctx.save(); ctx.translate(h.x, h.y); ctx.rotate(h.a);
+      for (const sg of [-1, 1]) {
+        const f = frillPts(sg, 0.25, T), pts = f.pts.slice(3);
+        ctx.strokeStyle = 'rgba(4,8,20,0.6)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(f.c[0] - 14, f.c[1]); ctx.lineTo(f.c[0] + 14, f.c[1]); ctx.stroke();
+        edged(ctx, [f.c].concat(pts), 'rgba(159,242,220,0.9)');
+        for (let i = 0; i < pts.length - 1; i++) fillPoly(ctx, [f.c, pts[i], pts[i + 1]], i % 2 ? CORAL(sg < 0 ? 0.55 : 0.3) : (sg < 0 ? '#ffe9d6' : '#d9bfae'));
+        ctx.strokeStyle = 'rgba(243,232,201,0.9)'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(f.c[0] - 12, f.c[1]); ctx.lineTo(f.c[0] + 12, f.c[1]); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // the paper lifted over the back: a lit flank and a shaded flank along the spine, a crest fold and creases opening
+    // back from the fins; a = strength, sp = speed 0..1
+    function ridge(ctx, P, o, a, sp) {
+      const L = lightOf(o);
+      for (let i = 0; i < BODY.length - 1; i++) {
+        const s0 = BODY[i][0], s1 = BODY[i + 1][0], A = P(s0), B = P(s1), l = litAt(L, (A.a + B.a) / 2), w0 = BODY[i][1] + 6, w1 = BODY[i + 1][1] + 6;
+        for (const sg of [-1, 1]) {
+          const lt = sg > 0 ? l : 1 - l;
+          fillPoly(ctx, [[A.x, A.y], side(A, w0, sg), side(B, w1, sg), [B.x, B.y]], lt > 0.5 ? `rgba(243,232,201,${a * 0.34 * (lt - 0.5) * 2})` : `rgba(2,4,12,${a * 0.5 * (0.5 - lt) * 2})`);
+        }
+      }
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = `rgba(243,232,201,${0.5 * a})`; ctx.lineWidth = 1.6; ctx.beginPath();
+      for (let s = -140; s <= 140; s += 10) { const q = P(s); s === -140 ? ctx.moveTo(q.x, q.y) : ctx.lineTo(q.x, q.y); }
+      ctx.stroke();
+      const len = 10 + 22 * sp;
+      ctx.lineWidth = 1.1;
+      for (const [s, hw] of [[60, 24], [-12, 40], [-90, 20]]) for (const sg of [-1, 1]) {
+        const q = P(s), b = side(q, hw, sg), t = [Math.cos(q.a), Math.sin(q.a)], n = nrm(q.a);
+        for (let j = 0; j < 2; j++) {
+          const sp2 = 0.35 + j * 0.3, e = [b[0] - t[0] * len * (1 - j * 0.3) + n[0] * sg * len * sp2, b[1] - t[1] * len * (1 - j * 0.3) + n[1] * sg * len * sp2];
+          ctx.strokeStyle = `rgba(2,4,12,${0.35 * a})`; ctx.beginPath(); ctx.moveTo(b[0] + 0.8, b[1] + 1); ctx.lineTo(e[0] + 0.8, e[1] + 1); ctx.stroke();
+          ctx.strokeStyle = `rgba(243,232,201,${0.26 * a})`; ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(e[0], e[1]); ctx.stroke();
+        }
+      }
+    }
+    // the spine sampled into a flat array (x, y, half width per point), body space, snout first
+    function samples(o, out, n) {
+      const P = spine(o);
+      for (let i = 0; i < n; i++) {
+        const s = 142 - i * (292 / (n - 1)), q = P(s);
+        out[i * 3] = q.x; out[i * 3 + 1] = q.y; out[i * 3 + 2] = s > 68 ? 4 + 18 * clamp01((142 - s) / 74) : hwAt(s);
+      }
     }
 
     // ---------- head: long narrow snout with a spoon tip, fanned frills at the jaw, a crown of coral horns ----------
@@ -398,7 +497,7 @@
     function draw(ctx, o) {
       o = o || {};
       const fl = o.flash || 0;
-      layered(ctx, 1 - 0.94 * (o.sink || 0), (c) => {
+      layered(ctx, 1 - (o.sink || 0), (c) => {
         drawBody(c, o);
         if (fl > 0.02 && c.canvas) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-atop'; c.fillStyle = `rgba(255,255,255,${0.6 * fl})`; c.fillRect(0, 0, c.canvas.width, c.canvas.height); c.restore(); }
       }, fl > 0.02);
@@ -408,9 +507,10 @@
       const body = outline(P, BODY), w = o.wave || 0;
       ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       ctx.scale(1 + 0.006 * br, 1 + 0.014 * br);
-      lb.hind.forEach((h) => { webFoot(ctx, h, SKIN, 'edge'); edged(ctx, h.leg.out); edged(ctx, h.m); });
+      const hm = hipT(P, o);
+      onHip(ctx, hm, () => lb.hind.forEach((h) => { webFoot(ctx, h, SKIN, 'edge'); edged(ctx, h.leg.out); edged(ctx, h.m); }));
       tailFin(ctx, P, o, 'edge'); edged(ctx, body);
-      lb.hind.forEach((h) => { webFoot(ctx, h, SKIN); shadeRails(ctx, h.leg, L, SKIN, 0); shadeMass(ctx, h.m, h.c, L, SKIN, 0.02); });
+      onHip(ctx, hm, () => lb.hind.forEach((h) => { webFoot(ctx, h, SKIN); shadeRails(ctx, h.leg, L, SKIN, 0); shadeMass(ctx, h.m, h.c, L, SKIN, 0.02); }));
       tailFin(ctx, P, o);
       tube(ctx, P, BODY, L, SKIN);
       // seafoam spots in two rows along the flanks; the charge light turns them amber from the tail forward
@@ -463,11 +563,11 @@
       ctx.translate(sx, sy); ctx.beginPath();
       addPoly(ctx, outline(P, BODY.map(([s, hw]) => [s, s < -90 ? hw + 12 : hw])));
       lb.fore.forEach((f) => { addPoly(ctx, f.arm.out); ctx.moveTo(f.ground[0] + 17, f.ground[1]); ctx.ellipse(f.ground[0] + 3, f.ground[1], 14, 12, 0, 0, TAU); });
-      lb.hind.forEach((h) => { addPoly(ctx, h.leg.out); addPoly(ctx, h.m); ctx.moveTo(h.ground[0] + 20, h.ground[1]); ctx.ellipse(h.ground[0] + 4, h.ground[1], 16, 14, 0, 0, TAU); });
+      onHip(ctx, hipT(P, o), () => lb.hind.forEach((h) => { addPoly(ctx, h.leg.out); addPoly(ctx, h.m); ctx.moveTo(h.ground[0] + 20, h.ground[1]); ctx.ellipse(h.ground[0] + 4, h.ground[1], 16, 14, 0, 0, TAU); }));
       const H = headFrame(P, o), c = Math.cos(H.a), s = Math.sin(H.a), ox = rear * 8, oy = rear * 12, tf = (x, y) => [H.x + (c * x - s * y) * hs + ox, H.y + (s * x + c * y) * hs + oy];
       addPoly(ctx, mirror(SK.map(([x, y]) => tf(x, y))));
       for (const sg of [-1, 1]) { const f = frillPts(sg, fanOf(o), o.T || 0); addPoly(ctx, [f.c].concat(f.pts).map(([x, y]) => tf(x, y))); addPoly(ctx, [[-2, 6 * sg], [-40, 28 * sg], [-30, 38 * sg], [-10, 18 * sg]].map(([x, y]) => tf(x, y))); }
-      reefGeo(P, o).forEach((r) => r.segs.forEach(([a, b, wa]) => { const k = 1.8 * r.k; ctx.moveTo(b[0] + sx * k + wa + 2, b[1] + sy * k); ctx.ellipse(b[0] + sx * k, b[1] + sy * k, wa + 2, wa + 2, 0, 0, TAU); }));
+      if (!o.noReef) reefGeo(P, o).forEach((r) => r.segs.forEach(([a, b, wa]) => { const k = 1.8 * r.k; ctx.moveTo(b[0] + sx * k + wa + 2, b[1] + sy * k); ctx.ellipse(b[0] + sx * k, b[1] + sy * k, wa + 2, wa + 2, 0, 0, TAU); }));
       ctx.fill('nonzero'); ctx.restore();
     }
     // a pose for drawing in a given world angle
@@ -476,11 +576,14 @@
       return { T, rot, up: [U0[0] * c + U0[1] * s, -U0[0] * s + U0[1] * c], shx: 12 * c + 18 * s, shy: -12 * s + 18 * c };
     }
     const at = (o, s) => spine(o)(s);
-    const plant = (k) => [[64 + GA, -56], [8 + GA, 52], [64 + GA, 56], [8 + GA, -52]][k];
-    // the water sheet a swimming body leaves around itself: the spine as a fat rounded stroke
-    function spinePath(ctx, o, s0, s1) { const P = spine(o); ctx.beginPath(); for (let s = s0; s <= s1; s += 6) { const q = P(s); s === s0 ? ctx.moveTo(q.x, q.y) : ctx.lineTo(q.x, q.y); } }
+    const PLANT = [[64 + GA, -56], [8 + GA, 52], [64 + GA, 56], [8 + GA, -52]];
+    // where foot k plants, in body space; the hind pair rides the bent hips
+    function plant(k, o) {
+      const f = PLANT[k], m = k % 2 && o ? hipT(spine(o), o) : null;
+      return m ? [m[0] * f[0] + m[2] * f[1] + m[4], m[1] * f[0] + m[3] * f[1] + m[5]] : f;
+    }
     const waveJaw = (w) => ss(36, 78, TAU_S(w)), waveFan = (w) => ss(30, 66, TAU_S(w)), waveGlow = (w) => ss(40, 82, TAU_S(w));
-    return { waveJaw, waveFan, waveGlow, draw, shadow, mouth, tips: (ctx, o) => tips(ctx, spine(o), o, o.T || 0), base, at, plant, spinePath, layered, lvl, reefGeo: (o) => reefGeo(spine(o), o), GA, HEAD_S };
+    return { waveJaw, waveFan, waveGlow, draw, shadow, mouth, tips: (ctx, o) => tips(ctx, spine(o), o, o.T || 0), base, at, plant, layered, lvl, samples, fins: (ctx, o) => fins(ctx, spine(o), o), ridge: (ctx, o, a, sp) => ridge(ctx, spine(o), o, a, sp), reefGeo: (o) => reefGeo(spine(o), o), GA, HEAD_S };
   })();
 
   // ---------- events ----------
@@ -491,7 +594,7 @@
     return [p.x + m.x * c - m.y * s, p.y + m.x * s + m.y * c];
   }
   function footPos(e) {
-    const f = RJ.plant(e.side | 0), c = Math.cos(e.hull), s = Math.sin(e.hull);
+    const f = RJ.plant(e.side | 0, RB.o), c = Math.cos(e.hull), s = Math.sin(e.hull);
     return [e.x + f[0] * c - f[1] * s, e.y + f[0] * s + f[1] * c];
   }
   // coral tree i (0 = shoulder) in world space
@@ -627,12 +730,12 @@
     RB.waves = RB.waves.filter((w) => w.t < 52);
     for (const f of RB.after) f.life--;
     RB.after = RB.after.filter((f) => f.life > 0);
-    for (const w of RB.wake) w.t++;
     if (p && p.alive && owns(p)) {
-      if (!RB.on) { RB.on = true; RB.aimA = p.turret; RB.lastHull = p.hull; RB.subK = 0; RB.plates = p.bhPl; RB.mv = 0; RB.neck = 0; RB.tail = 0; RB.reefK = [0, 1, 2, 3, 4].map((i) => (i > 4 - p.bhPl ? 1 : 0)); }
+      if (!RB.on) { RB.on = true; RB.aimA = p.turret; RB.lastHull = p.hull; RB.subK = 0; RB.plates = p.bhPl; RB.mv = 0; RB.neck = 0; RB.tail = 0; RB.reefK = [0, 1, 2, 3, 4].map((i) => (i > 4 - p.bhPl ? 1 : 0)); bendReset(p, sim); }
+      bendStep(p, sim);
       const d = wrap(p.turret - RB.aimA); RB.aimA += Math.sign(d) * Math.min(Math.abs(d), 0.16);
       const th = wrap(p.hull - RB.lastHull); RB.lastHull = p.hull;
-      RB.tail += (clamp(-th * 14, -1, 1) - RB.tail) * 0.1;
+      RB.tail *= 0.9;
       const look = clamp(wrap(p.turret - p.hull), -1.2, 1.2), nk = look * 0.5 + clamp(th * 16, -1, 1) * 0.45 + Math.sin(T * 0.021) * 0.05;
       RB.neck += (clamp(nk, -1, 1) - RB.neck) * 0.1;
       const st = p.bhSub, sk = st === 1 ? sst(p.bhSubT / SW.dive, 0, 1) : st === 2 ? 1 : st === 3 ? 1 - sst(p.bhSubT / SW.rise, 0, 1) : 0;
@@ -655,7 +758,7 @@
         fan: Math.max(RJ.waveFan(RB.wave), Math.min(1, RB.roar * 1.2), RB.fire, 0.05 + 0.12 * Math.pow(Math.max(0, Math.sin(T * 0.023 + 1.3)), 8) + 0.08 * Math.pow(Math.max(0, Math.sin(T * 0.037)), 10)),
         glow: Math.max(RJ.waveGlow(RB.wave), RB.fire), wave: RB.wave, fire: RB.fire, rear: Math.min(1, RB.roar * 0.9), flash: RB.hitFlash, reefK: RB.reefK,
         look: clamp(wrap(RB.aimA - p.hull - RB.neck * 0.6), -1, 1), blink: (() => { const ph = T % 260; return ph > 248 ? Math.sin((ph - 248) / 12 * Math.PI) : 0; })(),
-        sink: RB.subK, breath: 1
+        sink: RB.subK, breath: 1, bend: RB.bend
       });
       RB.o = o;
       if (chg > 0 && T % 2 === 0) {
@@ -674,15 +777,14 @@
         const dx = b.x1 - b.x0, dy = b.y1 - b.y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
         if (T % 2 === 0) { const u = Math.random(), s = Math.random() < 0.5 ? -1 : 1; add({ kind: 'mote', x: b.x0 + dx * u + nx * s * 16, y: b.y0 + dy * u + ny * s * 16, vx: nx * s * 0.5, vy: ny * s * 0.5 - 0.2, life: 24, max: 24, size: rnd(1.2, 2.4), col: pick(['255,240,190', '190,255,235']), drag: 0.97 }); }
       }
+      // the wake: where the tail tip has been, newest first in a ring
       if (p.bhSub && RB.subK > 0.5) {
-        const sp2 = Math.hypot(p.vx, p.vy);
-        if (sp2 > 0.6 && T % 4 === 0) ripple(p.x - Math.cos(p.hull) * 60, p.y - Math.sin(p.hull) * 60, 30 + sp2 * 6, 34, 0, 2.2, '200,230,255');
-        if (sp2 > 1.2 && T % 3 === 0) { const wl = toWorld(p, 142, 0); drops(wl[0], wl[1], 1, 1.6, 2.6, 0); }
-        RB.wake.push({ x: p.x, y: p.y, hull: p.hull, t: 0 }); if (RB.wake.length > 40) RB.wake.shift();
-      } else if (RB.wake.length) RB.wake.shift();
+        const q = RJ.at(o, -150), w = toWorld(p, q.x, q.y), n = RB.wk.length / 2;
+        RB.wkI = (RB.wkI + 1) % n; RB.wk[RB.wkI * 2] = w[0]; RB.wk[RB.wkI * 2 + 1] = w[1]; RB.wkN = Math.min(n, RB.wkN + 1);
+      } else if (RB.wkN > 0) RB.wkN--;
       if (RB.drips > 0) { RB.drips--; if (T % 2 === 0) { const w = toWorld(p, rnd(-120, 100), rnd(-30, 30)); drops(w[0], w[1], 1, 1.2, 1.6, 0); } }
       if (p.bhT === BH.XF_RING + 1 || p.bhT === BH.XF_RING) RB.drips = 70;
-    } else { RB.on = false; RB.o = null; RB.wake.length = 0; }
+    } else { RB.on = false; RB.o = null; RB.wkN = 0; }
     const stunned = sim ? sim.tanks : [];
     for (const t of stunned) if (t.bhStun > 0 && T % 9 === 0 && t.alive) add({ kind: 'star', x: t.x + rnd(-8, 8), y: t.y, z: 24, vz: 0.5, g: 0.02, vx: rnd(-0.4, 0.4), vy: rnd(-0.3, 0.3), life: 26, max: 26, size: rnd(2, 3.4), rot: Math.random() * TAU, vr: 0.15 });
     for (const q of RB.parts) {
@@ -733,6 +835,24 @@
     ctx.restore();
   }
 
+  // the submerged body seen where it passes under a wall: the same silhouette and crest, on the wall tops
+  function overWalls(ctx, p, o, sim, a) {
+    const g = sim && sim.grid;
+    if (!g || a <= 0.01) return;
+    const r = 170, cx0 = Math.max(0, Math.floor((p.x - r) / CELL)), cx1 = Math.min(COLS - 1, Math.floor((p.x + r) / CELL)), cy0 = Math.max(0, Math.floor((p.y - r) / CELL)), cy1 = Math.min(ROWS - 1, Math.floor((p.y + r) / CELL));
+    let any = false;
+    ctx.save(); ctx.beginPath();
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) if (g[cy] && (g[cy][cx] === 1 || g[cy][cx] === 2)) { ctx.rect(cx * CELL, cy * CELL - 5, CELL, CELL + 5); any = true; }
+    if (any) {
+      ctx.clip(); ctx.translate(p.x, p.y); ctx.rotate(p.hull);
+      RJ.shadow(ctx, underPose(o, `rgba(10,16,34,${0.5 * a})`));
+      RJ.ridge(ctx, o, a, 0);
+    }
+    ctx.restore();
+  }
+  const UP = {};
+  function underPose(o, col) { Object.assign(UP, o); UP.sink = 0; UP.shx = 0; UP.shy = 0; UP.noReef = true; UP.shadowColor = col; return UP; }
+
   function drawPlayer(ctx, p, sim) {
     const T = fx.time, u = p.bhT, fold = p.form !== 'behemoth', rd = ready(p), sub = RB.subK;
     const mo = p.morph;
@@ -774,7 +894,7 @@
       ctx.save(); ctx.globalAlpha = clamp(beastA, 0, 1);
       if (!fold && u < 90) { const hc = toWorld(p, 62, 0), rr = 50 + 340 * sst(u, 58, 82); ctx.beginPath(); ctx.arc(hc[0], hc[1], rr, 0, TAU); ctx.clip(); }
       ctx.translate(bx - Math.cos(hullA) * rs, by - Math.sin(hullA) * rs); ctx.rotate(hullA); ctx.scale(sc * grow, sc * grow);
-      RJ.shadow(ctx, o); RJ.draw(ctx, o);
+      if (o.sink < 0.99) { RJ.shadow(ctx, o); RJ.draw(ctx, o); }
       // sheets of water sliding off the hide right after the breach
       const sheet = !fold && u > 62 && u < 96 ? sst(u, 62, 66) * (1 - sst(u, 78, 96)) : 0;
       if (sheet > 0.02) {
@@ -789,34 +909,12 @@
       }
       ctx.restore();
     }
-    // ---- submerged: the water sheet, the dark body shadow, the reef's tips, the wake ----
+    // ---- submerged: the silhouette and the lifted paper are in the floor layer; on top, the fins and coral that cut through it ----
     if (sub > 0.02 && RB.o) {
-      const o = RB.o, c = Math.cos(hullA), s = Math.sin(hullA), wsp = Math.hypot(p.vx, p.vy);
-      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(hullA);
-      // paper water over the shadow: a pale sheet with a rippled lip, one layer
-      RJ.layered(ctx, 0.5 * sst(sub, 0, 0.7), (g) => {
-        g.lineCap = 'round'; g.lineJoin = 'round';
-        RJ.spinePath(g, o, -140, 80); g.strokeStyle = 'rgb(225,240,255)'; g.lineWidth = 112; g.stroke();
-        RJ.spinePath(g, o, -140, 80); g.strokeStyle = 'rgb(96,158,224)'; g.lineWidth = 104; g.stroke();
-      });
-      RJ.shadow(ctx, Object.assign({}, o, { sink: 0, shx: 0, shy: 0, shadowColor: `rgba(4,10,26,${0.55 * sst(sub, 0.2, 0.9)})` }));
-      ctx.globalAlpha = sst(sub, 0.35, 1); RJ.tips(ctx, o); ctx.globalAlpha = 1;
-      ctx.restore();
-      // ripple trail
-      for (let i = 0; i < RB.wake.length; i += 2) {
-        const w = RB.wake[i], k = w.t / 60; if (k >= 1) continue;
-        ctx.strokeStyle = `rgba(225,240,255,${0.5 * sub * (1 - k)})`; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.ellipse(w.x - Math.cos(w.hull) * 20, w.y - Math.sin(w.hull) * 20, 26 + 40 * k, 16 + 26 * k, w.hull, 0, TAU); ctx.stroke();
-      }
-      // V wake off the snout
-      const hx = p.x + c * 142, hy = p.y + s * 142, wl = 80 + 80 * clamp01(wsp / 3.4);
-      ctx.save(); ctx.lineCap = 'round';
-      for (const sg of [-1, 1]) {
-        const a = hullA + Math.PI + sg * 0.4, ex = hx + Math.cos(a) * wl, ey = hy + Math.sin(a) * wl;
-        const gr = ctx.createLinearGradient(hx, hy, ex, ey); gr.addColorStop(0, `rgba(235,246,255,${0.9 * sub})`); gr.addColorStop(1, 'rgba(190,222,248,0)');
-        ctx.strokeStyle = gr; ctx.lineWidth = 3.4; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.stroke();
-        ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(hx + Math.cos(a + sg * 0.12) * 10, hy + Math.sin(a + sg * 0.12) * 10); ctx.lineTo(ex + Math.cos(a + sg * 0.12) * 10, ey + Math.sin(a + sg * 0.12) * 10); ctx.stroke();
-        for (let k = 1; k < 5; k++) { const q = ((k + (T * 0.03) % 1) / 5) * wl, cx2 = hx + Math.cos(a) * q, cy2 = hy + Math.sin(a) * q; ctx.strokeStyle = `rgba(235,246,255,${0.5 * sub * (1 - q / wl)})`; ctx.beginPath(); ctx.arc(cx2, cy2, 5 + q * 0.12, a - 1.2, a + 1.2); ctx.stroke(); }
-      }
+      const o = RB.o;
+      overWalls(ctx, p, o, sim, sst(sub, 0.15, 0.9));
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(hullA); ctx.globalAlpha = sst(sub, 0.35, 1);
+      RJ.fins(ctx, o); RJ.tips(ctx, o);
       ctx.restore();
     }
     if ((rd || (fold && u > 40)) && p.alive) drawPips(ctx, p, p.x, p.y - 78);
@@ -887,6 +985,72 @@
     ctx.restore();
   }
 
+  // ---------- under the paper ----------
+  const SN = 27, SPL = new Float64Array(SN * 3), SPW = new Float64Array(SN * 3);
+  let gdx = 0, gdy = 0, genv = 0;
+  // how the paper over the beast moves a floor point: pushed out from the spine and lifted toward the viewer
+  function lift(x, y, a) {
+    let best = 1e9, nx = 0, ny = 0;
+    for (let i = 0; i < SN - 1; i++) {
+      const ax = SPW[i * 3], ay = SPW[i * 3 + 1], bx = SPW[i * 3 + 3], by = SPW[i * 3 + 4], ex = bx - ax, ey = by - ay, l2 = ex * ex + ey * ey;
+      const t = l2 > 1e-6 ? clamp01(((x - ax) * ex + (y - ay) * ey) / l2) : 0, qx = ax + ex * t, qy = ay + ey * t, w = SPW[i * 3 + 2] + (SPW[i * 3 + 5] - SPW[i * 3 + 2]) * t + 12;
+      const dx = x - qx, dy = y - qy, u = (dx * dx + dy * dy) / (w * w);
+      if (u < best) { best = u; nx = dx; ny = dy; }
+    }
+    const u = Math.sqrt(best), d = Math.hypot(nx, ny) || 1, e = Math.exp(-best * 1.6);
+    genv = e; gdx = nx / d * 13 * a * u * e; gdy = ny / d * 13 * a * u * e - 5 * a * e;
+  }
+  function gridLift(ctx, p, o, a) {
+    RJ.samples(o, SPL, SN);
+    const c = Math.cos(p.hull), s = Math.sin(p.hull);
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (let i = 0; i < SN; i++) {
+      const lx = SPL[i * 3], ly = SPL[i * 3 + 1], x = p.x + lx * c - ly * s, y = p.y + lx * s + ly * c;
+      SPW[i * 3] = x; SPW[i * 3 + 1] = y; SPW[i * 3 + 2] = SPL[i * 3 + 2];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    const M = 64, W = COLS * CELL, H = ROWS * CELL;
+    x0 = Math.max(0, x0 - M); y0 = Math.max(0, y0 - M); x1 = Math.min(W, x1 + M); y1 = Math.min(H, y1 + M);
+    ctx.save(); ctx.lineJoin = 'round'; ctx.lineWidth = 1.3; ctx.strokeStyle = `rgba(243,232,201,${0.16 * a})`; ctx.beginPath();
+    for (let pass = 0; pass < 2; pass++) {
+      const vert = pass === 0, a0 = vert ? x0 : y0, a1 = vert ? x1 : y1, b0 = vert ? y0 : x0, b1 = vert ? y1 : x1;
+      for (let g = Math.ceil(a0 / 20) * 20; g <= a1; g += 20) {
+        let pen = false;
+        for (let t = b0; t <= b1; t += 5) {
+          const x = vert ? g : t, y = vert ? t : g;
+          lift(x, y, a);
+          if (genv < 0.06 || genv > 0.75) { pen = false; continue; }
+          if (pen) ctx.lineTo(x + gdx, y + gdy); else { ctx.moveTo(x + gdx, y + gdy); pen = true; }
+        }
+      }
+    }
+    ctx.stroke(); ctx.restore();
+  }
+  function drawUnder(ctx, sim) {
+    const p = sim.player, o = RB.o, sub = RB.subK;
+    if (!p || !p.alive || !o || !owns(p)) return;
+    const n = RB.wk.length / 2;
+    if (RB.wkN > 1) {
+      ctx.save(); ctx.lineCap = 'round';
+      for (let j = 1; j < RB.wkN; j++) {
+        const i0 = ((RB.wkI - j + 1) % n + n) % n, i1 = ((RB.wkI - j) % n + n) % n, k = j / n, f = (1 - k) * (1 - k);
+        const ax = RB.wk[i0 * 2], ay = RB.wk[i0 * 2 + 1], bx = RB.wk[i1 * 2], by = RB.wk[i1 * 2 + 1], dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, sp = 1.5 + 6 * k;
+        if (l > 30) continue;
+        ctx.strokeStyle = `rgba(2,4,12,${0.4 * f})`; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(ax, ay + 1); ctx.lineTo(bx, by + 1); ctx.stroke();
+        ctx.strokeStyle = `rgba(243,232,201,${0.42 * f})`; ctx.lineWidth = 1.1; ctx.beginPath();
+        ctx.moveTo(ax + nx * sp, ay + ny * sp); ctx.lineTo(bx + nx * (sp + 0.1), by + ny * (sp + 0.1)); ctx.moveTo(ax - nx * sp, ay - ny * sp); ctx.lineTo(bx - nx * (sp + 0.1), by - ny * (sp + 0.1)); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (sub <= 0.02) return;
+    const a = sst(sub, 0.15, 0.9), sp = clamp01(Math.hypot(p.vx, p.vy) / 2.5);
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.hull);
+    RJ.shadow(ctx, underPose(o, `rgba(4,8,22,${0.6 * a})`));
+    RJ.ridge(ctx, o, a, sp);
+    ctx.restore();
+    gridLift(ctx, p, o, a);
+  }
+
   function drawFloor(ctx, sim) {
     const T = fx.time, p = sim.player;
     for (const w of RB.wet) {
@@ -915,6 +1079,7 @@
       for (let i = 0; i < 5; i++) { const ang = c.seed * 2 + i * 1.9, r = 9 + (i * 7) % 9; ctx.fillRect(Math.cos(ang) * r - 1.5, Math.sin(ang) * r - 1.5, 3 + (i % 2), 3); }
       ctx.restore();
     }
+    drawUnder(ctx, sim);
     for (const w of RB.warps) warpLines(ctx, w);
     for (const q of RB.floor) {
       if (q.delay > 0) continue;
