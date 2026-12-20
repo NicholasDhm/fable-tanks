@@ -11,11 +11,16 @@
         tone(B, 'sine', 880, t + 0.16, 0.45, 0.09, { slide: 850 }); tone(B, 'sine', 880, t + 0.32, 0.4, 0.05, { slide: 850 });
         return true;
       case 'rocket':
-        noise(B, t, 0.5, 0.35, { type: 'bandpass', freq: 400, freqEnd: 2600, attack: 0.05 }); tone(B, 'sawtooth', 120, t, 0.3, 0.3, { slide: 60, lp: 900 });
+        noise(B, t, 0.04, 0.3, { type: 'highpass', freq: 2500 }); tone(B, 'sine', 110, t, 0.1, 0.3, { slide: 50 });
+        noise(B, t, 0.45, 0.34, { type: 'bandpass', freq: 600, freqEnd: 3200, attack: 0.02 }); noise(B, t, 0.5, 0.1, { type: 'highpass', freq: 5000, attack: 0.1 });
+        tone(B, 'sine', 500, t, 0.4, 0.07, { slide: 1500, attack: 0.03 });
         return true;
       case 'bullet': noise(B, t, 0.03, 0.22, { type: 'highpass', freq: 3500 }); tone(B, 'square', 900, t, 0.025, 0.07, { slide: 400 }); return true;
       case 'janus': tone(B, 'square', 520, t, 0.1, 0.16, { slide: 200, lp: 2800 }); tone(B, 'triangle', 300, t, 0.14, 0.18, { slide: 120 }); noise(B, t, 0.05, 0.14, { type: 'highpass', freq: 2500 }); return true;
-      case 'missile': noise(B, t, 0.35, 0.25, { type: 'bandpass', freq: 900, freqEnd: 2200, attack: 0.04 }); tone(B, 'sawtooth', 180, t, 0.3, 0.14, { slide: 420, lp: 1600 }); return true;
+      case 'missile':
+        noise(B, t, 0.03, 0.2, { type: 'highpass', freq: 3000 }); tone(B, 'sine', 140, t, 0.08, 0.2, { slide: 70 });
+        noise(B, t, 0.4, 0.24, { type: 'bandpass', freq: 800, freqEnd: 2600, attack: 0.03 }); tone(B, 'triangle', 700, t, 0.45, 0.06, { slide: 1300, attack: 0.05 });
+        return true;
       default: return false;
     }
   };
