@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ctx = vm.createContext({ console, Math, JSON, Date });
-for (const f of ['config', 'menu_registry', 'forms', 'levels', 'ai', 'sim', 'form_colossus', 'lumen', 'form_lumen', 'survival']) {
+for (const f of ['config', 'menu_registry', 'forms', 'levels', 'ai', 'sim', 'enemies2', 'form_colossus', 'lumen', 'form_lumen', 'survival']) {
   vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
 }
 const RY = ctx.RY, S = RY.Sim, V = RY.Survival, SV = RY.SV, C = RY.CFG, CELL = C.CELL, COLS = C.COLS, ROWS = C.ROWS, TT = C.TILE;
@@ -218,7 +218,7 @@ say('== Portals ==');
 
   // rhythm over a whole wave: portals arrive in staggered groups, never all at once
   const sim2 = mk(0, 5); sim2.invulnerable = true; sim2.sv.groupT = 0;
-  sim2.sv.plan = V.plan(5, 6); sim2.sv.queue = sim2.sv.plan.groups.map((g) => ({ types: g.types.slice(), delay: g.delay })); sim2.sv.wave = 6; sim2.sv.t = SV.BREATHER;
+  sim2.sv.plan = V.plan(5, 6); sim2.sv.queue = sim2.sv.plan.groups.map((g) => ({ types: g.types.slice(), lvls: g.lvls.slice(), delay: g.delay })); sim2.sv.wave = 6; sim2.sv.t = SV.BREATHER;
   const ticks = [];
   for (let k = 0; k < 2200; k++) { S.step(sim2, {}); for (const e of sim2.events) if (e.type === 'svPortal') ticks.push(sim2.tick); }
   const distinct = new Set(ticks).size;

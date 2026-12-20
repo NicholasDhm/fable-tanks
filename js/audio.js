@@ -206,6 +206,7 @@
       case 'fire': {
         if (!throttle('fire' + o.kind, 30)) return;
         const k = o.kind || 'basic';
+        if (A.e2Fire && A.e2Fire(k, B, t)) return;
         if (k === 'player') { tone(B, 'square', 520, t, 0.09, 0.2, { slide: 160, lp: 3000 }); noise(B, t, 0.05, 0.15, { type: 'highpass', freq: 3000 }); }
         else if (k === 'mortar') { tone(B, 'sine', 160, t, 0.25, 0.45, { slide: 60 }); noise(B, t, 0.12, 0.25, { freq: 600 }); }
         else if (k === 'fast' || k === 'fan') tone(B, 'sawtooth', 700, t, 0.07, 0.16, { slide: 280, lp: 3500 });
@@ -282,7 +283,7 @@
         break;
       case 'pipLost': tone(B, 'triangle', 820, t, 0.2, 0.3, { slide: 220 }); noise(B, t, 0.12, 0.4, { freq: 2200, freqEnd: 300 }); break;
       case 'pipGain': tone(B, 'sine', 660, t, 0.08, 0.2); tone(B, 'sine', 990, t + 0.07, 0.14, 0.2); break;
-      default: if (A.expSfx && name.startsWith('exp')) A.expSfx(name, o); else if (A.svSfx && name.startsWith('sv')) A.svSfx(name, o); else RY.Forms.sfx(name, o); break;
+      default: if (A.expSfx && name.startsWith('exp')) A.expSfx(name, o); else if (A.svSfx && name.startsWith('sv')) A.svSfx(name, o); else if (A.e2Sfx && name.startsWith('e2')) A.e2Sfx(name, o); else RY.Forms.sfx(name, o); break;
     }
   };
 

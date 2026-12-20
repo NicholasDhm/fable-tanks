@@ -115,9 +115,9 @@
   }
 
   // ---------- waves ----------
-  const COST = { sentry: 2, drifter: 3, twin: 5, sapper: 5, lobber: 6, mirror: 7, bulwark: 8, charger: 7, splitter: 8, warden: WARDEN_COST };
-  const UNLOCK = { sentry: 1, drifter: 1, twin: 4, sapper: 5, lobber: 6, mirror: 8, bulwark: 9, charger: 10, splitter: 12 };
-  const SCRAP = { sentry: 10, drifter: 15, twin: 25, sapper: 25, lobber: 30, mirror: 35, bulwark: 40, charger: 35, splitter: 30, mite: 5, warden: 150 };
+  const COST = { sentry: 2, drifter: 3, twin: 5, sapper: 5, lobber: 6, mirror: 7, bulwark: 8, charger: 7, splitter: 8, echo: 8, phantom: 8, rocketeer: 7, rattler: 8, janus: 9, hound: 9, skater: 8, mirage: 10, tosser: 8, quartermaster: 9, warden: WARDEN_COST };
+  const UNLOCK = { sentry: 1, drifter: 1, twin: 4, sapper: 5, lobber: 6, mirror: 8, bulwark: 9, charger: 10, splitter: 12, echo: 13, phantom: 14, rocketeer: 15, rattler: 16, janus: 17, hound: 18, skater: 19, mirage: 20, tosser: 21, quartermaster: 22 };
+  const SCRAP = { sentry: 10, drifter: 15, twin: 25, sapper: 25, lobber: 30, mirror: 35, bulwark: 40, charger: 35, splitter: 30, mite: 5, echo: 45, phantom: 40, rocketeer: 40, rattler: 40, janus: 45, hound: 45, skater: 40, mirage: 55, tosser: 40, quartermaster: 45, warden: 150 };
   const TINY = ['sentry', 'drifter'];
 
   const budget = (w) => Math.round(6 + 4 * w + 0.2 * w * w);
@@ -151,13 +151,16 @@
     const foes = list.filter((t) => t !== 'warden');
     for (let i = foes.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; [foes[i], foes[j]] = [foes[j], foes[i]]; }
     const order = list.filter((t) => t === 'warden').concat(foes);
+    // tank levels come from their own stream so the type mix above is unchanged
+    const lrng = mulberry32(mix(seed, w, 555)), p2 = Math.max(0, Math.min(0.55, (w - 13) * 0.06)), p3 = Math.max(0, Math.min(0.4, (w - 19) * 0.05));
+    const lvl = order.map((t) => { const r = lrng(); return t === 'warden' ? (w >= 30 ? 3 : w >= 20 ? 2 : 1) : r < p3 ? 3 : r < p3 + p2 ? 2 : 1; });
     const groups = [], maxG = Math.min(4, 2 + (w >> 2));
     for (let i = 0; i < order.length;) {
       const n = Math.min(order.length - i, 1 + ((rng() * maxG) | 0));
-      groups.push({ types: order.slice(i, i + n), delay: groups.length ? Math.round(70 + rng() * 130) : 0 });
+      groups.push({ types: order.slice(i, i + n), lvls: lvl.slice(i, i + n), delay: groups.length ? Math.round(70 + rng() * 130) : 0 });
       i += n;
     }
-    return { wave: w, budget: B, wardens: nW, escort, spent: list.reduce((a, t) => a + COST[t], 0), list: order, groups };
+    return { wave: w, budget: B, wardens: nW, escort, spent: list.reduce((a, t) => a + COST[t], 0), list: order, levels: lvl, groups };
   }
 
   // ---------- upgrades ----------
@@ -241,7 +244,7 @@
     sv.wave = w; sv.phase = 'breather'; sv.t = 0; sv.hitUsed = false; sv.offers = null;
     sv.shield = sv.up.shield || 0;
     sv.plan = plan(sv.seed, w);
-    sv.queue = sv.plan.groups.map((g) => ({ types: g.types.slice(), delay: g.delay }));
+    sv.queue = sv.plan.groups.map((g) => ({ types: g.types.slice(), lvls: g.lvls.slice(), delay: g.delay }));
     sv.groupT = 0; sv.portals.length = 0;
     if (w % SV.REGROW_EVERY === 0) {
       for (const b of sv.breakables) if (sim.grid[b.cy][b.cx] === TT.FLOOR && !sv.regrow.some((r) => r.cx === b.cx && r.cy === b.cy)) sv.regrow.push({ cx: b.cx, cy: b.cy, t: 0 });
@@ -267,7 +270,7 @@
   }
 
   function spawnEnemy(sim, po) {
-    const t = S().addTank(sim, po.type, po.x, po.y, 'e'), p = sim.player;
+    const t = S().addTank(sim, po.type, po.x, po.y, 'e', po.lvl), p = sim.player;
     t.hull = t.turret = Math.atan2(p.y - t.y, p.x - t.x);
     t.rise = 0; t.frozen = true; t.grace = C.GRACE + SV.RISE; t.iframes = SV.RISE;
     sim.sv.spawned++;
@@ -356,7 +359,7 @@
     else if (sv.phase === 'active') {
       if (sv.queue.length && --sv.groupT <= 0 && hostiles(sim) + sv.portals.length < cap(sv.wave)) {
         const g = sv.queue.shift();
-        g.types.forEach((type, k) => sv.portals.push({ id: sim.nextId++, type, t: -1 - k * SV.PORTAL_GAP, x: null, y: null }));
+        g.types.forEach((type, k) => sv.portals.push({ id: sim.nextId++, type, lvl: g.lvls[k], t: -1 - k * SV.PORTAL_GAP, x: null, y: null }));
         sv.groupT = sv.queue.length ? sv.queue[0].delay : 0;
       }
       if (!sv.queue.length && !sv.portals.length && !hostiles(sim)) clearWave(sim);

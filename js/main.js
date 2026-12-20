@@ -25,7 +25,7 @@
   let state = 'title', stateT = 0, paused = false, sim = null, trans = null, endT = 0, endDone = false, lostDone = false, hitStop = 0;
   let game = newGame('campaign'), bests = { campaign: loadBest('campaign'), director: loadBest('director') }, acc = 0, last = 0, demo = null, dangerT = 0, treadT = 0;
   let clearInfo = null;
-  const menu = { page: 'main', sel: 'campaign', mode: 'campaign', t: 0, px: -1, py: -1, hl: {}, hp: 0 };
+  const menu = { page: 'main', sel: 'campaign', mode: 'campaign', t: 0, px: -1, py: -1, hl: {}, hp: 0, mp: 0 };
 
   let notice = null, picker = null;
 
@@ -250,7 +250,7 @@
   // ---------- menu ----------
   const Menu = RY.Menu, HowTo = RY.HowTo;
   const best = (m) => () => (bests[m] ? `best ${bests[m]} / ${TOTAL}` : '');
-  Menu.register({ id: 'campaign', label: 'Campaign', sub: 'The full yard, 24 missions', order: 10, enter: () => startRun('campaign', 0), badge: best('campaign') });
+  Menu.register({ id: 'campaign', label: 'Campaign', sub: `The full yard, ${TOTAL} missions`, order: 10, enter: () => startRun('campaign', 0), badge: best('campaign') });
   Menu.register({ id: 'director', label: "Director's Cut", sub: 'Same yard, three paper forms', order: 20, enter: () => startRun('director', 0), badge: best('director') });
   Menu.register({ id: 'coop', label: 'Co-op Online', sub: 'Campaign for two, on two computers', order: 30, enter: () => { A.init(); A.sfx('ui'); go('fade', () => { setState('coop'); RY.Coop.open(); }); } });
   Menu.register({ id: 'missions', label: 'Mission Select', sub: 'Replay any mission you have reached', order: 80, enter: () => { A.sfx('ui'); setPage('missions'); } });
@@ -297,7 +297,9 @@
       }
       default: {
         const r = [{ id: 'tog:campaign', x: 400, y: 112, w: 120, h: 38 }, { id: 'tog:director', x: 524, y: 112, w: 150, h: 38 }];
-        for (let i = 0; i < TOTAL; i++) r.push({ id: 'm' + i, x: 58 + (i % 6) * 154, y: 196 + ((i / 6) | 0) * 100, w: 146, h: 62 });
+        if (PAGES > 1) for (let g = 0; g < PAGES; g++) r.push({ id: 'pg:' + g, x: 700 + g * 152, y: 112, w: 144, h: 38 });
+        const rows = pageRows(menu.mp), pitch = Math.floor(920 / Math.max(...rows.map((q) => q.length)));
+        rows.forEach((row, ri) => row.forEach((i, ci) => r.push({ id: 'm' + i, x: 58 + ci * pitch, y: 196 + ri * 100, w: pitch - 8, h: 62 })));
         r.push({ id: 'back', x: 58, y: 606, w: 120, h: 38 });
         return r;
       }
@@ -306,10 +308,16 @@
 
   function unlocked(mode, i) { return i < Math.max(1, bests[mode]); }
 
+  // Mission Select shows four districts per page; each district is one row
+  const PAGES = Math.ceil(RY.DISTRICTS.length / 4);
+  const distRows = RY.DISTRICTS.map((_, d) => RY.LEVELS.filter((l) => l.district === d).map((l) => l.index));
+  const pageRows = (pg) => distRows.slice(pg * 4, pg * 4 + 4);
+  const pageOf = (i) => Math.floor(RY.LEVELS[i].district / 4);
+
   function setPage(page, sel) {
     menu.page = page; menu.t = 0; menu.hl = {}; menu.hp = 0; menu.px = I.mouse.x; menu.py = I.mouse.y;
     menu.sel = sel || (page === 'main' ? 'campaign' : page === 'sound' ? 'mute' : page === 'howto' ? 'back' : 'm' + Math.max(0, Math.min(TOTAL - 1, bests[menu.mode] - 1)));
-    if (page === 'missions') menu.mode = menu.mode || 'campaign';
+    if (page === 'missions') { menu.mode = menu.mode || 'campaign'; if (!sel) menu.mp = pageOf(Math.max(0, Math.min(TOTAL - 1, bests[menu.mode] - 1))); }
   }
 
   function howtoPage(d) {
@@ -349,6 +357,7 @@
     if (id === 'load') { A.sfx('ui'); pickTrack(); return; }
     if (id === 'clear') { A.sfx('ui'); A.clearTrack(); return; }
     if (id.startsWith('tog:')) { const m = id.slice(4); if (menu.mode !== m) { menu.mode = m; A.sfx('ui'); } menu.sel = id; return; }
+    if (id.startsWith('pg:')) { const g = +id.slice(3); if (menu.mp !== g) { menu.mp = g; A.sfx('ui'); } menu.sel = id; return; }
     if (id[0] === 'm') {
       const i = +id.slice(1);
       if (unlocked(menu.mode, i)) startRun(menu.mode, i); else A.sfx('deny');
@@ -359,16 +368,18 @@
     const ids = rects.map((r) => r.id), cur = ids.indexOf(menu.sel);
     let next = menu.sel;
     if (menu.page === 'missions') {
-      if (menu.sel.startsWith('tog:')) {
-        if (dx) { menu.mode = dx < 0 ? 'campaign' : 'director'; next = 'tog:' + menu.mode; }
-        else if (dy > 0) next = 'm0';
+      const rows = pageRows(menu.mp), top = ['tog:campaign', 'tog:director'].concat(PAGES > 1 ? Array.from({ length: PAGES }, (_, g) => 'pg:' + g) : []);
+      if (top.includes(menu.sel)) {
+        if (dx) { next = top[Math.max(0, Math.min(top.length - 1, top.indexOf(menu.sel) + dx))]; if (next.startsWith('tog:')) menu.mode = next.slice(4); }
+        else if (dy > 0) next = 'm' + rows[0][0];
       } else if (menu.sel === 'back') {
-        if (dy < 0) next = 'm18'; else if (dx > 0) next = 'back';
+        if (dy < 0) next = 'm' + rows[rows.length - 1][0]; else if (dx > 0) next = 'back';
       } else {
-        const i = +menu.sel.slice(1), c = i % 6, rw = (i / 6) | 0;
-        if (dx) next = 'm' + (rw * 6 + ((c + dx + 6) % 6));
-        else if (dy < 0) next = rw === 0 ? 'tog:' + menu.mode : 'm' + (i - 6);
-        else next = rw === 3 ? 'back' : 'm' + (i + 6);
+        const i = +menu.sel.slice(1);
+        let rw = rows.findIndex((q) => q.includes(i)), c = rows[rw].indexOf(i);
+        if (dx) next = 'm' + rows[rw][(c + dx + rows[rw].length) % rows[rw].length];
+        else if (dy < 0) next = rw === 0 ? 'tog:' + menu.mode : 'm' + rows[rw - 1][Math.min(c, rows[rw - 1].length - 1)];
+        else next = rw === rows.length - 1 ? 'back' : 'm' + rows[rw + 1][Math.min(c, rows[rw + 1].length - 1)];
       }
     } else if (menu.page === 'howto' && dx) { howtoPage(dx); return; }
     else if (dy) next = ids[(cur + dy + ids.length) % ids.length];
@@ -430,15 +441,23 @@
     lifeIcons(mid + 40, cy + 215, game.lives);
   }
 
+  // up to TALLY_ROW types per line; returns the extra height used by additional lines
+  const TALLY_ROW = 11, TALLY_LINE = 52;
+  const tallyExtra = (kills) => Math.max(0, Math.ceil(Object.keys(kills).length / TALLY_ROW) - 1) * TALLY_LINE;
   function drawTally(kills, cx, y, maxW) {
-    const types = Object.keys(kills);
-    if (!types.length) { R.text(ctx, 'No hostiles recorded', cx, y + 10, { size: 16, align: 'center', color: 'rgba(20,27,43,0.5)', weight: 'normal' }); return; }
-    const gap = Math.min(78, (maxW || 500) / types.length), x0 = cx - ((types.length - 1) * gap) / 2, k = Math.min(1, gap / 56);
-    types.forEach((tp, i) => {
-      const def = RY.TANKS[tp], x = x0 + i * gap;
-      R.drawTank(ctx, { x, y: y + 6, r: Math.min(def.r, 14) * 0.95 * k, hull: 0, turret: -0.4, def, type: tp, recoil: 0, tread: 0, hp: def.hp, maxHp: def.hp, alive: true }, true);
-      R.text(ctx, `x${kills[tp]}`, x, y + 42, { size: Math.round(17 * Math.max(k, 0.8)), align: 'center', color: P.ink });
-    });
+    const all = Object.keys(kills);
+    if (!all.length) { R.text(ctx, 'No hostiles recorded', cx, y + 10, { size: 16, align: 'center', color: 'rgba(20,27,43,0.5)', weight: 'normal' }); return 0; }
+    const lines = Math.ceil(all.length / TALLY_ROW), per = Math.ceil(all.length / lines);
+    for (let ln = 0; ln < lines; ln++) {
+      const types = all.slice(ln * per, ln * per + per), yy = y + ln * TALLY_LINE;
+      const gap = Math.min(78, (maxW || 500) / types.length), x0 = cx - ((types.length - 1) * gap) / 2, k = Math.min(1, gap / 56);
+      types.forEach((tp, i) => {
+        const def = RY.TANKS[tp], x = x0 + i * gap;
+        R.drawTank(ctx, { x, y: yy + 6, r: Math.min(def.r, 14) * 0.95 * k, hull: 0, turret: -0.4, def, type: tp, recoil: 0, tread: 0, hp: def.hp, maxHp: def.hp, alive: true, level: 1 }, true);
+        R.text(ctx, `x${kills[tp]}`, x, yy + 42, { size: Math.round(17 * Math.max(k, 0.8)), align: 'center', color: P.ink });
+      });
+    }
+    return tallyExtra(kills);
   }
 
   function drawClear() {
@@ -464,7 +483,7 @@
     dim(0.72);
     R.text(ctx, title, LW / 2, 200, { size: 84, align: 'center', color: P.paper, shadow: color, sd: 5 });
     R.text(ctx, sub, LW / 2, 252, { size: 22, align: 'center', color: P.paper, weight: 'normal' });
-    const w = 640, h = 220, x = LW / 2 - w / 2, y = 290;
+    const w = 640, ex = tallyExtra(game.kills), h = 220 + ex, x = LW / 2 - w / 2, y = 290 - ex / 2;
     card(x, y, w, h);
     R.text(ctx, `MISSIONS CLEARED: ${game.cleared} / ${TOTAL}`, LW / 2, y + 52, { size: 24, align: 'center', color: P.ink });
     R.text(ctx, 'HOSTILES DESTROYED', LW / 2, y + 88, { size: 14, align: 'center', color: 'rgba(20,27,43,0.55)' });
@@ -536,8 +555,14 @@
       R.text(ctx, id === 'tog:campaign' ? 'Campaign' : "Director's Cut", r.x + r.w / 2, r.y + 26, { size: 17, align: 'center', color: on ? P.paper : P.ink });
     }
     R.text(ctx, 'MODE', 380, 138, { size: 13, align: 'right', color: 'rgba(20,27,43,0.5)' });
-    R.text(ctx, `Reached ${bests[menu.mode]} / ${TOTAL}`, 990, 138, { size: 13, align: 'right', color: 'rgba(20,27,43,0.55)' });
-    for (let d = 0; d < RY.DISTRICTS.length; d++) R.text(ctx, RY.DISTRICTS[d].name.toUpperCase(), 62, 190 + d * 100, { size: 13, color: 'rgba(20,27,43,0.55)' });
+    R.text(ctx, `Reached ${bests[menu.mode]} / ${TOTAL}`, 62, 138, { size: 13, align: 'left', color: 'rgba(20,27,43,0.55)' });
+    for (let g = 0; g < PAGES && PAGES > 1; g++) {
+      const r = rects.find((q) => q.id === 'pg:' + g), on = menu.mp === g, h = menu.hl[r.id] || 0;
+      ctx.fillStyle = on ? P.ink : 'rgba(20,27,43,0.1)'; R.rr(ctx, r.x, r.y, r.w, r.h, 10); ctx.fill();
+      if (h > 0.4) { ctx.strokeStyle = P.coral; ctx.lineWidth = 2.5; R.rr(ctx, r.x, r.y, r.w, r.h, 10); ctx.stroke(); }
+      R.text(ctx, `Districts ${g * 4 + 1}-${Math.min(RY.DISTRICTS.length, g * 4 + 4)}`, r.x + r.w / 2, r.y + 25, { size: 15, align: 'center', color: on ? P.paper : P.ink });
+    }
+    pageRows(menu.mp).forEach((row, ri) => R.text(ctx, `${RY.DISTRICTS[menu.mp * 4 + ri].name.toUpperCase()}  ·  ${row[0] + 1}-${row[row.length - 1] + 1}`, 62, 190 + ri * 100, { size: 13, color: 'rgba(20,27,43,0.55)' }));
     for (const r of rects) {
       if (r.id[0] !== 'm') continue;
       const i = +r.id.slice(1), open = unlocked(menu.mode, i), h = menu.hl[r.id] || 0, cleared = i + 1 < bests[menu.mode];
@@ -546,7 +571,7 @@
       ctx.strokeStyle = h > 0.4 ? P.ink : 'rgba(20,27,43,0.22)'; ctx.lineWidth = h > 0.4 ? 3 : 1.5; R.rr(ctx, r.x, r.y, r.w, r.h, 8); ctx.stroke();
       const lv = RY.LEVELS[i], dark = open && h > 0.55;
       R.text(ctx, String(i + 1), r.x + 12, r.y + 34, { size: 30, color: open ? (dark ? P.paper : P.ink) : 'rgba(20,27,43,0.3)' });
-      if (open) R.text(ctx, fitText(lv.name, 126, 12), r.x + 12, r.y + 54, { size: 12, color: dark ? P.paper : 'rgba(20,27,43,0.75)' });
+      if (open) R.text(ctx, fitText(lv.name, r.w - 20, 12), r.x + 12, r.y + 54, { size: 12, color: dark ? P.paper : 'rgba(20,27,43,0.75)' });
       if (open && lv.rows.join('').includes('W')) R.text(ctx, 'BOSS', r.x + r.w - 10, r.y + 22, { size: 11, align: 'right', color: dark ? P.gold : P.coralDark });
       else if (open && cleared) R.text(ctx, 'cleared', r.x + r.w - 10, r.y + 22, { size: 11, align: 'right', weight: 'normal', color: dark ? 'rgba(255,250,240,0.8)' : 'rgba(20,27,43,0.5)' });
       if (!open) {
@@ -713,7 +738,7 @@
   }
 
   const coopApi = {
-    go, setState, enterMenu, card, dim, ease, lifeIcons, drawTally, playAudio, updateDemo,
+    go, setState, enterMenu, card, dim, ease, lifeIcons, drawTally, tallyExtra, playAudio, updateDemo,
     notify(text) { notice = { text, t: 300 }; }, get demo() { return demo; }, get bests() { return bests; }
   };
   RY.Main = { start, coopApi, rects: menuRects, get menu() { return menu; }, get bests() { return bests; }, get state() { return state; }, get game() { return game; }, get paused() { return paused; }, get sim() { return sim; } };

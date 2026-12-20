@@ -74,7 +74,7 @@
       sim.players.push(p2);
     }
     for (const e of lv.enemies) {
-      const t = addTank(sim, e.type, (e.cx + 0.5) * CELL, (e.cy + 0.5) * CELL, 'e');
+      const t = addTank(sim, e.type, (e.cx + 0.5) * CELL, (e.cy + 0.5) * CELL, 'e', e.level);
       t.grace = C.GRACE;
       t.turret = t.hull = Math.atan2(sim.player.y - t.y, sim.player.x - t.x);
     }
@@ -105,13 +105,15 @@
     return best || { cx: P.cx, cy: P.cy };
   }
 
-  function addTank(sim, type, x, y, team) {
-    const def = RY.TANKS[type];
+  function addTank(sim, type, x, y, team, level) {
+    const E = RY.Enemies2, lvl = level > 1 ? level : 1;
+    const def = lvl > 1 && E ? E.defFor(type, lvl) : RY.TANKS[type];
     const t = {
       id: sim.nextId++, type, def, team, x, y, r: def.r, vx: 0, vy: 0, hull: 0, turret: 0, cool: 0,
-      hp: def.hp, maxHp: def.hp, alive: true, z: 0, grace: 0, recoil: 0, iframes: 0, mineCool: 0, tread: 0, frozen: false, ai: {}
+      hp: def.hp, maxHp: def.hp, alive: true, z: 0, grace: 0, recoil: 0, iframes: 0, mineCool: 0, tread: 0, frozen: false, ai: {}, level: lvl
     };
     sim.tanks.push(t);
+    if (E && team === 'e' && (def.e2 || lvl > 1)) E.init(sim, t);
     return t;
   }
 
@@ -189,6 +191,7 @@
       id: sim.nextId++, x: o.x, y: o.y, vx: Math.cos(o.ang) * o.speed, vy: Math.sin(o.ang) * o.speed, speed: o.speed,
       ric: o.ric, bounces: 0, owner: o.owner, team: o.team, age: 0, alive: true, kind: o.kind || 'basic', deflected: 0
     };
+    if (o.x2) { Object.assign(s, o.x2); s.k2 = true; }
     sim.shells.push(s);
     if (sim.sv && o.team === 'p') RY.Survival.tagShell(sim, s);
     return s;
@@ -196,6 +199,7 @@
 
   function fireWeapon(sim, t, ang) {
     const d = t.def;
+    if (d.e2fire) return RY.Enemies2.fire(sim, t, ang);
     const n = d.burst === 'twin' ? 2 : d.burst === 'fan' ? 3 : 1;
     if (liveShells(sim, t) + n > d.maxShells) return false;
     t.cool = d.cooldown; t.recoil = 1;
@@ -207,7 +211,7 @@
       const px = -Math.sin(a) * off, py = Math.cos(a) * off;
       let x = t.x + Math.cos(aa) * reach + px, y = t.y + Math.sin(aa) * reach + py;
       if (solidPx(sim, x, y)) { x = t.x; y = t.y; }
-      spawnShell(sim, { x, y, ang: aa, speed: d.shellSpeed, ric: d.ric + (t.pu ? RY.Expedition.ricBonus(t) : 0), owner: t.id, team: t.team, kind: d.fireKind });
+      spawnShell(sim, { x, y, ang: aa, speed: d.shellSpeed, ric: d.ric + (t.pu ? RY.Expedition.ricBonus(t) : 0), owner: t.id, team: t.team, kind: d.fireKind, x2: t.level > 1 ? { hard: true } : null });
     }
     if (t.pu) RY.Expedition.afterFire(sim, t, a);
     sim.events.push({ type: 'fire', id: t.id, team: t.team, kind: d.fireKind, x: t.x + Math.cos(a) * reach, y: t.y + Math.sin(a) * reach, ang: a });
@@ -267,6 +271,7 @@
     sim.events.push({ type: 'tankDestroyed', id: t.id, tankType: t.type, team: t.team, x: t.x, y: t.y, boss: !!t.def.boss, color: t.def.color, by: sim.cause || 0 });
     if (sim.sv && t.team === 'e') RY.Survival.onKill(sim, t);
     if (t.def.splits) spawnMites(sim, t);
+    if (t.e2) RY.Enemies2.onDeath(sim, t);
   }
 
   function explode(sim, x, y, radius, o) {
@@ -277,6 +282,7 @@
       if (t === o.immune) continue;
       if (Math.hypot(t.x - x, t.y - y) < radius + t.r * 0.3 || (t === sim.player && RY.Forms.blastHit(sim, t, x, y, radius))) damageTank(sim, t, o.dmg, 'blast');
     }
+    if (sim.clones && sim.clones.length) RY.Enemies2.blastClones(sim, x, y, radius);
     if (o.walls) {
       for (let cy = 1; cy < ROWS - 1; cy++) for (let cx = 1; cx < COLS - 1; cx++) {
         if (sim.grid[cy][cx] !== TT.BREAK) continue;
@@ -305,12 +311,13 @@
     for (const s of sim.shells) {
       if (!s.alive) continue;
       const fk = s.team === 'e' ? (sim.foldK || 1) : 1;
+      if (s.k2 && RY.Enemies2.preShell(sim, s, fk) === false) continue;
       const n = Math.ceil(s.speed / 2.5);
       for (let i = 0; i < n && s.alive; i++) {
         const nx = s.x + s.vx * fk / n, ny = s.y + s.vy * fk / n;
         if (solidPx(sim, nx, ny)) {
           if (sim.exp && RY.Expedition.shellWall(sim, s, nx, ny)) break;
-          if (s.ric <= 0) { s.alive = false; sim.events.push({ type: 'shellDie', x: s.x, y: s.y }); if (s.burst) RY.Survival.burst(sim, s); break; }
+          if (s.ric <= 0) { s.alive = false; sim.events.push({ type: 'shellDie', x: s.x, y: s.y }); if (s.burst) RY.Survival.burst(sim, s); if (s.k2) RY.Enemies2.shellEnd(sim, s); break; }
           const sx = solidPx(sim, nx, s.y), sy = solidPx(sim, s.x, ny);
           if (sx && !sy) s.vx = -s.vx; else if (sy && !sx) s.vy = -s.vy; else { s.vx = -s.vx; s.vy = -s.vy; }
           s.ric--; s.bounces++;
@@ -322,8 +329,9 @@
           if (!t.alive || (t === sim.player && (untouchable(t) || s.noSelf))) continue;
           if (t.id === s.owner && s.age < 8 && s.bounces === 0) continue;
           if (s.skip && s.skip.has(t.id)) continue;
-          const dx = s.x - t.x, dy = s.y - t.y, rr = t.r + 3;
+          const dx = s.x - t.x, dy = s.y - t.y, rr = t.r + (s.rad || 3);
           if (dx * dx + dy * dy >= rr * rr) continue;
+          if (s.k2 && RY.Enemies2.shellTouch(sim, s, t)) break;
           if (t.def.shield && s.bounces === 0 && shieldCovers(t, s.x, s.y)) {
             const d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, dot = s.vx * ux + s.vy * uy;
             if (dot >= 0) continue;
@@ -341,22 +349,24 @@
           s.alive = false;
           break;
         }
+        if (s.alive && sim.clones && sim.clones.length && RY.Enemies2.shellClone(sim, s)) break;
         if (s.alive && RY.Forms.shellHit(sim, s)) break;
         if (!s.alive) break;
         for (const m of sim.mines) {
-          if (m.alive && Math.hypot(m.x - s.x, m.y - s.y) < C.MINE.r + 3) { s.alive = false; detonateMine(sim, m); break; }
+          if (m.alive && !s.ill && Math.hypot(m.x - s.x, m.y - s.y) < C.MINE.r + 3) { if (!s.echo) s.alive = false; detonateMine(sim, m); break; }
         }
         if (s.alive && sim.exp && RY.Expedition.shellObj(sim, s)) break;
       }
       s.age += fk;
-      if (s.age > 900) s.alive = false;
+      if (s.age > 900 && !s.echo) s.alive = false;
     }
     const sh = sim.shells;
     for (let i = 0; i < sh.length; i++) {
       const a = sh[i]; if (!a.alive) continue;
       for (let j = i + 1; j < sh.length; j++) {
         const b = sh[j]; if (!b.alive) continue;
-        if (Math.hypot(a.x - b.x, a.y - b.y) < 8) {
+        if (Math.hypot(a.x - b.x, a.y - b.y) < 8 + (a.rad ? a.rad - 3 : 0) + (b.rad ? b.rad - 3 : 0)) {
+          if ((a.k2 || b.k2) && RY.Enemies2.clash(sim, a, b)) { if (!a.alive) break; continue; }
           a.alive = b.alive = false;
           sim.events.push({ type: 'cancel', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
           break;
@@ -426,6 +436,7 @@
       }
     }
     for (const m of sim.mines) if (m.alive && Math.hypot(m.x - x, m.y - y) < radius) detonateMine(sim, m, p);
+    if (sim.clones && sim.clones.length) RY.Enemies2.blastClones(sim, x, y, radius);
   }
 
   function crush(sim, t) {
@@ -601,7 +612,7 @@
     const fk = sim.foldK || 1;
     if (fk < 1 && !sim.foldTick) { if (t.cmd) drive(sim, t, t.cmd.mx, t.cmd.my, (t.cmd.speed || 1) * fk); return; }
     tickTimers(t);
-    const cmd = t.frozen ? { mx: 0, my: 0, aim: t.turret } : RY.AI.think(sim, t);
+    const cmd = t.frozen ? { mx: 0, my: 0, aim: t.turret } : t.e2 ? RY.Enemies2.think(sim, t) : RY.AI.think(sim, t);
     t.cmd = cmd;
     if (t.def.turn) t.turret = turnToward(t.turret, cmd.aim, t.def.turn);
     drive(sim, t, cmd.mx, cmd.my, fk < 1 ? (cmd.speed || 1) * fk : cmd.speed);
@@ -612,6 +623,7 @@
       launchMortar(sim, t, cmd.mortar.x + (sim.rng() * 2 - 1) * e, cmd.mortar.y + (sim.rng() * 2 - 1) * e);
     }
     if (cmd.mine && t.mineCool <= 0) layMine(sim, t);
+    if (cmd.e2) RY.Enemies2.act(sim, t, cmd);
   }
 
   function step(sim, input, input2) {
@@ -634,6 +646,7 @@
       const t = sim.tanks[i];
       if (t.alive && t !== p && t !== p2) updateEnemy(sim, t);
     }
+    if (sim.e2) RY.Enemies2.tick(sim);
     separateTanks(sim);
     updateShells(sim);
     updateMortars(sim);

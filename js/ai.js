@@ -253,5 +253,5 @@
     return cmd;
   }
 
-  RY.AI = { think, astar, scanBank, shotOk, target };
+  RY.AI = { think, astar, scanBank, shotOk, target, follow, strafe, dodgeVec, randomFreeCell, nearestMine };
 })();

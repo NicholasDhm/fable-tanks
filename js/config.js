@@ -109,4 +109,39 @@
     warden: def({ name: 'Warden', color: '#3c3f48', dark: '#202228', r: 18, hp: 3, speed: 1.5, turn: 0.06, shellSpeed: 6.0, ric: 2, cooldown: 55, maxShells: 3, aimErr: 0.015, lead: 0.7, dodge: 0.85, move: 'chase', keep: 260, bank: true, scan: 24, maxMines: 2, boss: true, fireKind: 'boss', tier: 6 })
   };
   RY.TANKS.player2 = Object.assign({}, RY.TANKS.player, { name: 'Player 2', color: '#4fa8e0', dark: '#2a6a9a' });
+
+  // ---------- Enemies 2: ten more hostiles and tank levels (ticks at 60/s, px) ----------
+  RY.E2 = {
+    LEVEL: { reload: [1, 0.8, 0.75], speedK: [1, 1, 1.12], aimK: [1, 1, 0.55], dodgeAdd: [0, 0, 0.25] },
+    ECHO: { halo: 8 },
+    PHANTOM: { revealFire: 42, revealEvery: 300, revealFor: 26, near: 80, nearVis: 0.24, fade: 0.3 },
+    ROCKET: { speed: 6.6, rad: 5.5 },
+    RATTLER: { spin: 30, burst: [10, 14], burst3: [14, 18], gap: 3, spread: 0.15, speed: 6.4, life: 46, rad: 2.2 },
+    JANUS: { err: [0.16, 0.06, 0], rays: 1500 },
+    HOUND: { speed: 2.6, turn: [0.042, 0.042, 0.06], life: 420, boom: 30, rad: 4.5 },
+    SKATER: { charges: [2, 2, 3], recharge: 240, dashT: 9, dashSpeed: 3.7, warn: 20 },
+    MIRAGE: { clones: [2, 2, 3], resplit: 80, shadowReal: 0.46, shadowClone: 0.26 },
+    TOSSER: { flight: 66, minRange: 120 },
+    QM: { mines: [3, 4, 5], spacing: 120 }
+  };
+  Object.assign(RY.CFG.LEGEND, { E: 'echo', F: 'phantom', R: 'rocketeer', G: 'rattler', J: 'janus', H: 'hound', Z: 'skater', I: 'mirage', V: 'tosser', Q: 'quartermaster' });
+  Object.assign(RY.CFG.DANGER, { echo: 1.1, phantom: 1.0, rocketeer: 0.9, rattler: 1.0, janus: 1.0, hound: 1.0, skater: 0.9, mirage: 1.0, tosser: 0.9, quartermaster: 1.0 });
+  Object.assign(RY.TANKS, {
+    echo: def({ name: 'Echo', color: '#3f55d1', dark: '#232f86', speed: 1.0, turn: 0.045, shellSpeed: 3.4, ric: 0, cooldown: 130, maxShells: 2, aimErr: 0.03, lead: 0.3, dodge: 0.45, move: 'chase', keep: 230, fireKind: 'echo', e2: true, e2fire: true, tier: 5 }),
+    phantom: def({ name: 'Phantom', color: '#d9d3ee', dark: '#8a80b0', speed: 1.3, turn: 0.05, shellSpeed: 4.2, ric: 1, cooldown: 120, maxShells: 2, aimErr: 0.05, lead: 0.4, dodge: 0.4, move: 'chase', keep: 190, e2: true, tier: 5 }),
+    rocketeer: def({ name: 'Rocketeer', color: '#d4467e', dark: '#842247', r: 15, speed: 0.9, turn: 0.04, shellSpeed: 6.6, ric: 0, cooldown: 210, maxShells: 1, aimErr: 0.04, lead: 0.5, dodge: 0.2, move: 'chase', keep: 280, fireKind: 'rocket', e2: true, e2fire: true, tier: 5 }),
+    rattler: def({ name: 'Rattler', color: '#9a6a38', dark: '#5d3d1b', speed: 1.4, turn: 0.05, shellSpeed: 6.4, ric: 0, cooldown: 150, maxShells: 24, aimErr: 0, dodge: 0.3, move: 'chase', keep: 190, fireKind: 'bullet', e2: true, tier: 5 }),
+    janus: def({ name: 'Janus', color: '#ece6d6', dark: '#2a2f3d', speed: 1.1, turn: 0.05, shellSpeed: 4.2, ric: 1, cooldown: 100, maxShells: 4, aimErr: 0.04, lead: 0.3, dodge: 0.3, move: 'chase', keep: 210, fireKind: 'janus', e2: true, e2fire: true, tier: 5 }),
+    hound: def({ name: 'Hound', color: '#1f8a5a', dark: '#115234', speed: 1.2, turn: 0.05, shellSpeed: 2.6, ric: 0, cooldown: 170, maxShells: 1, aimErr: 0.03, dodge: 0.3, move: 'chase', keep: 300, fireKind: 'missile', e2: true, e2fire: true, tier: 5 }),
+    skater: def({ name: 'Skater', color: '#f7e04a', dark: '#a08e12', r: 13, speed: 1.7, turn: 0.07, shellSpeed: 4.4, ric: 1, cooldown: 100, maxShells: 2, aimErr: 0.04, lead: 0.4, dodge: 0.3, move: 'chase', keep: 200, e2: true, tier: 5 }),
+    mirage: def({ name: 'Mirage', color: '#f2a9c4', dark: '#a85c7d', speed: 1.3, turn: 0.05, shellSpeed: 4.0, ric: 1, cooldown: 110, maxShells: 2, aimErr: 0.06, lead: 0.3, dodge: 0.35, move: 'chase', keep: 220, e2: true, tier: 5 }),
+    tosser: def({ name: 'Tosser', color: '#2f6f9a', dark: '#1a4263', speed: 1.2, turn: 0.05, shellSpeed: 3, cooldown: 190, maxShells: 1, maxMines: 3, dodge: 0.3, move: 'kite', keepMin: 200, keepMax: 380, fire: 'mortar', fireKind: 'lob', e2: true, tier: 5 }),
+    quartermaster: def({ name: 'Quartermaster', color: '#6a7435', dark: '#3c4219', r: 15, speed: 1.1, turn: 0.05, shellSpeed: 4.0, ric: 1, cooldown: 110, maxShells: 2, maxMines: 3, aimErr: 0.07, lead: 0.3, dodge: 0.3, move: 'chase', keep: 230, e2: true, tier: 5 })
+  });
+  RY.DISTRICTS.push(
+    { name: 'Lantern Quarter', floor: '#3a2a3e', floor2: '#413046', line: 'rgba(255,200,170,0.07)', wall: '#e2cfae', wallTop: '#f8ead0', wallSide: '#bda47e', brk: '#e5705a', brkTop: '#f4937c', brkSide: '#a8432f' },
+    { name: 'Tape Reservoir', floor: '#1d3b3a', floor2: '#22443f', line: 'rgba(170,240,210,0.075)', wall: '#d8d6b2', wallTop: '#f0eed2', wallSide: '#b0ad84', brk: '#e27a5a', brkTop: '#f49a7a', brkSide: '#a24a30' },
+    { name: 'Scissor Heights', floor: '#2d3a2c', floor2: '#334432', line: 'rgba(210,235,170,0.07)', wall: '#d6d0b8', wallTop: '#efeada', wallSide: '#aea88e', brk: '#de6a52', brkTop: '#f08c74', brkSide: '#9e4130' },
+    { name: 'Binding Vault', floor: '#2b2330', floor2: '#322838', line: 'rgba(250,215,150,0.08)', wall: '#d9c7a2', wallTop: '#f5e6c6', wallSide: '#b49f77', brk: '#e0624e', brkTop: '#f2877a', brkSide: '#a23b2e' }
+  );
 })();

@@ -13,10 +13,10 @@ Double-click `index.html` (works from `file://`).
 Title (click) leads to a menu with animated demo tanks behind it. Navigate with the mouse (hover + click) or Up/Down/Left/Right + Enter; Esc goes back one level.
 
 - **Campaign**: the original game, mission 1 onward.
-- **Director's Cut**: the same 24 missions and enemies, with three transformations, the Colossus (F), the Lumen (G) and the Wyrm (H) (below). Every form is a registered module (see Adding a form).
+- **Director's Cut**: the same 50 missions and enemies, with three transformations, the Colossus (F), the Lumen (G) and the Wyrm (H) (below). Every form is a registered module (see Adding a form).
 - **Co-op Online**: two players on two computers play the Campaign missions together (below).
 - **Expeditions**: three self-contained five-room expeditions, one machine at the end of each (below).
-- **Mission Select**: grid of the 24 missions by district. A toggle at the top picks Campaign or Director's Cut; missions up to the best reached in that mode are open, the rest are locked.
+- **Mission Select**: grid of the 50 missions by district, two pages of four districts (tabs at the top right, or Left/Right on them). A toggle at the top picks Campaign or Director's Cut; missions up to the best reached in that mode are open, the rest are locked.
 - **How to Play**: controls for both modes and every enemy type.
 - **Sound**: mute toggle, plus load (L) / clear (K) custom music as buttons.
 
@@ -116,21 +116,44 @@ Pause with P / Esc, Q quits to the menu. Code: `rooms.js` (data), `hazards.js` (
 | Charger | very fast, short-range 3-shell fan |
 | Splitter | splits into two Mites when destroyed |
 | Warden | boss, 3 hit points, mines, 2-ricochet fast shells |
+| Echo | indigo, halo shells that ricochet forever; only a tank or another shell stops them, and they come back for their owner too (2 live shells) |
+| Phantom | pale paper ghost, invisible except for its tread marks; shows itself for a moment every 5 s and whenever it fires, and as a faint outline when you are close; still hittable while hidden |
+| Rocketeer | magenta, large and slow to reload; a fast rocket with a wide hit radius, no ricochet |
+| Rattler | brown, spins its barrel up for half a second, then sprays 10-14 small bullets with a spread; any shell cancels a bullet |
+| Janus | black and white, two barrels: every shot also leaves out the back. It waits or repositions when the return path would cross itself (it misjudges about 1 time in 6 at level 1) |
+| Hound | green, fires a homing missile with a limited turn rate; shoot it down, put cover between you, or out-turn it |
+| Skater | yellow on runners, dashes sideways away from a shell that would hit it; two charges, one comes back every 4 s |
+| Mirage | rose crystal, splits into two decoys that fire harmless shells; a real hit on the right one removes all of them. The clones draw a lighter shadow |
+| Tosser | steel blue, lobs mines that land near your path (a marker shows the spot) and arm after 1 s; at most 3 out |
+| Quartermaster | olive, shoots and lays mines at chokepoints and behind you, and keeps clear of its own |
 
-24 missions in 4 districts; missions 6, 12, 18 and 24 are Warden fights. You start with 3 lives and gain one after every 4th mission cleared.
+Tank levels: every type can appear at level 1 (plain), level 2 (brass trim and a chevron: hardened shells that your shells cannot cancel, about 20% faster reload) and level 3 (gold trim and two chevrons: also +1 ricochet where the type ricochets, faster shells, better aim and dodging, and a type extra: Hound 2 missiles, Rattler longer burst, Skater 3 charges, Mirage 3 clones, Echo 3 live shells, Quartermaster 5 mines). Hardened shells show a steel ring.
+
+50 missions in 8 districts; missions 6, 12, 18 and 24 are Warden fights, and so are 30 (level 1), 36 (level 2) and 43 (level 3); mission 50 is the finale with two level-3 Wardens and an elite escort. You start with 3 lives and gain one after every 4th mission cleared.
+
+| Missions | District | Notes |
+|---|---|---|
+| 25-30 | Lantern Quarter | Echo, Phantom, Rocketeer, Rattler; Warden at 30 |
+| 31-36 | Tape Reservoir | Janus, Hound, Skater, Mirage, Tosser; level 2 Warden at 36 |
+| 37-43 | Scissor Heights | Quartermaster, level 2 and 3 tanks; level 3 Warden at 43 |
+| 44-50 | Binding Vault | level 2 and 3 mixes, the grand finale at 50 |
+
+Survival introduces the new types after wave 12 (Echo at 13, up to Quartermaster at 22) and level 2 and 3 tanks late (from waves 14 and 20); waves 1-10 are unchanged. Co-op snapshots carry level, Phantom visibility, clones, missiles, lobbed mines and bullets (protocol version 2).
 
 ## Tests
 
 ```
-node test/smoke.mjs   # headless simulation of every mission + rule checks + Director's Cut abilities and a scripted run of all 24 missions
+node test/smoke.mjs   # headless simulation of every mission + rule checks + Director's Cut abilities and a scripted run of all 50 missions
 node test/boot.mjs    # loads index.html scripts against stubs, runs the main loop, menu pages and both modes
-node test/lumen.mjs   # Lumen rules, every ability, campaign isolation, a scripted run of all 24 missions and a 90 s beam-sweep stress per mission
+node test/lumen.mjs   # Lumen rules, every ability, campaign isolation, a scripted run of all 50 missions and a 90 s beam-sweep stress per mission
 node test/boot_lumen.mjs  # stubbed boot flow: Director's Cut, G, every Lumen ability, collapse, F/G cross-morph, mission clear
-node test/wyrm.mjs    # Wyrm rules, every ability, campaign/co-op isolation, a scripted run of all 24 missions and a 90 s respawn stress per mission
+node test/wyrm.mjs    # Wyrm rules, every ability, campaign/co-op isolation, a scripted run of all 50 missions and a 90 s respawn stress per mission
 node test/boot_wyrm.mjs   # stubbed boot flow: Director's Cut, H, every Wyrm ability, loop, burrow/erupt, collapse, cross-morphs, mission clear
 node test/forms.mjs   # the form registry with a runtime fixture form (test/fixture_form.js): transforms for every pair, lockouts, input, routing, audio dispatch, HUD layout, mode gating
 node test/expedition.mjs  # Expeditions rules: all 15 rooms validated with the tightest gate window per room, transitions, unseen shooters, gates, hazards, AI, every Pulper phase and variation, scripted full runs and 60 s per-room stress
 node test/boot_expedition.mjs  # stubbed boot flow: Expeditions menu, room 1 to 2, death and retry, the Pulper, completion card, Director's Cut start
+node test/enemies2.mjs  # new enemy types and tank levels: every behaviour, 50 mission validation, clearing 25-50, Survival plans, loopback co-op on new missions
+node test/boot_enemies2.mjs  # stubbed boot flow: Mission Select with 50 missions, starting 25 and 50, clear, victory, How to Play pages
 node test/coop.mjs    # two-player rules + host/guest sessions over an in-memory link with latency, jitter and loss
 node test/coop_live.mjs   # two headless Chromium instances, real PeerJS signalling and WebRTC (needs internet;
                           # finds Playwright's chrome-headless-shell, or pass its path as the first argument)

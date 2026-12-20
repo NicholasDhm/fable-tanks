@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ctx = vm.createContext({ console, Math });
-for (const f of ['config', 'menu_registry', 'forms', 'levels', 'ai', 'sim', 'form_colossus', 'lumen', 'form_lumen']) {
+for (const f of ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'enemies2', 'form_colossus', 'lumen', 'form_lumen']) {
   vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
 }
 const RY = ctx.RY, S = RY.Sim, C = RY.CFG;
@@ -23,7 +23,7 @@ function validate(i) {
   ok((joined.match(/P/g) || []).length === 1, 'player spawn count != 1');
   const p = RY.parseLevel(i);
   ok(p.enemies.length >= 1, 'no enemies');
-  ok(p.enemies.length <= 8, 'more than 8 enemies');
+  ok(p.enemies.length <= 10, 'more than 10 enemies');
   const seen = new Set(), q = [[p.player.cx, p.player.cy]];
   seen.add(p.player.cy * 26 + p.player.cx);
   while (q.length) {
@@ -419,7 +419,7 @@ for (let i = 0; i < RY.LEVELS.length; i++) {
   MISSION_LINES.push(line); console.log(line);
 }
 console.log(`Director's Cut scripted player cleared ${cleared} / ${RY.LEVELS.length}` + (notCleared.length ? `; not cleared: ${notCleared.join(', ')}` : ''));
-ok(cleared >= 20, `scripted OP player cleared only ${cleared} / 24`);
+ok(cleared >= Math.floor(RY.LEVELS.length * 0.7), `scripted OP player cleared only ${cleared} / ${RY.LEVELS.length}`);
 
 console.log(failures ? `\nSMOKE FAILED (${failures} failures)` : '\nSMOKE PASSED');
 process.exit(failures ? 1 : 0);

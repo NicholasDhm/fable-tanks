@@ -4,7 +4,7 @@
   const S = () => RY.Sim;
 
   // host sends a snapshot every SNAP ticks (30 Hz); the guest renders DELAY ticks (100 ms) behind the newest one
-  const SNAP = 2, IDLE_SNAP = 15, DELAY = 6, PING_MS = 1000, TIMEOUT_MS = 8000, STALE_MS = 500, VERSION = 1;
+  const SNAP = 2, IDLE_SNAP = 15, DELAY = 6, PING_MS = 1000, TIMEOUT_MS = 8000, STALE_MS = 500, VERSION = 2;
   const TYPES = Object.keys(RY.TANKS), P2T = TYPES.indexOf('player2');
   const STATUS = ['play', 'won', 'lost'];
   const r1 = (v) => Math.round(v * 10), r2 = (v) => Math.round(v * 100);
@@ -18,21 +18,25 @@
   }
 
   function encSnap(sim, epoch, ack) {
-    const tk = [], sh = [], mi = [], mo = [];
-    for (const t of sim.tanks) if (t.alive) tk.push([t.id, t.def === RY.TANKS.player2 ? P2T : TYPES.indexOf(t.type), r1(t.x), r1(t.y), r2(t.hull), r2(t.turret), t.hp, Math.round(t.recoil * 20), r1(t.vx), r1(t.vy)]);
-    for (const s of sim.shells) sh.push([s.id, r1(s.x), r1(s.y), r1(s.vx), r1(s.vy), s.team === 'p' ? 1 : 0]);
+    const tk = [], sh = [], mi = [], mo = [], cl = [], lb = [], E2 = RY.Enemies2;
+    for (const t of sim.tanks) if (t.alive) tk.push([t.id, t.def === RY.TANKS.player2 ? P2T : TYPES.indexOf(t.type), r1(t.x), r1(t.y), r2(t.hull), r2(t.turret), t.hp, Math.round(t.recoil * 20), r1(t.vx), r1(t.vy), t.level || 1, Math.round((t.vis == null ? 1 : t.vis) * 100), E2 ? E2.auxOut(t) : 0]);
+    for (const s of sim.shells) sh.push([s.id, r1(s.x), r1(s.y), r1(s.vx), r1(s.vy), s.team === 'p' ? 1 : 0].concat(E2 ? E2.shellOut(s) : [0, 0, 0]));
+    for (const c of sim.clones || []) cl.push([c.id, c.owner, r1(c.x), r1(c.y), r2(c.hull), r2(c.turret), Math.round(c.recoil * 20)]);
+    for (const l of sim.lobs || []) lb.push([Math.round(l.x), Math.round(l.y), Math.round(l.tx), Math.round(l.ty), Math.round(l.t), l.dur]);
     for (const m of sim.mines) mi.push([m.id, r1(m.x), r1(m.y), m.age]);
     for (const m of sim.mortars) mo.push([Math.round(m.x), Math.round(m.y), Math.round(m.tx), Math.round(m.ty), m.t, m.dur]);
-    return ['s', epoch, sim.tick, ack, STATUS.indexOf(sim.status), tk, sh, mi, mo];
+    return ['s', epoch, sim.tick, ack, STATUS.indexOf(sim.status), tk, sh, mi, mo, cl, lb];
   }
 
   function decSnap(m) {
     const tanks = new Map(), shells = new Map();
-    for (const a of m[5]) tanks.set(a[0], { id: a[0], ti: a[1], x: a[2] / 10, y: a[3] / 10, hull: a[4] / 100, turret: a[5] / 100, hp: a[6], recoil: a[7] / 20, vx: a[8] / 10, vy: a[9] / 10 });
-    for (const a of m[6]) shells.set(a[0], { id: a[0], x: a[1] / 10, y: a[2] / 10, vx: a[3] / 10, vy: a[4] / 10, team: a[5] ? 'p' : 'e' });
+    for (const a of m[5]) tanks.set(a[0], { id: a[0], ti: a[1], x: a[2] / 10, y: a[3] / 10, hull: a[4] / 100, turret: a[5] / 100, hp: a[6], recoil: a[7] / 20, vx: a[8] / 10, vy: a[9] / 10, lvl: a[10] || 1, vis: (a[11] == null ? 100 : a[11]) / 100, aux: a[12] || 0 });
+    for (const a of m[6]) shells.set(a[0], { id: a[0], x: a[1] / 10, y: a[2] / 10, vx: a[3] / 10, vy: a[4] / 10, team: a[5] ? 'p' : 'e', x2: [a[6] || 0, a[7] || 0, a[8] || 0] });
     const mines = m[7].map((a) => ({ id: a[0], x: a[1] / 10, y: a[2] / 10, age: a[3], alive: true }));
     const mortars = m[8].map((a) => ({ x: a[0], y: a[1], tx: a[2], ty: a[3], t: a[4], dur: a[5], alive: true }));
-    return { epoch: m[1], tick: m[2], ack: m[3], status: STATUS[m[4]] || 'play', tanks, shells, mines, mortars };
+    const clones = (m[9] || []).map((a) => ({ id: a[0], owner: a[1], x: a[2] / 10, y: a[3] / 10, hull: a[4] / 100, turret: a[5] / 100, recoil: a[6] / 20 }));
+    const lobs = (m[10] || []).map((a) => ({ x: a[0], y: a[1], tx: a[2], ty: a[3], t: a[4], dur: a[5], alive: true }));
+    return { epoch: m[1], tick: m[2], ack: m[3], status: STATUS[m[4]] || 'play', tanks, shells, mines, mortars, clones, lobs };
   }
 
   // ---------- shared link plumbing: ping/pong, timeout, close ----------
@@ -250,7 +254,7 @@
       this.phase = 'intro'; this.paused = false; this.endStatus = null;
       this.snaps = []; this.latest = -1; this.newest = -1; this.rt = -1; this.tobj = new Map(); this.pred = null; this.hist = []; this.off = { x: 0, y: 0 };
       const dead = { alive: false, x: 0, y: 0, r: 13, xf: 0 };
-      this.mirror = { mission: d.mission, district: lv.district, grid: lv.grid, tanks: [], shells: [], mines: [], mortars: [], events: [], status: 'play', tick: 0, player: dead, players: [], mode: 'campaign', kills: {}, W: S().WPX, H: S().HPX };
+      this.mirror = { mission: d.mission, district: lv.district, grid: lv.grid, tanks: [], shells: [], mines: [], mortars: [], clones: [], lobs: [], events: [], status: 'play', tick: 0, player: dead, players: [], mode: 'campaign', kills: {}, W: S().WPX, H: S().HPX };
       this.notes.push({ type: 'mission' });
     },
     onSnap(s) {
@@ -329,7 +333,7 @@
         let t = this.tobj.get(id);
         if (!t) {
           const ty = TYPES[src.ti], p2 = src.ti === P2T, def = p2 ? RY.TANKS.player2 : RY.TANKS[ty];
-          t = { id, type: p2 ? 'player' : ty, def, team: p2 || ty === 'player' ? 'p' : 'e', r: def.r, maxHp: def.hp, tread: 0, alive: true, xf: 0, z: 0, iframes: 0, x: src.x, y: src.y };
+          t = { id, type: p2 ? 'player' : ty, def, team: p2 || ty === 'player' ? 'p' : 'e', r: def.r, maxHp: def.hp, tread: 0, alive: true, xf: 0, z: 0, iframes: 0, x: src.x, y: src.y, level: 1, vis: 1 };
           this.tobj.set(id, t);
         }
         const ox = t.x, oy = t.y;
@@ -342,6 +346,7 @@
           t.x = p.x + this.off.x; t.y = p.y + this.off.y; t.hull = p.hull; t.vx = p.vx; t.vy = p.vy;
           if (inp.ax != null) t.turret = Math.atan2(inp.ay - t.y, inp.ax - t.x);
         }
+        t.level = src.lvl; t.vis = src.vis; RY.Enemies2.auxIn(t, src.aux);
         t.tread += Math.hypot(t.x - ox, t.y - oy);
         tanks.push(t); ids.add(id);
       }
@@ -352,14 +357,19 @@
       for (const id of new Set([...A.shells.keys(), ...B.shells.keys()])) {
         const a = A.shells.get(id), b = B.shells.get(id), w = pick(a, b);
         if (!w) continue;
-        if (w === 'both') shells.push({ id, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), vx: b.vx, vy: b.vy, team: b.team, alive: true });
-        else if (w === 'b') shells.push({ id, x: b.x - b.vx * (B.tick - rt), y: b.y - b.vy * (B.tick - rt), vx: b.vx, vy: b.vy, team: b.team, alive: true });
-        else shells.push({ id, x: a.x + a.vx * (rt - A.tick), y: a.y + a.vy * (rt - A.tick), vx: a.vx, vy: a.vy, team: a.team, alive: true });
+        const q = b || a, x2 = RY.Enemies2.shellIn(q.x2);
+        if (w === 'both') shells.push(Object.assign({ id, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), vx: b.vx, vy: b.vy, team: b.team, alive: true }, x2));
+        else if (w === 'b') shells.push(Object.assign({ id, x: b.x - b.vx * (B.tick - rt), y: b.y - b.vy * (B.tick - rt), vx: b.vx, vy: b.vy, team: b.team, alive: true }, x2));
+        else shells.push(Object.assign({ id, x: a.x + a.vx * (rt - A.tick), y: a.y + a.vy * (rt - A.tick), vx: a.vx, vy: a.vy, team: a.team, alive: true }, x2));
       }
       mir.shells = shells;
       const dt = Math.max(0, rt - A.tick);
       mir.mines = A.mines.map((m) => Object.assign({}, m, { age: Math.floor(m.age + dt) }));
       mir.mortars = A.mortars.map((m) => Object.assign({}, m, { t: Math.min(m.dur, m.t + dt) }));
+      const cA = new Map(B.clones.map((c) => [c.id, c]));
+      mir.clones = A.clones.map((c) => { const q = cA.get(c.id); return q ? { id: c.id, owner: c.owner, alive: true, r: 14, x: lerp(c.x, q.x, k), y: lerp(c.y, q.y, k), hull: lerpAng(c.hull, q.hull, k), turret: lerpAng(c.turret, q.turret, k), recoil: c.recoil, level: 1 } : Object.assign({ alive: true, r: 14, level: 1 }, c); });
+      for (const c of mir.clones) { const o = this.tobj.get(c.owner); if (o) { c.level = o.level; c.type = o.type; c.def = o.def; c.team = 'e'; c.r = o.r; } }
+      mir.lobs = A.lobs.map((m) => Object.assign({}, m, { t: Math.min(m.dur, m.t + dt) }));
       mir.players = [this.tobj.get(this.pids[0]), this.tobj.get(this.pids[1])].filter(Boolean);
       mir.player = this.tobj.get(own) || mir.player;
     },

@@ -256,7 +256,7 @@ run(60); fire('keydown', 'window', { code: 'Enter' });
 waitFor('menu', 200); run(20);
 // victory
 run(40); key('Enter'); waitFor('intro', 200); waitFor('play', 400);
-RY.Main.game.mission = 23;
+RY.Main.game.mission = RY.LEVELS.length - 1;
 killAll();
 waitFor('victory', 400);
 run(120);

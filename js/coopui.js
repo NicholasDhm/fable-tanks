@@ -405,12 +405,12 @@
       api().dim(0.72);
       R().text(ctx, vic ? 'VICTORY' : 'GAME OVER', mid, 190, { size: 84, align: 'center', color: P.paper, shadow: vic ? P.gold : P.coralDark, sd: 5 });
       R().text(ctx, vic ? `All ${TOTAL} missions cleared together.` : 'The yard claims both tanks.', mid, 242, { size: 22, align: 'center', color: P.paper, weight: 'normal' });
-      const cw = 640, ch = 260, x = mid - cw / 2, y = 280;
+      const tx = api().tallyExtra(info.kills || {}), cw = 640, ch = 260 + tx, x = mid - cw / 2, y = 280 - tx / 2;
       api().card(x, y, cw, ch);
       R().text(ctx, `MISSIONS CLEARED: ${info.cleared || 0} / ${TOTAL}`, mid, y + 52, { size: 24, align: 'center', color: P.ink });
       R().text(ctx, 'HOSTILES DESTROYED', mid, y + 88, { size: 14, align: 'center', color: 'rgba(20,27,43,0.55)' });
       api().drawTally(info.kills || {}, mid, y + 112, cw - 70);
-      perPlayer(ctx, mid, y + 196, info.pk || [0, 0]);
+      perPlayer(ctx, mid, y + 196 + tx, info.pk || [0, 0]);
       if (t > 40 && ((t / 30) | 0) % 2 === 0) R().text(ctx, guest ? 'Waiting for host' + dots() : 'Click or Enter to return to the menu', mid, y + ch - 18, { size: 14, align: 'center', color: 'rgba(20,27,43,0.55)', weight: 'normal' });
     }
     if (s.paused && (ph === 'play' || ph === 'intro')) {

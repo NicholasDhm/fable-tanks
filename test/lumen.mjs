@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ctx = vm.createContext({ console, Math });
-for (const f of ['config', 'menu_registry', 'forms', 'levels', 'ai', 'sim', 'form_colossus', 'lumen', 'form_lumen']) {
+for (const f of ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'enemies2', 'form_colossus', 'lumen', 'form_lumen']) {
   vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
 }
 const RY = ctx.RY, S = RY.Sim, LU = RY.LU, DC = RY.DC;
@@ -467,7 +467,7 @@ for (let i = 0; i < RY.LEVELS.length; i++) {
   console.log(`${label} ${RY.LEVELS[i].name.padEnd(22)} status=${sim.status.padEnd(4)} tick=${String(sim.tick).padStart(4)} left=${left} beams=${beams} dashes=${used.lumenDash || 0} folds=${used.lumenFold || 0} stars=${used.lumenStar || 0} deflects=${used.lumenDeflect || 0} collapses=${collapses} wallsDestroyed=${walls0 - walls1} offFloor=${bad} ${Date.now() - t0}ms ${failures === before ? 'ok' : 'FAIL'}`);
 }
 console.log(`Lumen scripted player cleared ${cleared} / ${RY.LEVELS.length}` + (notCleared.length ? `; not cleared: ${notCleared.join(', ')}` : ''));
-ok(cleared >= 20, `scripted Lumen player cleared only ${cleared} / 24`);
+ok(cleared >= Math.floor(RY.LEVELS.length * 20 / 24), `scripted Lumen player cleared only ${cleared} / ${RY.LEVELS.length}`);
 
 console.log('== Lumen: beam-sweep stress, 90 simulated seconds per mission, enemies respawned, AI pathing after wall destruction ==');
 {
@@ -496,7 +496,7 @@ console.log('== Lumen: beam-sweep stress, 90 simulated seconds per mission, enem
     destroyed += w0 - w1;
   }
   ok(stressBad === 0, `stress: player on a wall or outside the arena on ${stressBad} steps`);
-  console.log(`stress: 24 missions x 90 s, no exceptions or NaN, ${respawns} enemies respawned, ${destroyed} walls destroyed in total, player off-floor steps ${stressBad}`);
+  console.log(`stress: ${RY.LEVELS.length} missions x 90 s, no exceptions or NaN, ${respawns} enemies respawned, ${destroyed} walls destroyed in total, player off-floor steps ${stressBad}`);
 }
 
 console.log(failures ? `\nLUMEN FAILED (${failures} failures of ${checks} checks)` : `\nLUMEN PASSED (${checks} checks)`);
