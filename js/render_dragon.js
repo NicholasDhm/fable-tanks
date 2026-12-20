@@ -322,12 +322,7 @@
     for (const sg of [1, -1]) for (const [fx_, fy] of [[47, 9.5], [53, 5.5]]) { const x = fx_ + jx, y = fy * jw * sg; fillP(ctx, [[x - 2.5, y], [x + 1, y - 4.5 * sg], [x + 2.5, y]], '#fff4dc'); }
     edgeP(ctx, LJF, GOLD_D, 1.2);
     const sn = 1 - 0.22 * jaw, SX = (x) => (x > 26 ? 26 + (x - 26) * sn : x);
-    if (jaw > 0.02) {
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      const g = ctx.createRadialGradient(50, 0, 0, 50, 0, 18), a = jaw * (0.4 + 0.6 * glow);
-      g.addColorStop(0, `rgba(255,250,220,${a})`); g.addColorStop(0.4, `rgba(255,170,60,${0.9 * a})`); g.addColorStop(1, 'rgba(220,40,10,0)');
-      ctx.fillStyle = g; path(ctx, [[28, 12], [48 + jx, 10 * jw], [57 + jx, 0], [48 + jx, -10 * jw], [28, -12]]); ctx.fill(); ctx.restore();
-    }
+    if (jaw > 0.02) { flame(ctx, 46 + jx * 0.5, 0, 24, 0.9, jaw * (0.45 + 0.55 * glow)); ctx.globalAlpha = 1; }
     hull(ctx, SKULL_S.map((p) => [SX(p[0]), 0]), SKULL_W, HIDE, GOLD, 2, 0.45, true);
     if (jaw > 0.1) for (const sg of [1, -1]) { const x = SX(50), y = 8 * sg; fillP(ctx, [[x - 3, y], [x + 1.5, y + 5 * sg * jaw], [x + 2, y - sg]], '#fff4dc'); }
     const mz = [[SX(55), 0], [SX(50), -8], [SX(40), -7], [SX(36), 0], [SX(40), 7], [SX(50), 8]];
@@ -335,9 +330,7 @@
     for (const sg of [1, -1]) fillP(ctx, my([[SX(53), 3], [SX(48), 6], [SX(47), 4]], sg), INK);
     for (const sg of [1, -1]) {
       const lit = sg < 0;
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      const g = ctx.createRadialGradient(24, 10 * sg, 0, 24, 10 * sg, 11); g.addColorStop(0, `rgba(255,190,70,${0.35 + 0.45 * glow})`); g.addColorStop(1, 'rgba(255,90,20,0)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(24, 10 * sg, 11, 0, TAU); ctx.fill(); ctx.restore();
+      flame(ctx, 24, 10 * sg, 11, 0.7, 0.35 + 0.45 * glow); ctx.globalAlpha = 1;
       const B = my([[36, 4.5], [22, 10.5], [8, 13], [12, 7.5], [26, 3.6]], sg); fillP(ctx, B, PLATE(lit ? 0.92 : 0.5)); edgeP(ctx, B, GOLD, 1.3);
       // the eye: a sliver of light under the brow
       const sl = blink ? 0.45 : 1;
@@ -375,7 +368,7 @@
       const f = clamp01((o.fuse * 1.25 - (i % 7) * 0.03) / 1.1) ; if (f <= 0 || f >= 1) return;
       const head = f * (L * 1.4) - L * 0.1;
       ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]);
-      for (const [lw, col] of [[6, 'rgba(255,150,40,0.5)'], [3, 'rgba(255,230,140,0.95)'], [1.4, 'rgba(255,255,255,1)']]) {
+      for (const [lw, col] of [[4.5, 'rgba(255,150,40,0.4)'], [2.2, 'rgba(255,230,140,0.9)'], [1, 'rgba(255,255,255,1)']]) {
         ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.setLineDash([L * 0.16 + 4, L * 4]); ctx.lineDashOffset = -(head - L * 0.16 - 4); ctx.stroke();
       }
     });
@@ -397,9 +390,7 @@
     hull(ctx, TORSO_S, TORSO_W, HIDE, GOLD, 2.2, 0.48);
     ctx.restore();
     if (glow > 0.01) {
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
       for (const x of [34, 22]) { const w = x === 34 ? 16 : 22; ctx.strokeStyle = `rgba(255,120,30,${0.55 * glow})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x - 7, -w); ctx.lineTo(x + 3, 0); ctx.lineTo(x - 7, w); ctx.stroke(); ctx.strokeStyle = `rgba(255,220,140,${0.8 * glow})`; ctx.lineWidth = 1.6; ctx.stroke(); }
-      ctx.restore();
     }
     [[6, 1.3], [-14, 1.15], [-32, 0.9]].forEach(([x, s], i) => dorsal(ctx, x, s, i % 2 ? -0.05 : 0));
     drawWing(ctx, o, 1); drawWing(ctx, o, -1);
@@ -601,12 +592,12 @@
   // ---------- fire, style 3: one turbulent body of soft additive puffs, white-hot core cooling to red, a little smoke ----------
   // k: 1 fresh .. 0 dying; e: fade in / out envelope
   function blazeStrip(ctx, f, k, e, T, dens, wall) {
-    const x0 = f.x0, y0 = f.y0, x1 = f.x1, y1 = f.y1, hw = f.hw, L = Math.hypot(x1 - x0, y1 - y0) || 1, dx = (x1 - x0) / L, dy = (y1 - y0) / L, nx = -dy, ny = dx;
+    const x0 = f.x0, y0 = f.y0, x1 = f.x1, y1 = f.y1, hw = wall ? 12 : f.hw, L = Math.hypot(x1 - x0, y1 - y0) || 1, dx = (x1 - x0) / L, dy = (y1 - y0) / L, nx = -dy, ny = dx;
     const seed = (f.t0 * 7 + ((x0 * 0.37 + y0 * 0.91) | 0)) & 255, away = wall ? (f.face === 'L' ? -1 : f.face === 'R' ? 1 : 0) : 0, awy = wall ? (f.face === 'T' ? -1 : f.face === 'B' ? 1 : 0) : 0;
-    const rise = hw * 2 * (0.4 + 0.6 * k) * (wall ? 1.5 : 1), rk = Math.pow(0.5 / dens, 0.3);
-    const n = Math.max(3, Math.round(L * dens * (0.45 + 0.55 * k)));
+    const rise = hw * 2.7 * (0.4 + 0.6 * k) * (wall ? 1.3 : 1), rk = Math.pow(0.5 / dens, 0.3) * 1.2;
+    const sr = (x, j) => Math.floor(x + hh(seed, j)), n = Math.max(1, sr(L * dens * (0.45 + 0.55 * k), 21));
     // floor glow
-    const ng = Math.max(1, Math.round(L * dens * 0.2));
+    const ng = sr(L * dens * 0.3, 22);
     for (let i = 0; i < ng; i++) { const s = (i + 0.5) / ng * L; flame(ctx, x0 + dx * s, y0 + dy * s, hw * 1.4, 0.45, 0.13 * (0.3 + 0.7 * k) * e); }
     for (let i = 0; i < n; i++) {
       const ph = fr(T * (0.012 + 0.008 * hh(i, seed + 1)) + hh(i, seed + 2)), s = hh(i, seed + 3) * L, u = (hh(i, seed + 4) - 0.5) * 1.6;
@@ -617,13 +608,13 @@
     }
     // white-hot root along the strip
     if (k > 0.2) {
-      const nr = Math.max(1, Math.round(L * dens * 0.35));
+      const nr = sr(L * dens * 0.4, 23);
       for (let i = 0; i < nr; i++) { const s = (i + 0.5) / nr * L, wv = Math.sin(s * 0.13 + T * 0.1) * hw * 0.2; flame(ctx, x0 + dx * s + nx * wv, y0 + dy * s + ny * wv - hw * 0.15, hw * 0.75, 0.9, 0.22 * k * e); }
     }
   }
   function blazePatch(ctx, f, k, e, T) {
-    const hw = f.hw, seed = (f.t0 * 7 + ((f.x0 * 0.37 + f.y0 * 0.91) | 0)) & 255, rise = hw * 1.5 * (0.4 + 0.6 * k);
-    const n = clamp(Math.round(hw * hw * 0.03 * (0.45 + 0.55 * k)), 6, 60);
+    const hw = f.hw, seed = (f.t0 * 7 + ((f.x0 * 0.37 + f.y0 * 0.91) | 0)) & 255, rise = hw * 1.9 * (0.4 + 0.6 * k);
+    const n = clamp(Math.round(hw * hw * 0.045 * (0.45 + 0.55 * k)), 8, 80);
     flame(ctx, f.x0, f.y0, hw * 1.5, 0.45, 0.2 * (0.3 + 0.7 * k) * e);
     for (let i = 0; i < n; i++) {
       const ph = fr(T * (0.012 + 0.008 * hh(i, seed + 1)) + hh(i, seed + 2)), an = hh(i, seed + 3) * TAU, rr = Math.sqrt(hh(i, seed + 4)) * hw * 0.85;
@@ -637,27 +628,34 @@
 
   const fireEnv = (f, sim) => sst(sim.tick - f.t0, 0, 10) * sst(f.end - sim.tick, 0, 30);
 
+  // the body of all floor fire and the breath is drawn at half size into one layer, then added to the floor in one go
   function drawFires(ctx, sim) {
     const F = sim.dgFires; if (!F.length) return;
     const T = RD.T, tick = sim.tick;
     let tot = 0;
     for (const f of F) if (f.kind !== 'patch') tot += Math.hypot(f.x1 - f.x0, f.y1 - f.y0);
-    const dens = clamp(520 / (tot + 1), 0.12, 0.5);
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const dens = clamp(300 / (tot + 1), 0.07, 0.5);
     for (const f of F) {
-      const left = f.end - tick, e = sst(tick - f.t0, 0, 10) * sst(left, 0, 30); if (e <= 0.01) continue;
-      const k = clamp01(left / DG.BURN);
+      const e = fireEnv(f, sim); if (e <= 0.01) continue;
+      const k = clamp01((f.end - tick) / DG.BURN);
       if (f.kind === 'patch') blazePatch(ctx, f, k, e, T);
       else blazeStrip(ctx, f, k, e, T, f.kind === 'wall' ? 0.4 : dens, f.kind === 'wall');
     }
-    ctx.globalCompositeOperation = 'source-over';
+  }
+  function drawFireSmoke(ctx, sim) {
+    const F = sim.dgFires, T = RD.T, tick = sim.tick;
     for (const f of F) {
-      const left = f.end - tick, e = sst(tick - f.t0, 0, 10) * sst(left, 0, 30); if (e <= 0.01) continue;
-      const k = clamp01(left / DG.BURN), ph = fr(T * 0.005 + (f.t0 * 0.13 % 1)), len = Math.hypot(f.x1 - f.x0, f.y1 - f.y0), t = hh(f.t0, 8);
+      const e = fireEnv(f, sim); if (e <= 0.01) continue;
+      const k = clamp01((f.end - tick) / DG.BURN), ph = fr(T * 0.005 + (f.t0 * 0.13 % 1)), len = Math.hypot(f.x1 - f.x0, f.y1 - f.y0), t = hh(f.t0, 8);
       smokeBit(ctx, lerp(f.x0, f.x1, t) + Math.sin(T * 0.02 + f.t0) * 6, lerp(f.y0, f.y1, t) - f.hw * (f.kind === 'wall' ? 2 : 2.6) * (0.9 + ph * 0.8), (f.kind === 'patch' ? f.hw * 0.5 : 10) + ph * 16, 0.14 * Math.sin(Math.PI * ph) * (0.5 + 0.8 * (1 - k)) * e);
       if (len > 40) { const t2 = hh(f.t0, 9); smokeBit(ctx, lerp(f.x0, f.x1, t2), lerp(f.y0, f.y1, t2) - f.hw * 2.4 * (0.9 + (1 - ph) * 0.8), 10 + (1 - ph) * 14, 0.12 * Math.sin(Math.PI * (1 - ph)) * (0.5 + 0.8 * (1 - k)) * e); }
     }
-    ctx.restore(); ctx.globalAlpha = 1;
+    ctx.globalAlpha = 1;
+  }
+  let FIRE_CV = null;
+  function fireLayer() {
+    if (FIRE_CV === null) { const cv = mkCanvas(WPX >> 1, HPX >> 1); FIRE_CV = cv ? { cv, c: cv.getContext('2d') } : false; }
+    return FIRE_CV;
   }
 
   // the fireball in flight: a hot head and a turbulent tail of puffs; the dive-bomb is the same ball falling
@@ -666,14 +664,14 @@
     ctx.globalCompositeOperation = 'lighter';
     for (let j = 0; j < 13; j++) {
       const d = j * len / 12, tw = Math.sin(T * 0.4 + j * 0.9 + seed) * (1 + j * 0.45), q = j / 12;
-      flame(ctx, x - c * d - s * tw, y - s * d + c * tw, r * (1 - q * 0.45), 0.9 - q * 0.75, 0.55 * (1 - q * 0.6));
+      flame(ctx, x - c * d - s * tw, y - s * d + c * tw, r * (1 - q * 0.4), 0.9 - q * 0.7, 0.75 * (1 - q * 0.55));
     }
     flame(ctx, x, y, r * 1.5, 0.75, 0.55); flame(ctx, x, y, r * 0.85, 1, 0.95); flame(ctx, x, y, r * 0.4, 1, 1);
   }
   function drawBalls(ctx, sim) {
     const T = RD.T;
     ctx.save();
-    for (const b of sim.dgBalls) ballBlaze(ctx, b.x, b.y, b.ang, T, b.id, 44, 13 * (0.92 + 0.08 * Math.sin(T * 0.9 + b.id)));
+    for (const b of sim.dgBalls) ballBlaze(ctx, b.x, b.y, b.ang, T, b.id, 56, 14 * (0.92 + 0.08 * Math.sin(T * 0.9 + b.id)));
     for (const d of sim.dgDrops) {
       const pos = (k) => [lerp(d.sx, d.x, k), lerp(d.sy, d.y, k) - (1 - k) * 28 - Math.sin(k * Math.PI) * 74], k = d.t / FL.drop, p0 = pos(k), p1 = pos(Math.max(0, k - 0.04));
       ballBlaze(ctx, p0[0], p0[1], Math.atan2(p0[1] - p1[1], p0[0] - p1[0]) || -1.5, T, d.sx, 46, 12 + 6 * k);
@@ -726,7 +724,7 @@
   }
   function brRayAt(Cn, u) { const f = clamp01((u + 1) / 2) * (Cn.R.length - 1), i = Math.min(Cn.R.length - 2, Math.floor(f)), t = f - i, a = Cn.R[i], b = Cn.R[i + 1]; return { sx: lerp(a.s[0], b.s[0], t), sy: lerp(a.s[1], b.s[1], t), dx: lerp(a.dx, b.dx, t), dy: lerp(a.dy, b.dy, t), l: Math.min(a.l, b.l) }; }
 
-  const BPUFFS = 170, polyA = [], polyB = [];
+  const BPUFFS = 150, polyA = [], polyB = [];
   function drawBreath(ctx, sim, p) {
     const c = p.dgCone; if (!c || !p.dgBrOn) return;
     const T = RD.T, poly = breathPoly(c, T, 1, 1, 2, polyA), Cn = brRays(poly), M = Math.min(Cn.max, 720), ramp_ = sst(p.dgBrT, 0, 8);
@@ -739,14 +737,14 @@
       const ph = fr(T * (0.016 + 0.006 * hh(i, 2)) + hh(i, 3)), u = (hh(i, 4) * 2 - 1) * (0.85 + 0.15 * ph), r0 = brRayAt(Cn, u);
       let d = Math.pow(ph, 0.9) * M * 1.08, x, y, sp = 0;
       if (d > r0.l - 6) {
-        const ex = Math.min(d - (r0.l - 6), 60), sd = hh(i, 5) < 0.5 ? -1 : 1; d = r0.l - 6; sp = ex;
+        const ex = Math.min(d - (r0.l - 6), 34), sd = hh(i, 5) < 0.5 ? -1 : 1; d = r0.l - 6; sp = ex;
         x = r0.sx + r0.dx * d - r0.dy * ex * 0.9 * sd; y = r0.sy + r0.dy * d + r0.dx * ex * 0.9 * sd;
       } else { x = r0.sx + r0.dx * d; y = r0.sy + r0.dy * d; }
       const tw = turb(x, y, T, 3) * (3 + d * 0.06);
       x += -r0.dy * tw; y += r0.dx * tw;
       const t = d / M, r = (7 + d * 0.1) * (0.75 + 0.5 * hh(i, 6)) + sp * 0.15;
-      const temp = (1 - t) * (0.45 + 0.45 * (1 - u * u)) + 0.04 - sp * 0.004;
-      const a = (0.36 - 0.18 * t) * Math.min(1, ph * 10) * (1 - Math.max(0, (ph - 0.85) / 0.15) * 0.8) * ramp_;
+      const temp = ((1 - t) * (0.45 + 0.45 * (1 - u * u)) + 0.04 - sp * 0.004) * 0.88;
+      const a = (0.3 - 0.15 * t) * Math.min(1, ph * 10) * (1 - Math.max(0, (ph - 0.85) / 0.15) * 0.8) * ramp_;
       if (sp > 0) spl.push(x, y, r, temp, a); else flame(ctx, x, y, r, temp, a * (0.4 + 0.6 * clamp01(temp + 0.2)));
     }
     // the white-hot core from the mouth
@@ -780,9 +778,9 @@
     for (let i = 0; i < 120; i++) {
       const u = fr(T * 0.02 * (0.8 + 0.5 * hh(i, 12)) + hh(i, 13)), w = 26 * (1 - u * 0.35) + u * u * 34;
       const x = bx + (hh(i, 14) * 2 - 1) * w * 0.7 + turb(bx, by - u * H, T, 2) * 12 * u, y = by - u * H * (0.55 + 0.45 * hh(i, 15));
-      flame(ctx, x, y, (15 + 12 * hh(i, 16)) * (1 + u * 0.6), (1 - u) * 0.85 + 0.05, Math.sin(Math.PI * Math.min(1, u * 1.05 + 0.04)) * 0.5 * a);
+      flame(ctx, x, y, (15 + 12 * hh(i, 16)) * (1 + u * 0.6), (1 - u) * 0.62 + 0.08, Math.sin(Math.PI * Math.min(1, u * 1.05 + 0.04)) * 0.4 * a);
     }
-    for (let j = 0; j < 12; j++) { const u = j / 11; flame(ctx, bx + Math.sin(T * 0.3 + j) * 3, by - u * H * 0.6, 12 * (1 - u * 0.5), 1, 0.4 * a * (1 - u * 0.6)); }
+    for (let j = 0; j < 12; j++) { const u = j / 11; flame(ctx, bx + Math.sin(T * 0.3 + j) * 3, by - u * H * 0.6, 12 * (1 - u * 0.5), 0.95, 0.22 * a * (1 - u * 0.6)); }
     flame(ctx, bx, by - H, 70 * a + 8, 0.35, 0.3 * a);
     ctx.restore(); ctx.globalAlpha = 1;
   }
@@ -822,51 +820,55 @@
     RD.shimmer = RD.shimmer.filter((s) => s.life > 0);
   }
 
+  // two passes, so the blend mode switches once: ordinary pieces first, then everything additive
   function drawParts(ctx, sim) {
-    for (const q of RD.parts) {
+    const P = RD.parts;
+    ctx.save();
+    for (const q of P) {
       if (q.delay > 0) continue;
       const a = Math.max(0, q.life / q.max);
       switch (q.kind) {
         case 'ring': {
           const k = 1 - a, e = 1 - Math.pow(1 - k, 2.4), r = q.size * e + 2;
-          ctx.save(); ctx.fillStyle = `rgba(${q.col},${0.1 * a})`; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, TAU); ctx.fill();
-          ctx.strokeStyle = `rgba(${q.col},${Math.min(1, a * 1.4)})`; ctx.lineWidth = 1.5 + q.lw * a * a; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, TAU); ctx.stroke(); ctx.restore(); break;
-        }
-        case 'bloom': {
-          const k = 1 - a, r = q.size * (0.3 + 0.7 * Math.min(1, k * 2.2)), g = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, r);
-          g.addColorStop(0, `rgba(255,255,255,${Math.min(1, a * 1.6)})`); g.addColorStop(0.35, `rgba(255,220,130,${a * 0.85})`); g.addColorStop(0.7, `rgba(${q.col},${a * 0.4})`); g.addColorStop(1, `rgba(${q.col},0)`);
-          ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, TAU); ctx.fill(); ctx.restore(); break;
-        }
-        case 'spark':
-          ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = `rgba(${q.col},${a})`; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
-          ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x - q.vx * 2.4, q.y - q.vy * 2.4); ctx.stroke(); ctx.restore(); break;
-        case 'ember': {
-          const h = clamp01(q.heat + (1 - a) * 0.5);
-          ctx.save(); ctx.globalCompositeOperation = 'lighter';
-          puff(ctx, q.x, q.y - q.z, q.size * 3, 0.9 + (1 - h) * 0.8, 0.5 * Math.min(1, a * 2));
-          ctx.globalAlpha = Math.min(1, a * 2); ctx.fillStyle = h > 0.6 ? '#ff9a3a' : '#ffd86a'; ctx.beginPath(); ctx.arc(q.x, q.y - q.z, q.size * (0.5 + a * 0.4), 0, TAU); ctx.fill(); ctx.restore(); break;
+          ctx.fillStyle = `rgba(${q.col},${0.1 * a})`; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, TAU); ctx.fill();
+          ctx.strokeStyle = `rgba(${q.col},${Math.min(1, a * 1.4)})`; ctx.lineWidth = 1.5 + q.lw * a * a; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, TAU); ctx.stroke(); break;
         }
         case 'scrap':
-          ctx.fillStyle = 'rgba(8,12,24,0.25)'; ctx.beginPath(); ctx.arc(q.x + 1, q.y + 2, q.size * 0.4, 0, TAU); ctx.fill();
+          ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(8,12,24,0.25)'; ctx.beginPath(); ctx.arc(q.x + 1, q.y + 2, q.size * 0.4, 0, TAU); ctx.fill();
           ctx.save(); ctx.globalAlpha = Math.min(1, a * 2); ctx.translate(q.x, q.y - q.z); ctx.rotate(q.rot); ctx.fillStyle = q.color;
           ctx.beginPath(); ctx.moveTo(-q.size * 0.6, -q.size * 0.4); ctx.lineTo(q.size * 0.7, 0); ctx.lineTo(-q.size * 0.2, q.size * 0.5); ctx.closePath(); ctx.fill();
           ctx.strokeStyle = 'rgba(20,6,6,0.5)'; ctx.lineWidth = 0.7; ctx.stroke(); ctx.restore(); break;
         case 'smoke': soft(ctx, '58,50,64', q.x, q.y, q.size * (1.2 + (1 - a) * 1.8), 0.4 * a); break;
         case 'dust': soft(ctx, '214,200,170', q.x, q.y, q.size * (1.2 + (1 - a) * 1.5), 0.4 * a); break;
-        case 'puff': {
-          const k = 1 - a, r = q.size * (0.7 + k * (q.growK != null ? q.growK : 0.6));
-          ctx.save(); ctx.globalCompositeOperation = q.heat0 > 2 ? 'source-over' : 'lighter'; puff(ctx, q.x, q.y - (q.z || 0), r, q.heat0 + k * (q.cool != null ? q.cool : 2), Math.min(1, a * 1.8) * (q.alpha != null ? q.alpha : 0.8)); ctx.restore(); break;
-        }
+        case 'puff': if (q.heat0 > 2) { const k = 1 - a; puff(ctx, q.x, q.y - (q.z || 0), q.size * (0.7 + k * (q.growK != null ? q.growK : 0.6)), q.heat0 + k * (q.cool != null ? q.cool : 2), Math.min(1, a * 1.8) * (q.alpha != null ? q.alpha : 0.8)); } break;
         default: break;
       }
     }
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    for (const q of P) {
+      if (q.delay > 0) continue;
+      const a = Math.max(0, q.life / q.max);
+      switch (q.kind) {
+        case 'bloom': {
+          const k = 1 - a, r = q.size * (0.3 + 0.7 * Math.min(1, k * 2.2));
+          flame(ctx, q.x, q.y, r * 1.1, 0.75, a * 0.9); flame(ctx, q.x, q.y, r * 0.5, 1, Math.min(1, a * 1.4)); break;
+        }
+        case 'spark':
+          ctx.strokeStyle = `rgba(${q.col},${a})`; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x - q.vx * 2.4, q.y - q.vy * 2.4); ctx.stroke(); break;
+        case 'ember': {
+          const h = clamp01(q.heat + (1 - a) * 0.5), al = Math.min(1, a * 2);
+          flame(ctx, q.x, q.y - q.z, q.size * 2.2, 0.85 - h * 0.4, al); break;
+        }
+        case 'puff': if (q.heat0 <= 2) { const k = 1 - a; puff(ctx, q.x, q.y - (q.z || 0), q.size * (0.7 + k * (q.growK != null ? q.growK : 0.6)), q.heat0 + k * (q.cool != null ? q.cool : 2), Math.min(1, a * 1.8) * (q.alpha != null ? q.alpha : 0.8)); } break;
+        default: break;
+      }
+    }
+    ctx.restore(); ctx.globalAlpha = 1;
   }
 
   function wash(c, i, r, len) {
     const x = r.sx + r.ca * len, y = r.sy + r.sa * len, nx = c.nx[i], ny = c.ny[i], tx = -ny, ty = nx, sg = Math.random() < 0.5 ? -1 : 1;
-    add({ kind: 'puff', x: x + nx * 2, y: y + ny * 2, vx: tx * sg * rnd(1.5, 4) + nx * 0.8, vy: ty * sg * rnd(1.5, 4) + ny * 0.8, life: rnd(12, 24), max: 24, size: rnd(8, 14), heat0: 0.6, cool: 1.8, growK: 0.5, drag: 0.92, alpha: 0.7 });
-    if (Math.random() < 0.22) add({ kind: 'spark', x, y, vx: nx * rnd(1, 3) + tx * sg * rnd(0, 3), vy: ny * rnd(1, 3) + ty * sg * rnd(0, 3), life: 14, max: 14, col: '255,200,100', drag: 0.9 });
+    if (Math.random() < 0.5) add({ kind: 'spark', x, y, vx: nx * rnd(1, 3) + tx * sg * rnd(0, 3), vy: ny * rnd(1, 3) + ty * sg * rnd(0, 3), life: 14, max: 14, col: '255,200,100', drag: 0.9 });
   }
   // ---------- hearts, gauges and the HUD ----------
   function heart(ctx, x, y, s, fill, rim) {
@@ -911,9 +913,9 @@
       case 'guard': ctx.beginPath(); ctx.moveTo(0, -10); ctx.quadraticCurveTo(10, -8, 11, 2); ctx.quadraticCurveTo(7, 9, 0, 10); ctx.quadraticCurveTo(-7, 9, -11, 2); ctx.quadraticCurveTo(-10, -8, 0, -10); ctx.closePath(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(0, 9); ctx.moveTo(-8, -4); ctx.lineTo(8, -4); ctx.stroke(); break;
       case 'dragon':
         // a top-down silhouette: head, body, two wing-arms and the cleaver tail
-        ctx.lineWidth = 1.6; poly([[11, 0], [6, -2.4], [3, 0], [6, 2.4]]); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(3, 0); ctx.lineTo(-7, 0); ctx.stroke(); poly([[-7, 0], [-11, -2.5], [-13, 0], [-11, 2.5]]); ctx.fill();
-        for (const s of [-1, 1]) { poly([[2, 0], [1, s * 9], [-3, s * 6], [-6, s * 8], [-6, s * 2]]); ctx.stroke(); }
+        ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-9, 0); ctx.stroke();
+        ctx.beginPath(); ctx.arc(10, 0, 2.6, 0, TAU); ctx.fill(); poly([[-9, 0], [-13, -2.6], [-13, 2.6]]); ctx.fill();
+        ctx.lineWidth = 1.7; for (const s of [-1, 1]) { poly([[3, s * 1.5], [4, s * 11], [-2, s * 8], [-6, s * 10], [-5, s * 2]]); ctx.stroke(); }
         break;
       default: return false;
     }
@@ -1000,8 +1002,24 @@
     }
     dropMarks(ctx, sim);
     // fire sits under the walls so they stay crisp
-    drawFires(ctx, sim);
-    if (p && p.alive) drawBreath(ctx, sim, p);
+    const L = fireLayer(), breathing = p && p.alive && p.dgBrOn && p.dgCone;
+    if (sim.dgFires.length || breathing) {
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      const ext = (x, y, m) => { if (x - m < x0) x0 = x - m; if (y - m < y0) y0 = y - m; if (x + m > x1) x1 = x + m; if (y + m > y1) y1 = y + m; };
+      for (const f of sim.dgFires) { const m = f.hw * 3.5 + 30; ext(f.x0, f.y0, m); ext(f.x1, f.y1, m); }
+      if (breathing) { const c = p.dgCone; for (let i = 0; i < c.n; i += 4) { const r = rayAt(c, i), d = Math.min(c.len[i] * 1.05, 800); ext(r.sx + r.ca * d, r.sy + r.sa * d, 90); } ext(c.ox, c.oy, 90); }
+      x0 = Math.max(0, Math.floor(x0 / 2) * 2); y0 = Math.max(0, Math.floor(y0 / 2) * 2); x1 = Math.min(WPX, Math.ceil(x1 / 2) * 2); y1 = Math.min(HPX, Math.ceil(y1 / 2) * 2);
+      if (x1 > x0 && y1 > y0) {
+        let fc = ctx;
+        if (L) { fc = L.c; fc.setTransform(1, 0, 0, 1, 0, 0); fc.globalAlpha = 1; fc.globalCompositeOperation = 'source-over'; fc.clearRect(x0 / 2, y0 / 2, (x1 - x0) / 2, (y1 - y0) / 2); fc.setTransform(0.5, 0, 0, 0.5, 0, 0); }
+        fc.save(); fc.globalCompositeOperation = 'lighter';
+        drawFires(fc, sim);
+        if (breathing) drawBreath(fc, sim, p);
+        fc.restore(); fc.globalAlpha = 1;
+        if (L) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(L.cv, x0 / 2, y0 / 2, (x1 - x0) / 2, (y1 - y0) / 2, x0, y0, x1 - x0, y1 - y0); ctx.restore(); }
+      }
+    }
+    drawFireSmoke(ctx, sim);
   }
 
   function drawCells(ctx, sim) {
@@ -1050,20 +1068,22 @@
     }
   }
 
+  // screen-edge glows: a radial gradient baked once at low resolution, then stretched
+  const VIG = {};
+  function vignette(ctx, key, inner, rgb, a) {
+    let cv = VIG[key];
+    if (cv === undefined) {
+      cv = VIG[key] = mkCanvas(130, 86);
+      if (cv) { const c = cv.getContext('2d'), g = c.createRadialGradient(65, 43, 86 * inner, 65, 43, 86 * (key === 'br' ? 1 : 0.95)); g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(1, `rgba(${rgb},1)`); c.fillStyle = g; c.fillRect(0, 0, 130, 86); }
+    }
+    if (!cv) return;
+    ctx.globalAlpha = a; ctx.drawImage(cv, 0, HUD, WPX, HPX); ctx.globalAlpha = 1;
+  }
   function drawScreen(ctx, sim) {
-    const p = sim.player, W = WPX, H = HPX;
-    ctx.save(); ctx.beginPath(); ctx.rect(0, HUD, W, H); ctx.clip();
-    if (RD.floorGlow > 0.02) {
-      ctx.globalCompositeOperation = 'lighter';
-      const g = ctx.createRadialGradient(W / 2, HUD + H / 2, H * 0.3, W / 2, HUD + H / 2, H * 0.95);
-      g.addColorStop(0, 'rgba(255,120,30,0)'); g.addColorStop(1, `rgba(255,100,20,${0.28 * RD.floorGlow})`);
-      ctx.fillStyle = g; ctx.fillRect(0, HUD, W, H);
-    }
-    if (p && p.dgBrOn) {
-      const g = ctx.createRadialGradient(W / 2, HUD + H / 2, H * 0.45, W / 2, HUD + H / 2, H);
-      g.addColorStop(0, 'rgba(255,90,20,0)'); g.addColorStop(1, 'rgba(255,90,20,0.12)');
-      ctx.fillStyle = g; ctx.fillRect(0, HUD, W, H);
-    }
+    const p = sim.player;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, HUD, WPX, HPX); ctx.clip();
+    if (RD.floorGlow > 0.02) { ctx.globalCompositeOperation = 'lighter'; vignette(ctx, 'fl', 0.3, '255,100,20', 0.28 * RD.floorGlow); ctx.globalCompositeOperation = 'source-over'; }
+    if (p && p.dgBrOn) vignette(ctx, 'br', 0.45, '255,90,20', 0.12);
     ctx.restore();
   }
 
@@ -1252,7 +1272,7 @@
     for (let n = 0; n < Math.min(4, F.length); n++) {
       const f = F[(Math.random() * F.length) | 0], e = fireEnv(f, sim); if (e < 0.2) continue;
       const t = Math.random(), x = lerp(f.x0, f.x1, t) + (f.kind === 'patch' ? rnd(-f.hw, f.hw) * 0.8 : rnd(-f.hw, f.hw) * 0.6), y = lerp(f.y0, f.y1, t) + (f.kind === 'patch' ? rnd(-f.hw, f.hw) * 0.7 : rnd(-6, 6));
-      if (Math.random() < 0.55) embers(x, y - 6, 1, 1.0, 50, 1.3);
+      if (Math.random() < 0.2) embers(x, y - 6, 1, 1.0, 50, 1.3);
       if (Math.random() < 0.12) smokes(x, y - 12, 1, 6, 0.5);
     }
     for (const b of sim.dgBalls) if (Math.random() < 0.7) add({ kind: 'spark', x: b.x, y: b.y, vx: -b.vx * rnd(0.1, 0.4) + rnd(-1, 1), vy: -b.vy * rnd(0.1, 0.4) + rnd(-1, 1), life: 14, max: 14, col: '255,190,90', drag: 0.9 });
@@ -1260,19 +1280,10 @@
     // breath
     const c = p && p.dgBrOn && p.dgCone;
     if (c) {
-      for (let j = 0; j < 3; j++) {
+      for (let j = 0; j < 1; j++) {
         const i = (Math.random() * c.n) | 0, r = rayAt(c, i), s = rnd(20, Math.min(c.len[i], 520)), x = r.sx + r.ca * s, y = r.sy + r.sa * s;
         add({ kind: 'ember', x, y, z: rnd(0, 8), vx: r.ca * 1.4 + rnd(-0.6, 0.6), vy: r.sa * 1.4 + rnd(-0.6, 0.6), vz: rnd(0.4, 1.8), g: 0.03, life: rnd(26, 60), max: 60, size: rnd(1.1, 2.3), heat: rnd(0, 1), drag: 0.96 });
         if (j === 0) soot(x, y, rnd(7, 12), 0.05);
-      }
-      for (let i = 0; i < c.n - 1; i++) {
-        // flame curling round the corner of an obstacle
-        const a = c.hit[i], b = c.hit[i + 1];
-        if (a === b || Math.random() > 0.35) continue;
-        const free = a ? i + 1 : i, blk = a ? i : i + 1, r = rayAt(c, free), s = Math.max(0, c.len[blk]) + rnd(-6, 22);
-        if (s > c.len[free] || c.len[blk] > c.len[free] - 20) continue;
-        const sg = a ? -1 : 1, x = r.sx + r.ca * s, y = r.sy + r.sa * s, an = Math.atan2(r.sa, r.ca) + sg * rnd(0.7, 1.15);
-        add({ kind: 'puff', x, y, vx: Math.cos(an) * rnd(2, 4.6), vy: Math.sin(an) * rnd(2, 4.6), life: rnd(10, 20), max: 20, size: rnd(7, 12), heat0: 0.5, cool: 2, drag: 0.9, alpha: 0.75 });
       }
       for (let i = 0; i < c.n; i += 3) if (c.hit[i] && Math.random() < 0.3) { const r = rayAt(c, i); wash(c, i, r, c.len[i]); }
       add({ kind: 'spark', x: c.ox, y: c.oy, vx: c.c * rnd(3, 8) + rnd(-2, 2), vy: c.s * rnd(3, 8) + rnd(-2, 2), life: 14, max: 14, col: '255,220,130', drag: 0.94 });
