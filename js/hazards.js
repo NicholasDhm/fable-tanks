@@ -64,18 +64,18 @@
 
   // damages everything a beam touches; the player once per shot
   function beamHit(sim, rects, shot, cause) {
-    const p = sim.player, xs = X();
+    const xs = X();
     for (const t of sim.tanks) {
       if (!t.alive) continue;
       let hit = false;
       for (const r of rects) if (circleRect(r, t.x, t.y, t.r)) { hit = true; break; }
       if (!hit) continue;
       sim.cause = cause;
-      if (t === p) {
-        if (p.exShot === shot || p.iframes > 0 || xs.untouchable(p)) continue;
-        p.exShot = shot;
-        ev(sim, 'expBeamHit', { x: p.x, y: p.y });
-        S().damageTank(sim, p, 1, 'blast');
+      if (t.team === 'p') {
+        if (t.exShot === shot || t.iframes > 0 || xs.untouchable(t)) continue;
+        t.exShot = shot;
+        ev(sim, 'expBeamHit', { x: t.x, y: t.y });
+        S().damageTank(sim, t, 1, 'blast');
       } else { t.iframes = 0; ev(sim, 'expBeamHit', { x: t.x, y: t.y }); S().damageTank(sim, t, 99); }
     }
     let gone = false;
@@ -275,21 +275,24 @@
 
   // ---------- pickups ----------
   const KINDS = ['triple', 'shield', 'speed', 'ric'];
+  // the first player to reach a pickup gets it; none is shared
   function stepPickups(sim) {
-    const ex = sim.exp, p = sim.player;
-    if (p.alive) {
-      for (const k of ex.pickups) {
-        if (k.taken || Math.hypot(k.x - p.x, k.y - p.y) > EX.PICK.r + p.r) continue;
-        k.taken = true;
-        p.pu = p.pu || { triple: 0, shield: 0, speed: 0, ric: 0 };
-        p.pu[k.kind] = EX.PICK.dur;
-        ev(sim, 'expPickup', { x: k.x, y: k.y, kind: k.kind });
+    const ex = sim.exp;
+    for (const p of sim.players) {
+      if (p.alive) {
+        for (const k of ex.pickups) {
+          if (k.taken || Math.hypot(k.x - p.x, k.y - p.y) > EX.PICK.r + p.r) continue;
+          k.taken = true;
+          p.pu = p.pu || { triple: 0, shield: 0, speed: 0, ric: 0 };
+          p.pu[k.kind] = EX.PICK.dur;
+          ev(sim, 'expPickup', { x: k.x, y: k.y, kind: k.kind });
+        }
+        ex.pickups = ex.pickups.filter((k) => !k.taken);
       }
-      ex.pickups = ex.pickups.filter((k) => !k.taken);
-    }
-    if (p.pu) {
-      for (const kd of KINDS) {
-        if (p.pu[kd] > 0 && --p.pu[kd] === 0) ev(sim, 'expExpire', { x: p.x, y: p.y, kind: kd });
+      if (p.pu) {
+        for (const kd of KINDS) {
+          if (p.pu[kd] > 0 && --p.pu[kd] === 0) ev(sim, 'expExpire', { x: p.x, y: p.y, kind: kd });
+        }
       }
     }
   }
@@ -364,10 +367,16 @@
     }
   }
 
+  // the player a boss attack aims at: the only one, or the living ones in turn
+  function aim(sim) {
+    if (sim.players.length < 2) return sim.player;
+    const l = sim.players.filter((q) => q.alive), b = sim.exp.boss;
+    return l.length ? l[(b.aimN = (b.aimN || 0) + 1) % l.length] : sim.player;
+  }
   function launchMortars(sim, n) {
-    const b = sim.exp.boss, p = sim.player, rng = sim.rng;
+    const b = sim.exp.boss, rng = sim.rng;
     for (let i = 0; i < n; i++) {
-      const ox = FACE + 60 + i * 30, oy = 52;
+      const ox = FACE + 60 + i * 30, oy = 52, p = aim(sim);
       let tx = p.x + (p.alive ? p.vx * 28 : 0), ty = p.y + (p.alive ? p.vy * 28 : 0);
       if (i > 0) { tx += (rng() * 2 - 1) * (n > 3 ? 120 : 80); ty += (rng() * 2 - 1) * (n > 3 ? 120 : 80); }
       tx = clamp(tx, 70, FACE - 50); ty = clamp(ty, 70, H - 70);
@@ -420,7 +429,7 @@
     for (const t of sim.tanks) {
       if (!t.alive || X().untouchable(t)) continue;
       const dx = DR.x - t.x, dy = DR.y - t.y, d = Math.hypot(dx, dy) || 1;
-      const pull = sk * (0.3 + 0.95 * clamp(1 - d / 640, 0, 1)) * (t === sim.player ? 1 : 0.6);
+      const pull = sk * (0.3 + 0.95 * clamp(1 - d / 640, 0, 1)) * (t.team === 'p' ? 1 : 0.6);
       t.x += (dx / d) * pull; t.y += (dy / d) * pull;
       X().resolveWalls(sim, t);
     }
@@ -438,7 +447,7 @@
     for (const t of sim.tanks) {
       if (!t.alive || X().untouchable(t)) continue;
       if (Math.hypot(t.x - DR.x, t.y - DR.y) >= DR.r + t.r * 0.55) continue;
-      if (t === sim.player && sim.invulnerable) continue;
+      if (t.team === 'p' && sim.invulnerable) continue;
       t.alive = false; t.hp = 0;
       if (t.team === 'e') sim.kills[t.type] = (sim.kills[t.type] || 0) + 1;
       ev(sim, 'expDrum', { x: t.x, y: t.y });
@@ -456,9 +465,9 @@
         if (Math.abs(d - g.r) >= R0.band / 2 + t.r * 0.7) continue;
         const a = Math.atan2(dy, dx);
         if (g.gaps.some((q) => Math.abs(wrap(a - q)) < R0.gap / 2)) continue;
-        if (t === sim.player) {
-          if (g.hit) continue;
-          g.hit = true; sim.cause = -5;
+        if (t.team === 'p') {
+          if ((g.hits || (g.hits = {}))[t.id]) continue;
+          g.hits[t.id] = g.hit = true; sim.cause = -5;
           ev(sim, 'expRingHit', { x: t.x, y: t.y });
           S().damageTank(sim, t, 1, 'blast');
         } else { sim.cause = -5; t.iframes = 0; S().damageTank(sim, t, 99); }
@@ -534,7 +543,7 @@
     }
     if (b.phase === 1) {
       if (--b.beamT <= 0 && !b.shots.length) {
-        const p = sim.player, y0 = clamp(p.y, 90, H - 90), y1 = clamp(y0 + (p.y < 320 ? 150 : -150), 70, H - 70);
+        const p = aim(sim), y0 = clamp(p.y, 90, H - 90), y1 = clamp(y0 + (p.y < 320 ? 150 : -150), 70, H - 70);
         b.shots.push(newShot(b, 'sweep', { y0, y1 })); b.beamT = 640;
         ev(sim, 'expBossCharge', { kind: 'sweep' });
       }
@@ -544,7 +553,7 @@
       ev(sim, 'expBossCharge', { kind: 'band' });
     }
     if (b.v.id === 'roof' && b.phase >= 2 && --b.roofT <= 0) {
-      b.shots.push(newShot(b, 'col', { x: clamp(sim.player.x, 90, FACE - 70) })); b.roofT = 500;
+      b.shots.push(newShot(b, 'col', { x: clamp(aim(sim).x, 90, FACE - 70) })); b.roofT = 500;
       ev(sim, 'expBossCharge', { kind: 'col' });
     }
     if (--b.miteT <= 0) { spitMite(sim); b.miteT = b.phase === 1 ? 480 : 600; }

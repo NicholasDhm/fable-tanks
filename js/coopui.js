@@ -62,6 +62,7 @@
 
   // ---------- keys / paste for the code entry ----------
   function onKey(code) {
+    if (ui.page === 'game' && RY.CoopUIModes) RY.CoopUIModes.key(code);
     if (ui.page !== 'join' || ui.ctl || ui.sess) return;
     const m = /^Key([A-Z])$/.exec(code);
     if (m) { I().clear(); if (N().ALPHA.includes(m[1]) && ui.typed.length < 6) { ui.typed += m[1]; ui.err = ''; A().sfx('tick'); } else A().sfx('deny'); return; }
@@ -83,7 +84,7 @@
   function rects() {
     switch (ui.page) {
       case 'lobby': return [{ id: 'host', x: 300, y: 250, w: 440, h: 56 }, { id: 'join', x: 300, y: 318, w: 440, h: 56 }, { id: 'back', x: 460, y: 430, w: 120, h: 40 }];
-      case 'host': return ui.sess ? [{ id: 'prev', x: 330, y: 398, w: 44, h: 44 }, { id: 'next', x: 666, y: 398, w: 44, h: 44 }, { id: 'start', x: 430, y: 462, w: 180, h: 46 }] : [];
+      case 'host': return ui.sess ? [{ id: 'prev', x: 330, y: 398, w: 44, h: 44 }, { id: 'next', x: 666, y: 398, w: 44, h: 44 }, { id: 'start', x: 430, y: 470, w: 180, h: 44 }, { id: 'campaign', x: 287, y: 338, w: 150, h: 34 }, { id: 'exp', x: 445, y: 338, w: 150, h: 34 }, { id: 'sv', x: 603, y: 338, w: 150, h: 34 }] : [];
       case 'join': return ui.sess || ui.ctl ? [] : [{ id: 'connect', x: 430, y: 430, w: 180, h: 46 }];
       default: return [];
     }
@@ -96,6 +97,9 @@
     const ids = rs.map((r) => r.id);
     if (ui.page === 'lobby') {
       if (I().take('up') || I().take('down')) { ui.sel = ui.sel === 'host' ? 'join' : 'host'; A().sfx('tick'); }
+    } else if (ui.page === 'host' && ui.sess) {
+      const h = ui.sess, ms = ['campaign', 'exp', 'sv'], d = (I().take('down') ? 1 : 0) - (I().take('up') ? 1 : 0);
+      if (d) { h.setMode(ms[(ms.indexOf(h.mode) + d + 3) % 3]); A().sfx('tick'); }
     }
     const click = I().take('click'), enter = I().take('enter');
     for (const r of rs) ui.hl[r.id] = (ui.hl[r.id] || 0) + ((r.id === ui.sel ? 1 : 0) - (ui.hl[r.id] || 0)) * 0.28;
@@ -116,9 +120,9 @@
       ui.sess.heartbeat(nowMs());
       if (ui.sess.over || !ui.sess.connected) {
         const s = ui.sess; ui.sess = null; ui.link = null; clearInterval(ui.hb);
-        if (ui.page === 'host') { startHosting('Your partner left. Share the new code.'); return; }
+        if (ui.page === 'host') { startHosting(s.over === 'version' ? 'Your partner runs a different version of the game. Both players should reload the page.' : 'Your partner left. Share the new code.'); return; }
         ui.status = ''; ui.err = s.over === 'version' ? 'The host runs a different version of the game. Both players should reload the page.' : 'The host left the game.';
-      } else if (ui.sess.notes.some((n) => n.type === 'mission')) { enterGame(); return; }
+      } else if (ui.sess.notes.some((n) => n.type === 'mission' || n.type === 'run')) { enterGame(); return; }
     }
     if (back) {
       A().sfx('ui');
@@ -131,9 +135,10 @@
       if (act === 'host') { A().sfx('ui'); startHosting(); } else if (act === 'join') { A().sfx('ui'); page('join', 'connect'); ui.typed = ''; ui.err = ''; ui.status = ''; } else if (act === 'back') toMenu();
     } else if (ui.page === 'host' && ui.sess) {
       const h = ui.sess;
-      if (I().take('left') || act === 'prev') { h.choose(h.sel - 1); A().sfx('tick'); }
-      if (I().take('right') || act === 'next') { h.choose(h.sel + 1); A().sfx('tick'); }
-      if (act === 'start') { A().init(); A().sfx('ui'); h.startMission(h.sel); enterGame(); }
+      if (I().take('left') || act === 'prev') { h.choose(h.cur() - 1); A().sfx('tick'); }
+      if (I().take('right') || act === 'next') { h.choose(h.cur() + 1); A().sfx('tick'); }
+      if (act === 'campaign' || act === 'exp' || act === 'sv') { h.setMode(act); A().sfx('tick'); }
+      if (act === 'start') { A().init(); A().sfx('ui'); if (h.startRun()) enterGame(); else A().sfx('deny'); }
     } else if (ui.page === 'join') {
       if (act === 'connect') startJoin();
     }
@@ -141,6 +146,7 @@
 
   function enterGame() {
     ui.page = 'game'; ui.phaseT = 0; I().clear();
+    if (ui.sess) { try { ui.sess.store = G.localStorage || null; } catch (e) { ui.sess.store = null; } }
   }
 
   function world() { const s = ui.sess; return s ? (s.role === 'host' ? s.sim : s.mirror) : null; }
@@ -185,14 +191,14 @@
     if (s.role === 'host') {
       if (s.tick(now, inp, enter || click)) evs = s.sim.events;
     } else evs = s.tick(now, inp);
-    const w = world();
+    const w = world(), modes = s.kind !== 'campaign' || s.notes.some((n) => n.type === 'lobby');
     if (w) {
-      if (evs.length) { R().consume(evs, w); api().playAudio(evs); }
+      if (evs.length) { R().consume(evs, w); api().playAudio(evs); if (modes) RY.CoopUIModes.events(ui, s, evs, w); }
       R().update(w);
       if (--ui.dangerT <= 0) { ui.dangerT = 20; let d = 0; for (const t of w.tanks) if (t.team === 'e' && t.alive) d += C.DANGER[t.type] || 0.5; A().setDanger(Math.min(1, d / 3.2)); }
       if (--ui.treadT <= 0) { ui.treadT = 6; let sp = 0; if (s.phase === 'play' && !s.paused) for (const t of w.tanks) if (t.alive) sp += Math.hypot(t.vx || 0, t.vy || 0) / 6; A().setTread(Math.min(1, sp)); }
     }
-    notes(s);
+    if (modes) { RY.CoopUIModes.frame(ui, s, w, { click, enter, inp }); if (ui.page !== 'game') return; } else notes(s);
     if (s.phase === 'clear' && ui.phaseT === 70 && s.info && s.info.info && s.info.info.extra) A().jingle('extraLife');
     if (s.over) {
       const msg = { end: null, quit: null, partner: s.role === 'host' ? 'Your partner ended the co-op session.' : 'The host ended the co-op session.', lost: 'Lost the connection to the host.', version: 'The host runs a different version of the game.' }[s.over];
@@ -248,11 +254,25 @@
     lines.forEach((l, i) => R().text(ctx, l, x, y + i * (o.size + 6), o));
   }
 
+  // what the host's choice reads as in each mode: list length, headline, detail and the guest's one-line version
+  function lobbyPick(mode, i) {
+    if (mode === 'exp') { const d = RY.Expedition.defs()[i] || RY.Expedition.defs()[0]; return { n: RY.Expedition.defs().length, title: `${i + 1}  ·  ${d.name}`, sub: `Five rooms and the Pulper ${RY.EX.BOSS.variants[d.variant].name}. Three shared lives.`, line: `Expedition ${i + 1}: ${d.name}` }; }
+    if (mode === 'sv') { const a = RY.Survival.ARENAS[i] || RY.Survival.ARENAS[0], st = storeOf(), b = st ? RY.Survival.Board.best(st, a.index, true) : 0; return { n: RY.Survival.ARENAS.length, title: a.name, sub: a.blurb + (b ? `  ·  co-op best ${b}` : ''), line: `Survival, arena ${a.name}` }; }
+    const lv = RY.LEVELS[i] || RY.LEVELS[0];
+    return { n: TOTAL, title: `${i + 1}  ·  ${lv.name}`, sub: '', line: `mission ${i + 1}: ${lv.name}` };
+  }
+  function storeOf() { try { return G.localStorage || null; } catch (e) { return null; } }
+  function modeButton(ctx, r, label, on) {
+    ctx.fillStyle = on ? P.coral : 'rgba(20,27,43,0.08)'; R().rr(ctx, r.x, r.y, r.w, r.h, 8); ctx.fill();
+    if (!on) { ctx.strokeStyle = 'rgba(20,27,43,0.25)'; ctx.lineWidth = 1.5; R().rr(ctx, r.x, r.y, r.w, r.h, 8); ctx.stroke(); }
+    R().text(ctx, label, r.x + r.w / 2, r.y + 23, { size: 16, align: 'center', color: on ? P.paper : ink() });
+  }
+
   function drawLobby(ctx) {
     header(ctx);
     api().card(250, 150, 540, 350);
     R().text(ctx, 'CO-OP ONLINE', LW / 2, 196, { size: 16, align: 'center', color: 'rgba(20,27,43,0.5)' });
-    R().text(ctx, 'Two players on two computers, the Campaign together.', LW / 2, 226, { size: 14, align: 'center', weight: 'normal', color: dimInk });
+    R().text(ctx, 'Two players on two computers: Campaign, Expeditions or Survival.', LW / 2, 226, { size: 14, align: 'center', weight: 'normal', color: dimInk });
     const rs = rects();
     row(ctx, rs[0], 'Host game', 'Get a room code to share with your partner');
     row(ctx, rs[1], 'Join game', "Type your partner's room code");
@@ -274,19 +294,22 @@
     else if (ui.status === 'registering') line = 'Contacting the matchmaking server' + dots();
     else if (ui.status === 'connecting') line = 'Partner connecting' + dots();
     else line = 'Waiting for partner' + dots();
-    if (line) R().text(ctx, line, mid, 330, { size: 20, align: 'center', color: col });
+    if (line) R().text(ctx, line, mid, h ? 322 : 330, { size: h ? 18 : 20, align: 'center', color: col });
     if (ui.err) wrapText(ctx, ui.err, mid, ui.status === 'failed' ? 240 : 358, 470, { size: 14, align: 'center', color: P.coralDark, weight: 'normal' });
     if (!h) {
       if (ui.status !== 'failed') R().text(ctx, 'Share this code. Your partner picks Join game and types it.', mid, 392, { size: 14, align: 'center', weight: 'normal', color: dimInk });
       R().text(ctx, 'Esc  cancel', mid, 540, { size: 14, align: 'center', weight: 'normal', color: dimInk });
       return;
     }
-    const rs = rects(), lv = RY.LEVELS[h.sel];
-    R().text(ctx, 'STARTING MISSION', mid, 386, { size: 12, align: 'center', color: dimInk });
-    button(ctx, rs[0], '<', h.sel > 0); button(ctx, rs[1], '>', h.sel < h.best - 1);
-    R().text(ctx, `${h.sel + 1}  ·  ${lv.name}`, mid, 428, { size: 22, align: 'center', color: ink() });
+    const rs = rects(), cur = h.cur(), pick = lobbyPick(h.mode, cur);
+    for (const id of ['campaign', 'exp', 'sv']) modeButton(ctx, rs.find((r) => r.id === id), { campaign: 'Campaign', exp: 'Expedition', sv: 'Survival' }[id], h.mode === id);
+    R().text(ctx, { campaign: 'STARTING MISSION', exp: 'EXPEDITION', sv: 'ARENA' }[h.mode], mid, 392, { size: 12, align: 'center', color: dimInk });
+    button(ctx, rs[0], '<', cur > 0); button(ctx, rs[1], '>', cur < pick.n - 1);
+    R().text(ctx, pick.title, mid, 424, { size: 22, align: 'center', color: ink() });
+    R().text(ctx, pick.sub, mid, 450, { size: 13, align: 'center', weight: 'normal', color: dimInk });
     button(ctx, rs[2], 'Start');
-    R().text(ctx, `Missions up to your Campaign best (${h.best})  ·  Left / Right choose  ·  Enter start  ·  Esc leave`, mid, 540, { size: 12, align: 'center', weight: 'normal', color: dimInk });
+    R().text(ctx, { campaign: `Missions up to your Campaign best (${h.best})`, exp: 'Any expedition, plain tanks', sv: 'Any arena, its own co-op leaderboard' }[h.mode], mid, 530, { size: 13, align: 'center', weight: 'normal', color: dimInk });
+    R().text(ctx, 'Up / Down mode  ·  Left / Right choose  ·  Enter start  ·  Esc leave', mid, 552, { size: 12, align: 'center', weight: 'normal', color: dimInk });
   }
 
   function drawJoin(ctx) {
@@ -299,7 +322,7 @@
     if (g) {
       R().text(ctx, 'Connected to the host', mid, 330, { size: 20, align: 'center', color: '#2f7d6f' });
       R().text(ctx, 'Waiting for the host to start' + dots(), mid, 366, { size: 16, align: 'center', color: ink(), weight: 'normal' });
-      R().text(ctx, `Host has picked mission ${g.hostSel + 1}: ${RY.LEVELS[g.hostSel].name}`, mid, 396, { size: 14, align: 'center', color: dimInk, weight: 'normal' });
+      R().text(ctx, `Host has picked ${lobbyPick(g.hostMode, g.hostSel).line}`, mid, 396, { size: 14, align: 'center', color: dimInk, weight: 'normal' });
     } else if (ui.ctl) {
       R().text(ctx, (ui.status === 'connecting' ? 'Connecting to the host' : 'Looking for the room') + dots(), mid, 330, { size: 20, align: 'center', color: P.coralDark });
     } else {
@@ -353,6 +376,7 @@
   function drawGame(ctx) {
     const s = ui.sess, w = world();
     if (!w) { header(ctx); R().text(ctx, 'Waiting for the host' + dots(), LW / 2, LH / 2, { size: 26, align: 'center', color: P.paper }); return; }
+    if (s.kind !== 'campaign') { RY.CoopUIModes.draw(ctx, ui, s, w); return; }
     const ease = api().ease, mid = LW / 2, lv = RY.LEVELS[s.mission];
     R().drawWorld(ctx, w);
     const ps = s.role === 'host' ? w.players : [s.tobj.get(s.pids[0]), s.tobj.get(s.pids[1])];
@@ -413,6 +437,11 @@
       perPlayer(ctx, mid, y + 196 + tx, info.pk || [0, 0]);
       if (t > 40 && ((t / 30) | 0) % 2 === 0) R().text(ctx, guest ? 'Waiting for host' + dots() : 'Click or Enter to return to the menu', mid, y + ch - 18, { size: 14, align: 'center', color: 'rgba(20,27,43,0.55)', weight: 'normal' });
     }
+    overlays(ctx, s);
+  }
+
+  function overlays(ctx, s) {
+    const mid = LW / 2, ph = s.phase;
     if (s.paused && (ph === 'play' || ph === 'intro')) {
       api().dim(0.6);
       R().text(ctx, 'PAUSED', mid, LH / 2 - 10, { size: 80, align: 'center', color: P.paper, shadow: P.coral, sd: 5 });
@@ -451,6 +480,7 @@
   }
 
   function inPlay() { const s = ui.sess; return ui.page === 'game' && !!s && s.phase === 'play' && !s.paused; }
+  const shopOpen = () => !!(ui.sess && ui.sess.shop);
 
   function debug() {
     const s = ui.sess, w = world();
@@ -462,9 +492,13 @@
       tanks: w ? w.tanks.filter((t) => t.alive).map((t) => ({ id: t.id, type: t.def === RY.TANKS.player2 ? 'player2' : t.type, x: Math.round(t.x), y: Math.round(t.y) })) : [],
       shells: w ? w.shells.map((q) => ({ id: q.id, team: q.team, owner: q.owner || 0, x: Math.round(q.x), y: Math.round(q.y) })) : [],
       players: s && w ? (s.role === 'host' ? w.players.map(pos) : [pos(s.tobj.get(s.pids[0])), pos(s.tobj.get(s.pids[1]))]) : [],
-      pk: s && s.role === 'host' ? s.pk : s && s.info ? s.info.pk : null
+      pk: s && s.role === 'host' ? s.pk : s && s.info ? s.info.pk : null, kind: s ? s.kind : null, mode: s ? s.mode || s.hostMode : null, shop: s && s.shop ? { left: s.shop.left, ready: s.shop.ready } : null
     };
   }
 
-  RY.Coop = { open, update, draw, onKey, inPlay, debug, get ui() { return ui; }, hideCursor: () => inPlay() };
+  RY.Coop = {
+    open, update, draw, onKey, inPlay, debug, rects, get ui() { return ui; }, hideCursor: () => inPlay() && !shopOpen(),
+    // shared with coopui_modes.js
+    h: { page, world, ownTank, hostiles, tag, chip, banner, button, row, wrapText, perPlayer, who, header, dots, toMenu, coopHud, overlays, enterGame, startHosting }
+  };
 })();

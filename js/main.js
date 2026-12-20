@@ -252,7 +252,7 @@
   const best = (m) => () => (bests[m] ? `best ${bests[m]} / ${TOTAL}` : '');
   Menu.register({ id: 'campaign', label: 'Campaign', sub: `The full yard, ${TOTAL} missions`, order: 10, enter: () => startRun('campaign', 0), badge: best('campaign') });
   Menu.register({ id: 'director', label: "Director's Cut", sub: 'Same yard, five paper forms', order: 20, enter: () => startRun('director', 0), badge: best('director') });
-  Menu.register({ id: 'coop', label: 'Co-op Online', sub: 'Campaign for two, on two computers', order: 30, enter: () => { A.init(); A.sfx('ui'); go('fade', () => { setState('coop'); RY.Coop.open(); }); } });
+  Menu.register({ id: 'coop', label: 'Co-op Online', sub: 'Campaign, Expeditions or Survival for two', order: 30, enter: () => { A.init(); A.sfx('ui'); go('fade', () => { setState('coop'); RY.Coop.open(); }); } });
   Menu.register({ id: 'missions', label: 'Mission Select', sub: 'Replay any mission you have reached', order: 80, enter: () => { A.sfx('ui'); setPage('missions'); } });
   Menu.register({ id: 'howto', label: 'How to Play', sub: 'Controls and hostiles', order: 90, enter: () => { A.sfx('ui'); setPage('howto'); } });
   Menu.register({ id: 'sound', label: 'Sound', sub: 'Mute and custom music', order: 100, enter: () => { A.sfx('ui'); setPage('sound'); } });
@@ -604,9 +604,10 @@
   } });
   HowTo.register({ id: 'coop', title: 'Co-op Online', order: 40, draw(c, x, y) {
     HowTo.heading(c, 'CO-OP ONLINE', x, y);
-    ['Host gets a 6-letter room code; partner picks Join and types it.', 'Same controls, shared lives; a mission fails only when both tanks', 'are down. Friendly fire is on. Both players open the game page.']
+    ['Host gets a 6-letter room code; partner picks Join and types it.', 'Host picks Campaign, an Expedition or a Survival arena. Friendly fire on.',
+      'Expeditions: shared lives; either tank through the exit moves you both on.', 'Survival: bigger waves, own scraps and combo, an upgrade each between waves.']
       .forEach((t, i) => R.text(c, t, x, y + 36 + i * 18, { size: 13, weight: 'normal', color: P.ink }));
-    return 86;
+    return 112;
   } });
   HowTo.register({ id: 'hostiles', title: 'Hostiles', order: 90, draw(c, x, y) {
     HowTo.heading(c, 'HOSTILES', x, y);

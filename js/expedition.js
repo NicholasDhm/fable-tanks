@@ -98,23 +98,48 @@
     opts = opts || {};
     const def = defs()[ei], pr = parseRoom(def, 0);
     const grid = pr.grid.map((r) => r.slice());
-    const sim = S().create(0, { seed: opts.seed, mode: opts.mode, invulnerable: opts.invulnerable, level: { grid, player: pr.player, enemies: [], name: def.rooms[0].name, district: 0 } });
+    const sim = S().create(0, { seed: opts.seed, mode: opts.mode, invulnerable: opts.invulnerable, players: opts.players, level: { grid, player: pr.player, enemies: [], name: def.rooms[0].name, district: 0 } });
     sim.exp = { ei, def, ri: -1, lives: EX.LIVES, clock: 0, ticks: 0, deaths: 0, best: 1, state: 'play', deadT: 0, slide: null, kills0: 0, startKills: 0 };
     loadRoom(sim, 0, 'start');
     return sim;
   }
 
-  function resetPlayer(sim) {
-    const p = sim.player, D = DC;
-    Object.assign(p, { alive: true, hp: 1, iframes: 0, vx: 0, vy: 0, z: 0, cool: 0, mineCool: 0, recoil: 0, form: 'tank', xfT: 0, xf: 0, armor: D.ARMOR, armorT: 0, cdMissile: 0, cdJump: 0, cdTele: 0, cdGrap: 0, jump: null, grap: null, teleT: 0, pu: undefined, exShot: null });
-    RY.Forms.init(sim, p);
+  // only: one co-op player to bring back; the others keep their state
+  function resetPlayer(sim, only) {
+    const D = DC;
+    for (const p of only ? [only] : sim.players) {
+      Object.assign(p, { alive: true, hp: 1, iframes: 0, vx: 0, vy: 0, z: 0, cool: 0, mineCool: 0, recoil: 0, form: 'tank', xfT: 0, xf: 0, armor: D.ARMOR, armorT: 0, cdMissile: 0, cdJump: 0, cdTele: 0, cdGrap: 0, jump: null, grap: null, teleT: 0, pu: undefined, exShot: null });
+      if (p === sim.player) RY.Forms.init(sim, p);
+    }
     sim.slowOn = false; sim.slowAcc = 0; sim.ring = null;
   }
 
+  // co-op: nearest free floor beside the lead tank, clear of walls, tanks, barrels and sliders
+  function placeBeside(sim, q, lead) {
+    const ex = sim.exp, rr = q.r + 1, bar = ex ? ex.barrels : [], sls = ex ? ex.sl : [];
+    const free = (x, y) => {
+      if (x < CELL + q.r || x > W - CELL - q.r || y < CELL + q.r || y > H - CELL - q.r) return false;
+      for (let cy = Math.floor((y - rr) / CELL); cy <= Math.floor((y + rr) / CELL); cy++) for (let cx = Math.floor((x - rr) / CELL); cx <= Math.floor((x + rr) / CELL); cx++) if (sim.grid[cy][cx] !== TT.FLOOR) return false;
+      for (const t of sim.tanks) if (t !== q && t.alive && Math.hypot(t.x - x, t.y - y) < t.r + q.r + 3) return false;
+      for (const b of bar) if (b.alive && Math.hypot(b.x - x, b.y - y) < EX.BARREL.r + q.r + 3) return false;
+      for (const sl of sls) if (HZ().circleRect(HZ().slideRect(sl), x, y, q.r + 4)) return false;
+      return true;
+    };
+    const base = lead.hull + Math.PI / 2;
+    for (let d = lead.r + q.r + 4; d <= 200; d += 6) {
+      for (let k = 0; k < 18; k++) {
+        const a = base + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 9), x = lead.x + Math.cos(a) * d, y = lead.y + Math.sin(a) * d;
+        if (free(x, y)) { q.x = x; q.y = y; return true; }
+      }
+    }
+    q.x = lead.x; q.y = lead.y;
+    return false;
+  }
+
   function snapshot(sim) {
-    const pc = Object.assign({}, sim.player), ex = Object.assign({}, sim.exp);
-    const tanks = sim.tanks.map((t) => (t === sim.player ? pc : t));
-    return Object.assign({}, sim, { tanks, player: pc, exp: ex, shells: sim.shells.slice(), mines: sim.mines.slice(), mortars: [], events: [] });
+    const cp = new Map(sim.players.map((q) => [q, Object.assign({}, q)])), ex = Object.assign({}, sim.exp), pc = cp.get(sim.player);
+    const tanks = sim.tanks.map((t) => cp.get(t) || t);
+    return Object.assign({}, sim, { tanks, player: pc, players: sim.players.map((q) => cp.get(q)), exp: ex, shells: sim.shells.slice(), mines: sim.mines.slice(), mortars: [], events: [] });
   }
 
   function loadRoom(sim, ri, how, from) {
@@ -122,9 +147,10 @@
     const isProof = isProofOf(pr);
     sim.grid = pr.grid.map((r) => r.slice());
     sim.palette = def.palette; sim.district = 0; sim.mission = ri; sim.status = 'play'; sim.endTick = -1;
-    sim.tanks = [p]; sim.shells = []; sim.mines = []; sim.mortars = [];
+    sim.tanks = sim.players.slice(); sim.shells = []; sim.mines = []; sim.mortars = [];
     RY.Forms.room(sim);
-    if (how !== 'enter') resetPlayer(sim);
+    if (how !== 'enter') resetPlayer(sim); else for (const q of sim.players) if (!q.alive) resetPlayer(sim, q);
+    const lead = (how === 'enter' && ex.exiter) || p;
     Object.assign(ex, { ri, room, proof: pr.proof, floor: pr.floor, beltOn: !room.boss, deadT: 0, boss: null, pre: [], next: null, back: null, shut: null });
     ex.best = Math.max(ex.best, ri + 1);
     ex.gates = (room.gates || []).map((g, i) => HZ().makeGate(g, ri * 10 + i, isProof, false));
@@ -135,16 +161,16 @@
     for (const k of pr.pickups) ex.pickups.push({ x: (k.cx + 0.5) * CELL, y: (k.cy + 0.5) * CELL, kind: k.kind, taken: false });
     // player placement
     const en = pr.enter, keep = ex.preState || {};
-    if (ri === 0 || !en) { p.x = (pr.player.cx + 0.5) * CELL; p.y = (pr.player.cy + 0.5) * CELL; }
+    if (ri === 0 || !en) { lead.x = (pr.player.cx + 0.5) * CELL; lead.y = (pr.player.cy + 0.5) * CELL; }
     else {
-      const lo = en.at * CELL + p.r + 4, hi = (en.at + en.n) * CELL - p.r - 4, mid = (en.at + en.n / 2) * CELL;
-      const tv = room.arrive ? (room.arrive + 0.5) * CELL : how === 'enter' ? clamp(en.side === 'L' || en.side === 'R' ? p.y : p.x, lo, hi) : mid;
-      const dpt = CELL + p.r + 6;
-      if (en.side === 'L') { p.x = dpt; p.y = tv; } else if (en.side === 'R') { p.x = W - dpt; p.y = tv; }
-      else if (en.side === 'T') { p.y = dpt; p.x = tv; } else { p.y = H - dpt; p.x = tv; }
-      p.hull = en.side === 'L' ? 0 : en.side === 'R' ? Math.PI : en.side === 'T' ? Math.PI / 2 : -Math.PI / 2;
-      p.turret = p.hull;
-      p.vx = p.vy = 0;
+      const lo = en.at * CELL + lead.r + 4, hi = (en.at + en.n) * CELL - lead.r - 4, mid = (en.at + en.n / 2) * CELL;
+      const tv = room.arrive ? (room.arrive + 0.5) * CELL : how === 'enter' ? clamp(en.side === 'L' || en.side === 'R' ? lead.y : lead.x, lo, hi) : mid;
+      const dpt = CELL + lead.r + 6;
+      if (en.side === 'L') { lead.x = dpt; lead.y = tv; } else if (en.side === 'R') { lead.x = W - dpt; lead.y = tv; }
+      else if (en.side === 'T') { lead.y = dpt; lead.x = tv; } else { lead.y = H - dpt; lead.x = tv; }
+      lead.hull = en.side === 'L' ? 0 : en.side === 'R' ? Math.PI : en.side === 'T' ? Math.PI / 2 : -Math.PI / 2;
+      lead.turret = lead.hull;
+      lead.vx = lead.vy = 0;
     }
     if (p.pu && how === 'enter') { /* timers carry over */ }
     // the way back shuts
@@ -185,12 +211,15 @@
       ex.boss.state = 'dormant';
       ex.bossWake = 40;
     }
+    for (const q of sim.players) if (q !== lead) { q.hull = q.turret = lead.hull; q.vx = q.vy = 0; placeBeside(sim, q, lead); }
+    ex.exiter = null;
     if (RY.Render && RY.Render.reset && how !== 'enter') { /* fx reset is the UI's call */ }
     ev(sim, 'expRoom', { ri, how });
   }
 
-  function transition(sim, dir) {
+  function transition(sim, dir, who) {
     const ex = sim.exp, snap = snapshot(sim);
+    ex.exiter = who || null;
     ex.best = Math.max(ex.best, ex.ri + 2);
     ex.preState = {};
     for (const q of ex.pre) ex.preState[q.cx + ',' + q.cy] = { turret: q.turret, cool: q.cool };
@@ -235,9 +264,12 @@
     }
     // through an opening
     const ext = ex.room.exit;
-    if (ext && p.alive && !ex.slide && !(ex.shut && ex.shut.state === 'closed')) {
-      const o = ext.side === 'R' ? p.x > W : ext.side === 'L' ? p.x < 0 : ext.side === 'B' ? p.y > H : p.y < 0;
-      if (o) transition(sim, ext.side);
+    if (ext && !ex.slide && !(ex.shut && ex.shut.state === 'closed')) {
+      for (const q of sim.players) {
+        if (!q.alive) continue;
+        const o = ext.side === 'R' ? q.x > W : ext.side === 'L' ? q.x < 0 : ext.side === 'B' ? q.y > H : q.y < 0;
+        if (o) { transition(sim, ext.side, q); break; }
+      }
     }
   }
 
@@ -249,10 +281,10 @@
     return n;
   };
 
-  function update(sim, input) {
+  function update(sim, input, input2) {
     const ex = sim.exp;
     if (ex.state === 'failed') { sim.events.length = 0; sim.tick++; return; }
-    S().step(sim, sim.status === 'play' ? input : { mx: 0, my: 0 });
+    S().step(sim, sim.status === 'play' ? input : { mx: 0, my: 0 }, sim.status === 'play' ? input2 : { mx: 0, my: 0 });
     if (sim.status === 'lost' && ex.state === 'play' && !ex.slide) {
       if (++ex.deadT >= EX.DEATH) {
         ex.lives--; ex.deaths++;
@@ -302,13 +334,13 @@
     return enteredCur;
   }
   function stepPre(sim) {
-    const ex = sim.exp, p = sim.player;
+    const ex = sim.exp;
     if (!ex.pre.length) return;
     const [ox, oy] = ex.next.off;
     for (const q of ex.pre) {
       if (q.cool > 0) q.cool--;
       if (q.grace > 0) q.grace--;
-      const mx = q.x + ox, my = q.y + oy;
+      const mx = q.x + ox, my = q.y + oy, p = RY.AI.target(sim, { x: mx, y: my });
       let clear = false, want = q.turret;
       if (p.alive) { want = Math.atan2(p.y - my, p.x - mx); clear = lineOfFire(sim, ex, mx, my, p.x, p.y); }
       if (clear) q.turret = S().turnToward(q.turret, want, q.def.turn);
@@ -412,7 +444,7 @@
   }
 
   RY.Expedition = {
-    create, loadRoom, update, transition, parseRoom, openingCells, entranceOf, computeCarry, hostiles, snapshot, resetPlayer,
+    create, loadRoom, update, transition, placeBeside, parseRoom, openingCells, entranceOf, computeCarry, hostiles, snapshot, resetPlayer,
     loadProgress, saveProgress, defs,
     pre, post, slideSolid, clamp: clampTank, traction: (sim, t) => HZ().traction(sim, t), speedK: (t) => HZ().speedK(t), ricBonus: (t) => HZ().ricBonus(t),
     afterFire: (sim, t, a) => HZ().afterFire(sim, t, a), absorb: (sim, t) => HZ().absorb(sim, t),

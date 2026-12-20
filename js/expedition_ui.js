@@ -94,7 +94,7 @@
     return Math.min(1, d / 3.2);
   }
 
-  function loops(sim) {
+  function loops(sim, on) {
     const ex = sim.exp, b = ex.boss;
     let charge = 0, beam = 0, grind = 0;
     for (const g of ex.gates.concat(ex.carry)) {
@@ -107,7 +107,7 @@
       for (const sh of b.shots) for (const bm of HZ().shotBeams(sh)) { if (bm.s === 'charge') charge = Math.max(charge, bm.k); else if (bm.s === 'fire') beam = 1; }
       if (b.state === 'fight' && b.suck > 0) suck = Math.min(1, b.suck * 0.75);
     }
-    const alive = sim.player.alive && ex.state === 'play' && !ui.paused;
+    const alive = on != null ? on : sim.player.alive && ex.state === 'play' && !ui.paused;
     A().expLoop(alive ? { charge, beam, suck, grind } : {});
   }
 
@@ -301,10 +301,10 @@
     if (ui.form === 'director') R().drawDirectorHud(ctx, sim.player);
   }
 
-  function drawTimers(ctx, sim) {
-    const ts = RX().timers(sim.player);
+  function drawTimers(ctx, sim, p, x0) {
+    const ts = RX().timers(p || sim.player);
     ts.forEach((t, i) => {
-      const x = 22 + i * 92, y = LH - 30;
+      const x = (x0 == null ? 22 : x0) + i * 92, y = LH - 30;
       ctx.fillStyle = 'rgba(10,14,26,0.7)'; R().rr(ctx, x - 14, y - 20, 88, 36, 18); ctx.fill();
       ctx.strokeStyle = 'rgba(243,232,201,0.2)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x + 4, y - 2, 13, 0, TAU); ctx.stroke();
       ctx.strokeStyle = t.f < 0.25 && Math.floor(R().fx.time / 6) % 2 ? '#ff5a3a' : t.color; ctx.lineWidth = 3.4; ctx.beginPath(); ctx.arc(x + 4, y - 2, 13, -Math.PI / 2, -Math.PI / 2 + TAU * t.f); ctx.stroke();
@@ -438,7 +438,8 @@
     hideCursor: () => ui.page === 'play' && !ui.paused,
     blur() { if (ui.page === 'play') ui.paused = true; },
     get page() { return ui.page; }, get sim() { return ui.sim; }, get form() { return ui.form; }, get sel() { return ui.sel; }, get result() { return ui.result; },
-    setForm(f) { ui.form = f; }, setSel(i) { ui.sel = i; }, start, ui
+    setForm(f) { ui.form = f; }, setSel(i) { ui.sel = i; }, start, ui,
+    drawHud, drawBossBar, drawBanner, drawWorlds, drawTimers, fmt, chain, dangerLevel, loops
   };
 
   // ---------- menu entry and How to Play ----------

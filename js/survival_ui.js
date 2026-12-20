@@ -283,7 +283,7 @@
 
   // paper card with an icon, name, rarity and one line of text
   function drawCard(ctx, id, x, y, w, h, o) {
-    const u = V().UP[id], lv = (ui.sim.sv.up[id] || 0), sel = o.sel;
+    const u = V().UP[id], lv = o.lv != null ? o.lv : (ui.sim.sv.up[id] || 0), sel = o.sel;
     ctx.save(); ctx.translate(x + w / 2, y + h / 2 + o.dy); ctx.rotate(o.rot); ctx.scale(o.sx, o.sc);
     ctx.translate(-w / 2, -h / 2);
     ctx.fillStyle = 'rgba(8,12,24,0.5)'; rr(ctx, 7, 11, w, h, 12); ctx.fill();
@@ -484,7 +484,7 @@
   function drawAbove(ctx, sim) {
     const sv = sim.sv, t = R().fx.time;
     for (const e of sim.tanks) if (e.alive && e.rise < 1) ART().drawRimOver(ctx, e);
-    if (sv.shield > 0 && sim.player.alive) ART().drawShield(ctx, sim.player, sv.shield, t);
+    for (const q of sim.players) { const st = sv.pl ? sv.pl[q.slot || 0] : sv; if (st.shield > 0 && q.alive) ART().drawShield(ctx, q, st.shield, t); }
   }
 
   // ---------- registrations ----------
@@ -508,7 +508,7 @@
   });
 
   RY.SurvivalUI = {
-    update, draw, drawFloor, drawAbove, open, begin, ui, rects, consume, bestOf,
+    update, draw, drawFloor, drawAbove, open, begin, ui, rects, consume, bestOf, drawBanners, drawPops, popsUpdate, drawCard, upgradeStrip, boardRows, CARD, cardX, num,
     inPlay: () => ui.page === 'game' && !!ui.sim && !ui.paused && ui.sim.sv.phase !== 'cards' && ui.sim.status === 'play',
     hideCursor: () => ui.page === 'game' && !!ui.sim && !ui.paused && ui.sim.status === 'play' && ui.sim.sv.phase !== 'cards',
     get sim() { return ui.sim; }
