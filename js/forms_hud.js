@@ -4,19 +4,20 @@
   const R = () => RY.Render;
   const INK = '#141b2b', CREAM = '#f3e8c9', CORAL_D = '#b8431d';
 
-  // one row along the bottom: a tab per registered form, then the current form's ability slots
-  const TW = 44, TG = 6, SW = 60, SG = 8, GAP = 16, PAD = 10, BH = 46;
+  // one row along the bottom: a tab per registered form, the current form's ability slots, then its gauges
+  const TW = 44, TG = 6, SW = 60, SG = 8, GAP = 16, PAD = 10, BH = 46, GW = 140;
 
   // pure geometry; the tabs sit at a fixed spot (sized for the form with the most slots) so they do not jump when the form changes
-  function layout(nTabs, nSlots, maxSlots, W, H) {
+  function layout(nTabs, nSlots, maxSlots, W, H, gaugeMax, gaugeNow) {
     const tabsW = nTabs * TW + Math.max(0, nTabs - 1) * TG, slotsW = (n) => n * SW + Math.max(0, n - 1) * SG;
-    const full = tabsW + (maxSlots ? GAP + slotsW(maxSlots) : 0), x0 = Math.round((W - full) / 2), y0 = H - 54;
+    const full = tabsW + (maxSlots ? GAP + slotsW(maxSlots) : 0) + (gaugeMax ? GAP + GW : 0), x0 = Math.round((W - full) / 2), y0 = H - 54;
     const tabs = [], slots = [];
     for (let i = 0; i < nTabs; i++) tabs.push({ x: x0 + i * (TW + TG), y: y0, w: TW, h: BH });
     const sx = x0 + tabsW + GAP;
     for (let i = 0; i < nSlots; i++) slots.push({ x: sx + i * (SW + SG), y: y0, w: SW, h: BH });
-    const right = nSlots ? sx + slotsW(nSlots) : x0 + tabsW;
-    return { panel: { x: x0 - PAD, y: y0 - 8, w: right - x0 + PAD * 2, h: 58 }, tabs, slots };
+    let right = nSlots ? sx + slotsW(nSlots) : x0 + tabsW, gauge = null;
+    if (gaugeNow) { gauge = { x: right + GAP, y: y0, w: GW, h: BH }; right = gauge.x + GW; }
+    return { panel: { x: x0 - PAD, y: y0 - 8, w: right - x0 + PAD * 2, h: 58 }, tabs, slots, gauge };
   }
 
   function drawTab(ctx, f, p, r, cur) {
@@ -64,14 +65,20 @@
     const W = COLS * CELL, H = ROWS * CELL + HUD, cur = RY.Forms.get(p.form);
     const slots = cur && cur.hud.slots ? cur.hud.slots(p) : [];
     const maxSlots = forms.reduce((m, f) => Math.max(m, f.hud.slots ? f.hud.slots(p).length : 0), 0);
-    const L = layout(forms.length, slots.length, maxSlots, W, H);
+    const hasGauge = (f) => !!f.render.gauges, gauges = cur && hasGauge(cur);
+    const L = layout(forms.length, slots.length, maxSlots, W, H, forms.some(hasGauge), gauges);
     ctx.save();
     if (p.alive && p.y + HUD > L.panel.y - 58 && p.x > L.panel.x - 40 && p.x < L.panel.x + L.panel.w + 40) ctx.globalAlpha = 0.25;
     ctx.fillStyle = 'rgba(10,14,26,0.62)'; R().rr(ctx, L.panel.x, L.panel.y, L.panel.w, L.panel.h, 10); ctx.fill();
     forms.forEach((f, i) => drawTab(ctx, f, p, L.tabs[i], f === cur));
     slots.forEach((sl, i) => drawSlot(ctx, cur, sl, L.slots[i]));
+    if (L.gauge) {
+      // a form's gauges are laid out for the top bar (they start near x 812, y 9); shift them into the dock
+      ctx.strokeStyle = 'rgba(243,232,201,0.2)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(L.gauge.x - GAP / 2, L.gauge.y + 2); ctx.lineTo(L.gauge.x - GAP / 2, L.gauge.y + BH - 2); ctx.stroke();
+      ctx.save(); ctx.translate(L.gauge.x - 812, L.gauge.y + 3); cur.render.gauges(ctx, p); ctx.restore();
+    }
     ctx.restore();
   }
 
-  RY.FormsHud = { layout, draw, TW, SW };
+  RY.FormsHud = { layout, draw, TW, SW, GW };
 })();

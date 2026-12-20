@@ -20,8 +20,8 @@
   };
   const LIGHT = [-0.55, -0.83];
 
-  const RW = { parts: [], decals: [], cons: [], whipTail: null, prevWhip: null, warn: 0, flare: 0, ridgeT: 0, pose: null };
-  function reset() { RW.parts.length = 0; RW.decals.length = 0; RW.cons.length = 0; RW.whipTail = null; RW.prevWhip = null; RW.warn = 0; RW.flare = 0; RW.ridgeT = 0; }
+  const RW = { parts: [], decals: [], cons: [], whipTail: null, prevWhip: null, warn: 0, flare: 0, surf: 0, ridgeT: 0, pose: null };
+  function reset() { RW.parts.length = 0; RW.decals.length = 0; RW.cons.length = 0; RW.whipTail = null; RW.prevWhip = null; RW.warn = 0; RW.flare = 0; RW.surf = 0; RW.ridgeT = 0; }
 
   const add = (o) => { if (RW.parts.length < 900) RW.parts.push(o); };
   const owns = (p) => !!p && (p.form === 'wyrm' || p.wxT > 0);
@@ -116,7 +116,7 @@
         fxRing(e.x, e.y, r * 1.5, '243,232,201', 22); fxRing(e.x, e.y, r * 1.0, '255,160,70', 20, 2); fxBloom(e.x, e.y, r * 1.8, 14);
         fxDust(e.x, e.y, 24, 4.6); fxPaper(e.x, e.y, 36, 8.5, ['#f3e8c9', '#cdbf96', '#e6b53c', '#2fb88a']); curls(e.x, e.y, 12, 5.6); plates(e.x, e.y, 5, 5);
         fxEmbers(e.x, e.y, 36, 7, 0);
-        fx.shake = Math.max(fx.shake, 14); fx.flash = Math.max(fx.flash, 0.22);
+        fx.shake = Math.max(fx.shake, 14); fx.flash = Math.max(fx.flash, 0.22); RW.surf = 1;
         break;
       }
       case 'wyrmWhip': fx.shake = Math.max(fx.shake, 5); RW.flare = Math.max(RW.flare, 0.6); break;
@@ -141,6 +141,7 @@
   function update(sim) {
     const T = fx.time, p = sim && sim.player;
     if (RW.flare > 0) RW.flare *= 0.94; if (RW.flare < 0.01) RW.flare = 0;
+    if (RW.surf > 0) RW.surf = RW.surf > 0.01 ? RW.surf * 0.93 : 0;
     if (RW.warn > 0) RW.warn--;
     for (const d of RW.decals) d.life--;
     RW.decals = RW.decals.filter((d) => d.life > 0);
@@ -306,10 +307,10 @@
     ctx.fillStyle = 'rgba(8,12,24,0.36)'; ctx.beginPath(); ctx.moveTo(46, 5); ctx.lineTo(24, 14); ctx.lineTo(-2, 25); ctx.lineTo(-26, 15); ctx.lineTo(-26, 4); ctx.closePath(); ctx.fill();
     // barbels: two brass whiskers trailing from the muzzle
     for (const sg of [-1, 1]) {
-      const sw = wob * 3 * sg, ex = -16, ey = sg * (38 + sw);
-      ctx.strokeStyle = BRASS_D; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(36, sg * 3.6); ctx.bezierCurveTo(48, sg * 20, 18, sg * (36 + sw), ex, ey); ctx.stroke();
-      ctx.strokeStyle = BRASS_L; ctx.lineWidth = 1.2; ctx.stroke();
-      ctx.fillStyle = ember(0.9); ctx.beginPath(); ctx.arc(ex, ey, 2.1, 0, TAU); ctx.fill();
+      const sw = wob * 2.6 * sg, ex = -8, ey = sg * (33 + sw);
+      ctx.strokeStyle = BRASS_D; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(35, sg * 4.2); ctx.bezierCurveTo(44, sg * 17, 22, sg * (23 + sw * 0.5), 12, sg * (27 + sw * 0.8)); ctx.bezierCurveTo(4, sg * (31 + sw), 0, sg * (28 + sw), ex, ey); ctx.stroke();
+      ctx.strokeStyle = BRASS_L; ctx.lineWidth = 0.9; ctx.stroke();
+      ctx.fillStyle = ember(0.9); ctx.beginPath(); ctx.arc(ex, ey, 1.8, 0, TAU); ctx.fill();
     }
     // swept horns and paper frills
     for (const sg of [-1, 1]) {
@@ -350,17 +351,21 @@
     ctx.moveTo(-24, 0); ctx.lineTo(45, 0); ctx.moveTo(3, 0); ctx.lineTo(-2, 20); ctx.moveTo(3, 0); ctx.lineTo(-2, -20); ctx.moveTo(24, 0); ctx.lineTo(24, 9); ctx.moveTo(24, 0); ctx.lineTo(24, -9); ctx.stroke();
     ctx.strokeStyle = BRASS; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(-24, -11); SKULL.forEach((q) => ctx.lineTo(q[0], -q[1])); for (let i = SKULL.length - 1; i >= 0; i--) ctx.lineTo(SKULL[i][0], SKULL[i][1]); ctx.lineTo(-24, 11); ctx.closePath(); ctx.stroke();
-    // brow ridges and eyes
+    // cheek spurs, brow plates, nose ridge and eyes
+    ctx.strokeStyle = BRASS; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(44, 0); ctx.stroke();
+    ctx.strokeStyle = ember(0.55 + 0.4 * glow); ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(41, 0); ctx.stroke();
     for (const sg of [-1, 1]) {
-      ctx.strokeStyle = BRASS_L; ctx.lineWidth = 1.7; ctx.beginPath(); ctx.moveTo(2, sg * 12.5); ctx.quadraticCurveTo(14, sg * 14.5, 25, sg * 7.5); ctx.stroke();
+      ctx.fillStyle = BRASS; poly(ctx, [[-4, sg * 19], [-13, sg * 25.5], [-12, sg * 17]]); ctx.fill(); ctx.strokeStyle = BRASS_D; ctx.lineWidth = 0.8; ctx.stroke();
+      ctx.fillStyle = base(sg < 0 ? 0.55 : 0.18); poly(ctx, [[3, sg * 12.6], [12, sg * 15.4], [26, sg * 9], [24, sg * 6.4], [12, sg * 11]]); ctx.fill();
+      ctx.strokeStyle = BRASS_L; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(3, sg * 12.6); ctx.quadraticCurveTo(14, sg * 16.6, 26, sg * 9); ctx.stroke();
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
       const gr = ctx.createRadialGradient(16, sg * 8.6, 0, 16, sg * 8.6, 10 * (0.4 + 0.6 * glow));
       gr.addColorStop(0, `rgba(255,170,60,${0.85 * glow})`); gr.addColorStop(1, 'rgba(255,100,20,0)');
       ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(16, sg * 8.6, 10, 0, TAU); ctx.fill(); ctx.restore();
-      ctx.fillStyle = glow > 0.3 ? '#ffe9a0' : '#7d4a1a'; poly(ctx, [[23, sg * 6.4], [16, sg * 6.2], [10, sg * 9.4], [17, sg * 10.9]]); ctx.fill();
+      ctx.fillStyle = glow > 0.3 ? '#ffe9a0' : '#7d4a1a'; poly(ctx, [[25, sg * 6.2], [15.5, sg * 5.6], [8.5, sg * 10.4], [17, sg * 12]]); ctx.fill();
       ctx.strokeStyle = EMB_D; ctx.lineWidth = 0.8; ctx.stroke();
-      ctx.fillStyle = '#3a1608'; ctx.beginPath(); ctx.ellipse(17.5, sg * 8.4, 2.6, 1, sg * 0.5, 0, TAU); ctx.fill();
-      ctx.fillStyle = base(0.12); ctx.beginPath(); ctx.ellipse(38, sg * 2.3, 1.6, 0.9, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#3a1608'; ctx.beginPath(); ctx.ellipse(17.5, sg * 8.6, 3.1, 1.15, sg * 0.45, 0, TAU); ctx.fill();
+      ctx.fillStyle = ember(0.5 + 0.5 * glow); ctx.beginPath(); ctx.ellipse(40.5, sg * 2.6, 1.5, 0.8, sg * 0.4, 0, TAU); ctx.fill();
     }
     // crest: brass diamond with an ember core
     ctx.fillStyle = BRASS_L; poly(ctx, [[-20, 0], [-9, -5.5], [6, 0], [-9, 5.5]]); ctx.fill(); ctx.strokeStyle = BRASS_D; ctx.lineWidth = 0.9; ctx.stroke();
@@ -404,7 +409,7 @@
     if (w) { const k = Math.min(1, w.t / WH.dur), bl = sst(w.t, 0, 4) * (1 - sst(w.t, WH.dur - 5, WH.dur)); headAng = lerpAng(p.hull, w.a0 + TAU * k + 1.5, bl); }
     RW.pose = null;
     const hm = sst(wx, 0.18, 0.56), snap = wx < 0.58 ? 0 : wx < 1 ? Math.min(1.3, sst(wx, 0.58, 0.7) * 1.3) : 1;
-    const act = Math.max(w ? 1 : 0, RW.flare > 0.5 ? 0.6 : 0);
+    const act = Math.max(w ? 1 : 0, RW.flare > 0.5 ? 0.6 : 0, RW.surf > 0.25 ? 1 : 0);
     const jaw = wx < 1 ? snap : clamp01(0.4 + 0.14 * Math.sin(T * 0.07) + 0.6 * act);
     const glow = 0.35 + 0.65 * sst(wx, 0.55, 0.75) * (0.82 + 0.18 * Math.sin(T * 0.16));
     // turret disc folding away into the wedge
@@ -413,7 +418,7 @@
       ctx.fillStyle = '#f26b3a'; ctx.beginPath(); ctx.arc(0, 0, 7.5 * (1 - hm * 0.5), 0, TAU); ctx.fill(); ctx.strokeStyle = '#b8431d'; ctx.lineWidth = 1.5; ctx.stroke();
       ctx.restore();
     }
-    drawHead(ctx, p.x, p.y, headAng, { scale: 0.45 + 0.55 * hm, jaw, glow, alpha: clamp01(hm * 1.6), tint: 1 - hm });
+    drawHead(ctx, p.x, p.y, headAng, { scale: (0.45 + 0.55 * hm) * (1 + 0.2 * RW.surf), jaw, glow: Math.min(1.2, glow + 0.4 * RW.surf), alpha: clamp01(hm * 1.6), tint: 1 - hm });
     // potential loop hint
     const tgt = RY.Wyrm.loopTarget(p);
     if (tgt && !w) {

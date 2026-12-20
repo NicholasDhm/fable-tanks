@@ -17,12 +17,12 @@
     audio: AW,
     hud: { slots: RW.slots, iconColor: '#14634b', tint: 'rgba(47,184,138,0.16)' },
     howto: {
-      title: "DIRECTOR'S CUT  -  H: the Wyrm", artX: 60, artY: 58, minHeight: 150,
+      title: "DIRECTOR'S CUT  -  H: the Wyrm", artX: 56, artY: 54, minHeight: 150,
       lines: [
-        ['Passive', 'Constrict: cross your own body to snap the loop shut'],
-        ['Hold Space', 'Burrow: untouchable, under walls; erupts on surfacing'],
-        ['Click', 'Tail Whip: 360 deg sweep, clears shells, flings mines'],
-        ['Right-click', 'Sinkhole: drags and swallows enemies at the cursor'],
+        ['Passive', 'Constrict: loop over your body'],
+        ['Hold Space', 'Burrow: untouchable, under walls'],
+        ['Click', 'Tail Whip: 360 deg sweep'],
+        ['Right-click', 'Sinkhole: swallows enemies'],
         ['', 'Health is 8 body segments: a hit removes one, they regrow over time.'],
         ['', 'Body contact crushes tanks. Head only plus a hit folds you back (6 s).']
       ]

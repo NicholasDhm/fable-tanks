@@ -272,6 +272,43 @@
     }
   }
 
+  // the face: two soft eyes that follow the aim point (o.look is the world angle), a tiny folded beak
+  function drawFace(ctx, o) {
+    const a = clamp01(o.core), ch = o.charge, fr = o.fire;
+    if (a < 0.05) return;
+    const look = o.look == null ? 0 : Math.max(-0.9, Math.min(0.9, wrap(o.look - o.ang)));
+    const ph = o.T % 250, blink = ph > 238 ? Math.sin((ph - 238) / 12 * Math.PI) : 0;
+    const open = Math.max(0.08, (1 - 0.5 * ch) * (1 - 0.92 * blink) * (1 + 0.35 * fr));
+    ctx.save(); ctx.globalAlpha *= a; ctx.lineJoin = 'round';
+    // beak: two tiny folded wedges hinged behind the prism, parting a little while the beam charges and fires
+    const gap = 0.15 + 1.1 * ch + 1.2 * fr;
+    ctx.beginPath(); ctx.moveTo(21.5, 0); ctx.lineTo(30, 0); ctx.strokeStyle = 'rgba(70,50,160,0.5)'; ctx.lineWidth = 0.6; ctx.stroke();
+    for (const sg of [-1, 1]) {
+      ctx.fillStyle = sg < 0 ? '#ece4ff' : '#cdbaff';
+      ctx.beginPath(); ctx.moveTo(21, sg * 0.3); ctx.lineTo(30.5, sg * (0.4 + gap)); ctx.lineTo(23.5, sg * 2.7); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 0.6; ctx.stroke();
+    }
+    // eyes
+    const glow = 0.65 + 0.25 * ch + 0.6 * fr;
+    for (const sg of [-1, 1]) {
+      const ex = 12.5, ey = sg * 4.6, w = 4.2, h = 3 * open;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(ex, ey, 0, ex, ey, 11);
+      g.addColorStop(0, `rgba(255,225,255,${0.7 * glow})`); g.addColorStop(1, 'rgba(200,100,255,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ex, ey, 11, 0, TAU); ctx.fill(); ctx.restore();
+      ctx.beginPath(); ctx.ellipse(ex, ey, w, h, sg * 0.28, 0, TAU);
+      const eg = ctx.createRadialGradient(ex, ey, 0, ex, ey, w);
+      eg.addColorStop(0, '#ffffff'); eg.addColorStop(0.7, '#ffd9ff'); eg.addColorStop(1, '#d58cff');
+      ctx.fillStyle = eg; ctx.fill();
+      ctx.strokeStyle = 'rgba(70,40,170,0.55)'; ctx.lineWidth = 0.6; ctx.stroke();
+      // the pupil leans toward the aim point
+      const px = ex + Math.cos(look) * 1.5, py = ey + Math.sin(look) * Math.min(1.1, h * 0.5);
+      ctx.fillStyle = 'rgba(60,24,150,0.9)'; ctx.beginPath(); ctx.ellipse(px, py, 1.15 * (1 + 0.3 * fr), Math.max(0.3, h * 0.62), 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.arc(px - 0.5, py - 0.5 * h * 0.4, 0.38, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawPrism(ctx, o) {
     const T = o.T, cx = 39, ch = o.charge, boost = 1 + o.fire * 0.5;
     const P = [[49, 0], [39, -6.8], [29.5, 0], [39, 6.8]], cols = [[255, 255, 255], [255, 205, 255], [224, 130, 255], [150, 90, 255]];
@@ -304,7 +341,7 @@
     const sc = BS * (0.5 + 0.5 * o.body); ctx.scale(sc, sc);
     ctx.globalAlpha = o.alpha;
     drawWing(ctx, -1, o); drawWing(ctx, 1, o);
-    drawBody(ctx, o); drawPrism(ctx, o);
+    drawBody(ctx, o); if (LU.FACE) drawFace(ctx, o); drawPrism(ctx, o);
     ctx.restore();
   }
 
@@ -331,7 +368,7 @@
     const T = fx.time, lx = p.lx, rd = ready(p), mo = p.morph;
     const pLift = sst(lx, 0, 0.3), bob = Math.sin(T * 0.07) * 2.5 * (rd ? 1 : sst(lx, 0.6, 1));
     const lift = LIFT * pLift + bob * pLift;
-    const o = { T, ang: RL.on ? RL.ang : p.turret, bank: RL.bank, spd: RL.spd, body: sst(lx, 0.22, 0.52), wing: sst(lx, 0.3, 0.72), rib: sst(lx, 0.42, 0.72), core: sst(lx, 0.5, 0.75), alpha: sst(lx, 0.2, 0.42), charge: p.chg > 0 ? p.chg / LC.charge : 0, fire: p.beam ? 1 : 0 };
+    const o = { T, ang: RL.on ? RL.ang : p.turret, bank: RL.bank, spd: RL.spd, body: sst(lx, 0.22, 0.52), wing: sst(lx, 0.3, 0.72), rib: sst(lx, 0.42, 0.72), core: sst(lx, 0.5, 0.75), alpha: sst(lx, 0.2, 0.42), charge: p.chg > 0 ? p.chg / LC.charge : 0, fire: p.beam ? 1 : 0, look: p.turret };
     // detached shadow
     const sa = 0.34 * pLift * (0.4 + 0.6 * o.body);
     if (sa > 0.01) {

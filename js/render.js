@@ -826,7 +826,6 @@
     ctx.fillStyle = K.coral; rr(ctx, 276, 12, 118, 24, 5); ctx.fill();
     ctx.fillStyle = K.cream; rr(ctx, 278, 14, 114, 20, 4); ctx.fill();
     R.text(ctx, "DIRECTOR'S CUT", 335, 29, { size: 12, align: 'center', color: K.coralD });
-    RY.Forms.gauges(ctx, p);
     RY.FormsHud.draw(ctx, p);
   }
 
