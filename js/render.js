@@ -344,7 +344,7 @@
     if (t.type === 'warden') { ctx.strokeStyle = '#e8b923'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, tr * 0.8, 0, TAU); ctx.stroke(); }
     ctx.restore();
 
-    if (t.def.boss) {
+    if (t.def.boss && !t.def.expBoss) {
       for (let i = 0; i < t.maxHp; i++) {
         const px = t.x + (i - (t.maxHp - 1) / 2) * 12, py = t.y - r - 12;
         ctx.beginPath(); ctx.arc(px, py, 4, 0, TAU);

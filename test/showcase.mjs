@@ -15,7 +15,7 @@ const ok = (c, m) => { checks++; if (!c) { failures++; console.log('  FAIL: ' + 
 const section = (t) => console.log('\n' + t);
 
 section('entries come from config');
-const types = Object.keys(RY.TANKS).filter((k) => !['player', 'player2', 'mite'].includes(k));
+const types = Object.keys(RY.TANKS).filter((k) => !['player', 'player2', 'mite'].includes(k) && !RY.TANKS[k].expBoss);
 const forms = RY.Forms.list().map((f) => f.id);
 let es = SC.entries();
 ok(es.length === 1 + forms.length + types.length, `entry count ${es.length} = 1 + ${forms.length} forms + ${types.length} hostiles`);

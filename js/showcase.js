@@ -45,7 +45,7 @@
 
   const isForm = (e) => e.kind === 'form';
   const hostileTypes = () => {
-    const keys = Object.keys(RY.TANKS).filter((k) => !SKIP.has(k)), lg = Object.values(C.LEGEND);
+    const keys = Object.keys(RY.TANKS).filter((k) => !SKIP.has(k) && !RY.TANKS[k].expBoss), lg = Object.values(C.LEGEND);
     const first = lg.filter((k) => keys.includes(k)), rest = keys.filter((k) => !first.includes(k)).sort((a, b) => (RY.TANKS[a].tier || 0) - (RY.TANKS[b].tier || 0));
     return first.concat(rest);
   };
