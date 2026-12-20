@@ -31,7 +31,7 @@
 
   function init(sim, p) {
     Object.assign(sim, { darts: [], fold: 0, foldN: 0, foldK: 1, foldTick: true, lumenWall: {}, lumenGlow: [] });
-    Object.assign(p, { lxT: 0, lx: 0, en: LU.EN_MAX, lock: 0, chg: 0, beam: null, latch: false, cdBeam: 0, cdDash: 0, cdFold: 0, cdStar: 0, emptyT: 0, dash: null, trail: [], hover: false, morph: null, killSeen: 0 });
+    Object.assign(p, { lxT: 0, lx: 0, en: LU.EN_MAX, lock: 0, chg: 0, beam: null, latch: false, cdBeam: 0, cdDash: 0, cdFold: 0, cdStar: 0, emptyT: 0, dash: null, trail: [], hover: false, killSeen: 0 });
   }
 
   function empty(sim, p) {
@@ -51,40 +51,22 @@
     endBeam(sim, p, 'form');
   }
 
-  function begin(sim, p, from) {
-    p.form = 'lumen'; p.en = LU.EN_MAX; p.hover = true; p.chg = 0; p.beam = null; p.latch = true; p.killSeen = killsTotal(sim);
-    if (from === 'colossus') {
-      p.xfT = 0; p.xf = 0; p.grap = null; p.jump = null; p.lxT = LU.XF_FROM_COL;
-      p.morph = { from: 'colossus', t: 0, dur: 20 };
-      ev(sim, 'lumenMorph', { to: 'lumen', x: p.x, y: p.y });
-    } else {
-      p.lxT = 1;
-      ev(sim, 'lumenXf', { dir: 1, x: p.x, y: p.y });
-    }
+  function enter(sim, p, from) {
+    p.en = LU.EN_MAX; p.hover = true; p.chg = 0; p.beam = null; p.latch = true; p.killSeen = killsTotal(sim);
+    if (from === 'tank') { p.lxT = 1; ev(sim, 'lumenXf', { dir: 1, x: p.x, y: p.y }); }
+    else { p.lxT = LU.XF_FROM_COL; ev(sim, 'lumenMorph', { to: 'lumen', from, x: p.x, y: p.y }); }
     p.lx = p.lxT / LU.XF_DUR;
   }
 
-  // G from the tank or the Colossus; false when it is not this module's input
-  function toggle(sim, p) {
-    if (p.form === 'lumen') return false;
-    if (p.lock > 0) { ev(sim, 'lumenDeny', { x: p.x, y: p.y, lock: p.lock }); return true; }
-    begin(sim, p, p.form);
-    return true;
-  }
-
-  function toColossus(sim, p) {
+  function exit(sim, p, to) {
     cancelLance(sim, p);
-    p.morph = { from: 'lumen', t: 0, dur: 20, lx: p.lx };
-    p.form = 'colossus'; p.xfT = DC.XF_DUR - 30; p.xf = p.xfT / DC.XF_DUR; p.armor = DC.ARMOR; p.armorT = 0;
+    if (to === 'tank') {
+      p.lxT = LU.XF_DUR - 1; p.lx = p.lxT / LU.XF_DUR;
+      ev(sim, 'lumenXf', { dir: -1, x: p.x, y: p.y });
+      return;
+    }
     p.lxT = 0; p.lx = 0; p.hover = false; p.dash = null;
     settleIfNeeded(sim, p);
-    ev(sim, 'lumenMorph', { to: 'colossus', x: p.x, y: p.y });
-  }
-
-  function foldBack(sim, p) {
-    cancelLance(sim, p);
-    p.form = 'tank'; p.lxT = LU.XF_DUR - 1; p.lx = p.lxT / LU.XF_DUR;
-    ev(sim, 'lumenXf', { dir: -1, x: p.x, y: p.y });
   }
 
   function collapse(sim, p) {
@@ -110,11 +92,11 @@
 
   function auraDeflect(sim, p) {
     for (const s of sim.shells) {
-      if (!s.alive || s.team !== 'e' || s.lum) continue;
+      if (!s.alive || s.team !== 'e' || s.noSelf) continue;
       if (Math.hypot(s.x - p.x, s.y - p.y) >= LU.AURA_R) continue;
       if (p.en < LU.DEFLECT) break;
       p.en -= LU.DEFLECT;
-      s.vx = -s.vx; s.vy = -s.vy; s.team = 'p'; s.owner = -1; s.lum = true; s.age = 0; s.bounces = 0; s.deflected = 0; s.ric = Math.max(1, s.ric);
+      s.vx = -s.vx; s.vy = -s.vy; s.team = 'p'; s.owner = -1; s.noSelf = true; s.age = 0; s.bounces = 0; s.deflected = 0; s.ric = Math.max(1, s.ric);
       ev(sim, 'lumenDeflect', { x: s.x, y: s.y });
     }
   }
@@ -355,7 +337,6 @@
     }
     p.lx = p.lxT / LU.XF_DUR;
     if (p.form === 'lumen' && p.lxT > 0 && p.lxT < LU.XF_SLOW) sim.slowOn = true;
-    if (p.morph && ++p.morph.t >= p.morph.dur) p.morph = null;
     if (ready(p) && !p.beam) p.en = Math.min(LU.EN_MAX, p.en + LU.EN_REGEN);
     const k = killsTotal(sim);
     if (ready(p) && k > p.killSeen) p.en = Math.min(LU.EN_MAX, p.en + (k - p.killSeen) * LU.EN_KILL);
@@ -377,14 +358,31 @@
     const sc = anim ? 0.5 : p.beam ? LU.SPEED * LC.slowFire : p.chg > 0 ? LU.SPEED * LC.slowCharge : LU.SPEED;
     X.drive(sim, p, l ? mx / l : 0, l ? my / l : 0, p.form === 'lumen' ? sc : 0.5);
     if (anim || p.form !== 'lumen') return;
-    if (inp.xf) { toColossus(sim, p); return; }
-    if (inp.lumen) { foldBack(sim, p); return; }
+    if (inp.formKey && RY.Forms.switchTo(sim, p, inp.formKey)) return;
     auraDeflect(sim, p);
     lance(sim, p, inp, aim ? p.turret : null);
-    if (inp.jump) tryDash(sim, p, inp);
-    if (inp.tele) tryFold(sim, p);
-    if (inp.grapple) tryStar(sim, p, aim ? p.turret : null);
+    if (inp.space) tryDash(sim, p, inp);
+    if (inp.secondary) tryFold(sim, p);
+    if (inp.shift) tryStar(sim, p, aim ? p.turret : null);
   }
 
-  RY.Lumen = { init, tick, update, toggle, absorb, collapse, ready, beamGeom, segDist };
+  const owns = (p) => p.form === 'lumen' || p.lxT > 0;
+
+  // a clean world for a new Expedition room
+  function room(sim) { sim.darts = []; sim.lumenGlow = []; sim.lumenWall = {}; }
+
+  // the Lance reaches the Pulper's open vents
+  function expPost(sim, p) {
+    const ex = sim.exp, b = ex.boss;
+    if (!(b && b.state === 'fight' && p.alive && p.beam && p.form === 'lumen' && ex.clock % 20 === 0)) return;
+    const HZ = RY.Hazards, B = RY.EX.BOSS;
+    for (const v of b.vents) {
+      if (v.state === 'open' && segDist(B.face, HZ.ventMid(v), p.beam.x0, p.beam.y0, p.beam.x1, p.beam.y1) < 24) HZ.hitVent(sim, v, B.mine);
+    }
+  }
+
+  RY.Lumen = {
+    init, tick, update, enter, exit, absorb, collapse, ready, beamGeom, segDist, room, expPost, owns,
+    busy: (p) => p.lxT > 0 && p.lxT < LU.XF_DUR, untouchable: (p) => !!p.dash, canLeave: (sim, p) => !p.dash, lock: (p) => p.lock
+  };
 })();

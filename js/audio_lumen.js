@@ -5,7 +5,7 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
 
   // music: a shimmering high pad and a sparkling arpeggio over the built-in progression
-  A.lumenStep = function (dest, ch, i, t) {
+  function step(dest, ch, i, t) {
     const S = K.STEP, tri = [ch.stab[0], ch.stab[1], ch.stab[2], ch.stab[0] + 12, ch.stab[1] + 12, ch.stab[2] + 12];
     if (i === 0) {
       for (const n of [ch.stab[0], ch.stab[1], ch.stab[2], ch.stab[1] + 12]) {
@@ -19,7 +19,7 @@
       if (i % 4 === 2) tone(dest, 'sine', mtof(n + 12), t + S * 0.5, S * 0.9, 0.035);
     }
     if (i === 7 || i === 15) tone(dest, 'sine', mtof(tri[(i >> 3) * 2 + 1] + 48), t, S * 2.4, 0.03, { slide: mtof(tri[(i >> 3) * 2 + 1] + 52) });
-  };
+  }
 
   // held loops: charge whine, beam roar
   const L = { ready: false };
@@ -46,8 +46,9 @@
     return L.ready;
   }
 
-  // charge and beam in 0..1; called every tick while a mission runs
-  A.lumenLoop = function (charge, beam) {
+  // held loops, driven by the active form every frame
+  function loops(sim, p, on) {
+    const charge = on && p.alive && p.chg > 0 ? p.chg / RY.LU.LANCE.charge : 0, beam = on && p.alive && p.beam ? 1 : 0;
     if (!ensureLoop()) return;
     const t = K.now(), tc = 0.04;
     L.whine.g.gain.setTargetAtTime(charge * L.whine.vol, t, tc);
@@ -59,9 +60,9 @@
     L.saw1.o.frequency.setTargetAtTime(55 * wob, t, tc); L.saw2.o.frequency.setTargetAtTime(55.9 / wob, t, tc);
     L.roar.g.gain.setTargetAtTime(beam * 0.5, t, tc);
     L.roar.fl.frequency.setTargetAtTime(900 + beam * 900 + Math.sin(t * 11) * 250 * beam, t, tc);
-  };
+  }
 
-  A.lumenSfx = function (name, o) {
+  function sfx(name, o) {
     o = o || {};
     const t = K.now() + 0.005, B = K.sfxBus;
     switch (name) {
@@ -149,5 +150,7 @@
         break;
       default: break;
     }
-  };
+  }
+
+  RY.AudioLumen = { music: { tail: 3, tc: 0.6, step }, sfx, loops, hitStop: { lumenBeamStart: 2 } };
 })();

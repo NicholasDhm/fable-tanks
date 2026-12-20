@@ -6,7 +6,8 @@
   const layer = {};
   const last = {};
   let track = null, wantTrack = false, trackPending = false;
-  let mode = null, danger = 0, step = 0, nextTime = 0, powerOn = false, powerUntil = 0, lumenOn = false, lumenUntil = 0, wyrmOn = false, wyrmUntil = 0;
+  let mode = null, danger = 0, step = 0, nextTime = 0, formId = null;
+  const formLayer = {}, formUntil = {};
   try { muted = localStorage.getItem('ry_muted') === '1'; } catch (e) { /* file:// may block storage */ }
 
   const BPM = 124, STEP = 60 / BPM / 4;
@@ -76,7 +77,7 @@
       noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-      for (const n of ['kick', 'hat', 'snare', 'bass', 'chord', 'lead', 'counter', 'power', 'lumen', 'wyrm', 'boss']) {
+      for (const n of ['kick', 'hat', 'snare', 'bass', 'chord', 'lead', 'counter', 'boss']) {
         layer[n] = ctx.createGain(); layer[n].gain.value = 0; layer[n].connect(musicBus);
       }
       treadGain = ctx.createGain(); treadGain.gain.value = 0; treadGain.connect(sfxBus);
@@ -96,18 +97,26 @@
     return muted;
   };
 
+  // each form with a music layer gets its own gain node, made on first use
+  function layerOf(f) {
+    if (!formLayer[f.id]) { formLayer[f.id] = ctx.createGain(); formLayer[f.id].gain.value = 0; formLayer[f.id].connect(musicBus); }
+    return formLayer[f.id];
+  }
+
   function applyLayers() {
     if (!ctx) return;
     const d = danger, c = (v) => Math.max(0, Math.min(1, v));
     let t;
-    if (track) t = { kick: 0, hat: 0, snare: 0, bass: 0, chord: 0, lead: 0, counter: 0, power: 0 };
-    else if (mode === 'game' || mode === 'boss') t = { kick: 0.3 + 0.7 * c(d * 4), hat: 0.4 + 0.6 * c(d * 3), snare: c((d - 0.2) * 3), bass: 0.75, chord: c((d - 0.1) * 3), lead: c((d - 0.3) * 3), counter: c((d - 0.55) * 3), power: powerOn ? 1 : 0 };
-    else if (mode === 'title') t = { kick: 0, hat: 0.45, snare: 0, bass: 0.55, chord: 0, lead: 0.85, counter: 0.6, power: 0 };
-    else t = { kick: 0, hat: 0, snare: 0, bass: 0, chord: 0, lead: 0, counter: 0, power: 0 };
-    t.lumen = !track && mode === 'game' && lumenOn ? 1 : 0;
-    t.wyrm = !track && mode === 'game' && wyrmOn ? 1 : 0;
+    if (track) t = { kick: 0, hat: 0, snare: 0, bass: 0, chord: 0, lead: 0, counter: 0 };
+    else if (mode === 'game' || mode === 'boss') t = { kick: 0.3 + 0.7 * c(d * 4), hat: 0.4 + 0.6 * c(d * 3), snare: c((d - 0.2) * 3), bass: 0.75, chord: c((d - 0.1) * 3), lead: c((d - 0.3) * 3), counter: c((d - 0.55) * 3) };
+    else if (mode === 'title') t = { kick: 0, hat: 0.45, snare: 0, bass: 0.55, chord: 0, lead: 0.85, counter: 0.6 };
+    else t = { kick: 0, hat: 0, snare: 0, bass: 0, chord: 0, lead: 0, counter: 0 };
     t.boss = !track && mode === 'boss' ? 1 : 0;
-    for (const n in layer) layer[n].gain.setTargetAtTime(t[n], now(), n === 'power' ? 0.25 : n === 'lumen' ? 0.6 : 0.35);
+    for (const n in layer) layer[n].gain.setTargetAtTime(t[n], now(), 0.35);
+    for (const f of RY.Forms.musicLayers()) {
+      const m = f.audio.music, on = !track && formId === f.id && (mode === 'game' || (m.boss && mode === 'boss'));
+      layerOf(f).gain.setTargetAtTime(on ? 1 : 0, now(), m.tc || 0.35);
+    }
   }
 
   A.music = function (m) {
@@ -115,23 +124,16 @@
     mode = m; step = 0;
     if (ctx) { nextTime = now() + 0.06; applyLayers(); }
   };
-  // extra high-energy layer while the Colossus is unfolded
-  A.setPower = function (on) {
-    if (on === powerOn) return;
-    powerOn = on;
-    if (ctx) { powerUntil = now() + 1.8; applyLayers(); }
-  };
-  // extra shimmering layer while the Lumen is formed (see audio_lumen.js)
-  A.setLumen = function (on) {
-    if (on === lumenOn) return;
-    lumenOn = on;
-    if (ctx) { lumenUntil = now() + 3; applyLayers(); }
-  };
-  // extra stalking bass and woodblock layer while the Wyrm is formed (see audio_wyrm.js)
-  A.setWyrm = function (on) {
-    if (on === wyrmOn) return;
-    wyrmOn = on;
-    if (ctx) { wyrmUntil = now() + 2.5; applyLayers(); }
+  // the form whose music layer is mixed in (a registered form id, or null for the tank)
+  A.setForm = function (id) {
+    if (id === formId) return;
+    const prev = formId && RY.Forms.get(formId), next = id && RY.Forms.get(id);
+    formId = id;
+    if (ctx) {
+      if (prev && prev.audio.music) formUntil[prev.id] = now() + (prev.audio.music.tail || 2);
+      if (next && next.audio.music) formUntil[next.id] = now() + (next.audio.music.tail || 2);
+      applyLayers();
+    }
   };
   A.setDanger = function (d) {
     if (Math.abs(d - danger) < 0.02) return;
@@ -169,17 +171,7 @@
         tone(layer.lead, 'sine', mtof(n.m + 24), t, dur * 0.5, 0.06);
       } else tone(layer.lead, 'square', mtof(n.m - (mode === 'boss' ? 12 : 0)), t, dur, 0.1, { lp: mode === 'boss' ? 1500 : 2600 });
     }
-    // power layer: sixteenth arpeggio and doubled drums
-    if (!title && (powerOn || t < powerUntil)) {
-      const arp = [0, 1, 2, 1, 2, 1, 0, 2], oct = (i >> 3) ? 24 : 12;
-      tone(layer.power, 'sawtooth', mtof(ch.stab[arp[i & 7]] + oct), t, STEP * 0.9, 0.055, { lp: 3400 });
-      if (i % 4 === 0 || i === 10) tone(layer.power, 'sine', 120, t, 0.1, 0.8, { slide: 42 });
-      if (i === 4 || i === 12) noise(layer.power, t, 0.1, 0.4, { type: 'bandpass', freq: 2600 });
-      if (i === 10 || i === 15) noise(layer.power, t, 0.05, 0.25, { type: 'bandpass', freq: 3200 });
-      if (i % 2 === 1) noise(layer.power, t, 0.03, 0.14, { type: 'highpass', freq: 8000 });
-    }
-    if (!title && (lumenOn || t < lumenUntil) && A.lumenStep) A.lumenStep(layer.lumen, ch, i, t);
-    if (!title && (wyrmOn || t < wyrmUntil) && A.wyrmStep) A.wyrmStep(layer.wyrm, ch, i, t);
+    if (!title) for (const f of RY.Forms.musicLayers()) if (formId === f.id || t < (formUntil[f.id] || 0)) f.audio.music.step(layerOf(f), ch, i, t);
     if (!title && mode === 'boss' && A.bossStep) A.bossStep(layer.boss, ch, i, bar, t);
     // counter-melody
     for (const [cs, ci, cl] of COUNTER) if (cs === i) tone(layer.counter, 'triangle', mtof(ch.stab[ci] + 12), t, cl * STEP, 0.16);
@@ -290,7 +282,7 @@
         break;
       case 'pipLost': tone(B, 'triangle', 820, t, 0.2, 0.3, { slide: 220 }); noise(B, t, 0.12, 0.4, { freq: 2200, freqEnd: 300 }); break;
       case 'pipGain': tone(B, 'sine', 660, t, 0.08, 0.2); tone(B, 'sine', 990, t + 0.07, 0.14, 0.2); break;
-      default: if (A.expSfx && name.startsWith('exp')) A.expSfx(name, o); else if (A.lumenSfx && name.startsWith('lumen')) A.lumenSfx(name, o); else if (A.wyrmSfx && name.startsWith('wyrm')) A.wyrmSfx(name, o); else if (A.svSfx && name.startsWith('sv')) A.svSfx(name, o); break;
+      default: if (A.expSfx && name.startsWith('exp')) A.expSfx(name, o); else if (A.svSfx && name.startsWith('sv')) A.svSfx(name, o); else RY.Forms.sfx(name, o); break;
     }
   };
 

@@ -156,7 +156,7 @@
   function notes(s) {
     for (const n of s.takeNotes()) {
       switch (n.type) {
-        case 'mission': R().reset(); A().music(null); A().setTread(0); A().setPower(false); A().jingle('intro'); ui.phaseT = 0; break;
+        case 'mission': R().reset(); A().music(null); A().setTread(0); RY.Forms.silence(A()); A().jingle('intro'); ui.phaseT = 0; break;
         case 'phase':
           ui.phaseT = 0;
           if (n.name === 'play') { A().music('game'); I().clear(); }
@@ -178,7 +178,7 @@
     if (s.paused && I().take('quit')) { if (s.role === 'host') s.quit(); else s.leave(); toMenu('Co-op session ended.'); return; }
     if (pauseKey && (s.phase === 'play' || s.phase === 'intro')) { if (s.role === 'host') s.setPause(!s.paused, 1, ''); else s.requestPause(!s.paused, ''); }
     const click = I().take('click'), enter = I().take('enter'), mine = I().take('mine');
-    I().take('jump'); I().take('tele'); I().take('grapple'); I().take('xf'); I().take('quit');
+    I().take('space'); I().take('secondary'); I().take('shift'); I().takeForm(); I().take('quit');
     const ax = I().axis(), m = I().mouse;
     const inp = { mx: ax.x, my: ax.y, ax: m.x, ay: m.y - HUD, fire: I().firing(), click, mine };
     let evs = [];

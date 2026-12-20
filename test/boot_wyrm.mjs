@@ -119,7 +119,9 @@ pressUntil('director'); key('Enter');
 waitFor('intro', 200); waitFor('play', 400);
 const sim = RY.Main.sim, p = sim.player;
 must(sim.mode === 'director', "Director's Cut did not start");
-must(RY.Wyrm && RY.Wyrm.howto && RY.Wyrm.howto.title && Array.isArray(RY.Wyrm.howto.lines), 'RY.Wyrm.howto missing');
+const wf = RY.Forms.get('wyrm');
+must(wf && wf.howto && wf.howto.title && Array.isArray(wf.howto.lines), 'the Wyrm form has no How to Play entry');
+must(!JSON.stringify(wf.howto.lines).includes('Spit'), 'How to Play still mentions Ember Spit');
 const aimAt = (x, y) => fire('mousemove', 'canvas', { clientX: x, clientY: y + 48 });
 const keyDown = (c) => fire('keydown', 'window', { code: c }), keyUp = (c) => fire('keyup', 'window', { code: c });
 const hold = (btn) => fire('mousedown', 'canvas', { button: btn }), release = (btn) => fire('mouseup', 'window', { button: btn });
@@ -138,10 +140,9 @@ sq('KeyD', null, 26); sq('KeyS', null, 22); sq('KeyA', null, 24); sq('KeyW', nul
 must(evSeen.has('wyrmConstrict'), 'looping the body did not Constrict');
 // ability inputs
 aimAt(700, 350);
-hold(0); run(3); release(0); run(50); must(evSeen.has('wyrmSpit') && evSeen.has('wyrmSpitLand'), 'click did not spit an ember glob');
-hold(2); release(2); run(4); must(evSeen.has('wyrmWhip'), 'right-click did not whip'); run(30);
-key('ShiftLeft'); run(4); must(evSeen.has('wyrmHole'), 'Shift did not open a sinkhole'); run(200);
-key('KeyE'); run(2);
+hold(0); run(3); release(0); run(4); must(evSeen.has('wyrmWhip'), 'click did not whip'); run(30);
+hold(2); release(2); run(4); must(evSeen.has('wyrmHole'), 'right-click did not open a sinkhole'); run(200);
+key('ShiftLeft'); key('KeyE'); run(4); must(!p.whip && p.cdHole > 0, 'Shift/E did something');
 // burrow and erupt
 keyDown('Space'); keyDown('KeyD'); run(30); must(p.bur && evSeen.has('wyrmDive'), 'Space did not burrow'); keyUp('KeyD'); keyUp('Space'); run(6);
 must(!p.bur && evSeen.has('wyrmErupt'), 'releasing Space did not erupt'); run(40);

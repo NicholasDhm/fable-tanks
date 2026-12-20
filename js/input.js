@@ -2,12 +2,13 @@
   const RY = (typeof window !== 'undefined' ? window : globalThis).RY ||= {};
   const keys = {};
   const oneShot = {};
-  const mouse = { x: 520, y: 300, down: false, inside: false };
+  const mouse = { x: 520, y: 300, down: false, right: false, inside: false };
+  let pendingForm = null;
   const BIND = {
-    Enter: 'confirm', NumpadEnter: 'confirm', KeyP: 'pause', Escape: 'pause', KeyM: 'mute', KeyQ: 'quit', KeyF: 'xf', KeyG: 'lumen', KeyH: 'wyrm', KeyE: 'grapple'
+    Enter: 'confirm', NumpadEnter: 'confirm', KeyP: 'pause', Escape: 'pause', KeyM: 'mute', KeyQ: 'quit', KeyE: 'shift'
   };
   const MULTI = {
-    Space: ['mine', 'jump'], Enter: ['enter'], NumpadEnter: ['enter'], ShiftLeft: ['grapple'], ShiftRight: ['grapple'], Escape: ['back'],
+    Space: ['mine', 'space'], Enter: ['enter'], NumpadEnter: ['enter'], ShiftLeft: ['shift'], ShiftRight: ['shift'], Escape: ['back'],
     ArrowUp: ['up'], KeyW: ['up'], ArrowDown: ['down'], KeyS: ['down'], ArrowLeft: ['left'], KeyA: ['left'], ArrowRight: ['right'], KeyD: ['right']
   };
   const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'Tab']);
@@ -34,18 +35,20 @@
         const b = BIND[e.code];
         if (b) oneShot[b] = true;
         for (const n of MULTI[e.code] || []) oneShot[n] = true;
+        const form = RY.Forms && RY.Forms.byKey(e.code);
+        if (form) pendingForm = form.id;
         if (RY.Input.onKey) RY.Input.onKey(e.code);
       });
       window.addEventListener('keyup', (e) => { keys[e.code] = false; });
-      window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; oneShot.blur = true; });
+      window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; mouse.right = false; oneShot.blur = true; });
       cv.addEventListener('mousemove', setMouse);
       cv.addEventListener('mousedown', (e) => {
         setMouse(e);
         if (RY.Audio) RY.Audio.init();
-        if (e.button === 2) { oneShot.mine = true; oneShot.tele = true; }
-        else { mouse.down = true; oneShot.confirm = true; oneShot.click = true; }
+        if (e.button === 2) { mouse.right = true; oneShot.mine = true; oneShot.secondary = true; }
+        else { mouse.down = true; oneShot.confirm = true; oneShot.click = true; oneShot.primary = true; }
       });
-      window.addEventListener('mouseup', (e) => { if (e.button !== 2) mouse.down = false; });
+      window.addEventListener('mouseup', (e) => { if (e.button === 2) mouse.right = false; else mouse.down = false; });
       cv.addEventListener('mouseleave', () => { mouse.inside = false; });
       const noMenu = (e) => { if (e.preventDefault) e.preventDefault(); };
       cv.addEventListener('contextmenu', noMenu);
@@ -59,6 +62,12 @@
     firing() { return mouse.down; },
     down(code) { return !!keys[code]; },
     take(name) { const v = !!oneShot[name]; oneShot[name] = false; return v; },
-    clear() { for (const k in oneShot) oneShot[k] = false; }
+    takeForm() { const f = pendingForm; pendingForm = null; return f; },
+    // the one place the player's per-tick input is built; every game screen steps the sim with this
+    playerInput() {
+      const ax = RY.Input.axis(), m = mouse;
+      return { mx: ax.x, my: ax.y, ax: m.x, ay: m.y - RY.CFG.HUD, fire: !!m.down, mine: RY.Input.take('mine'), primary: RY.Input.take('primary'), secondary: RY.Input.take('secondary'), space: RY.Input.take('space'), shift: RY.Input.take('shift'), spaceHeld: !!keys.Space, formKey: RY.Input.takeForm() };
+    },
+    clear() { for (const k in oneShot) oneShot[k] = false; pendingForm = null; }
   };
 })();

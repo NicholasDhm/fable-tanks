@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ctx = vm.createContext({ console, Math });
-for (const f of ['config', 'levels', 'ai', 'sim', 'lumen', 'wyrm']) {
+for (const f of ['config', 'menu_registry', 'forms', 'levels', 'ai', 'sim', 'form_colossus', 'lumen', 'wyrm', 'form_lumen', 'form_wyrm']) {
   vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
 }
 const RY = ctx.RY, S = RY.Sim, WY = RY.WY, DC = RY.DC, W = RY.Wyrm, TT = RY.CFG.TILE;
@@ -28,7 +28,7 @@ const dummy = (sim, type, x, y) => { const t = S.addTank(sim, type, x, y, 'e'); 
 const evs = (sim, type) => sim.events.filter((e) => e.type === type);
 const tally = (sim, n, inp, type) => { let c = 0; for (let k = 0; k < n; k++) { S.step(sim, inp || {}); c += evs(sim, type).length; } return c; };
 const wyrm = (sim) => {
-  S.step(sim, { wyrm: true });
+  S.step(sim, { formKey: 'wyrm' });
   for (let k = 0; k < 120 && !W.ready(sim.player); k++) S.step(sim, {});
   ok(W.ready(sim.player), 'Wyrm never became ready');
   return sim.player;
@@ -54,7 +54,7 @@ console.log('== Wyrm: transformation ==');
   const sim = dbare(), p = sim.player;
   shell(sim, 700, 500, 3); shell(sim, 360, 300, 0.2); shell(sim, 900, 120, 0.2);
   const r0 = p.r;
-  S.step(sim, { wyrm: true });
+  S.step(sim, { formKey: 'wyrm' });
   ok(p.form === 'wyrm' && p.wxT > 0 && p.wxT < WY.XF_DUR, 'H did not start the transformation');
   const x0 = sim.shells[0].x;
   run(sim, 20);
@@ -70,7 +70,7 @@ console.log('== Wyrm: transformation ==');
   ok(p.r === r0 && p.seg === WY.SEGS && p.segs.length === WY.SEGS, 'radius changed or body not 8 segments');
   const dur = sim.tick;
   say(`transform: H -> wyrm, invulnerable during animation, slow-mo moved ${moved.toFixed(1)}px/20 ticks, ring events=${ring} (clears shells within ${DC.RING_R}px = 3 cells), ready after ${dur} ticks (${(dur / 60).toFixed(2)} s), radius ${p.r} == tank ${r0}`);
-  S.step(sim, { wyrm: true });
+  S.step(sim, { formKey: 'wyrm' });
   ok(p.form === 'tank', 'H did not fold back');
   const hp = p.hp; S.damageTank(sim, p, 5); ok(p.alive && p.hp === hp, 'not invulnerable during fold-back');
   let n = 0; while (p.wxT > 0 && n < 100) { S.step(sim, {}); n++; }
@@ -82,16 +82,16 @@ console.log('== Wyrm: F/G/H cross-morph ==');
 {
   const sim = dbare(), p = sim.player, seen = [];
   const settle = () => { for (let k = 0; k < 150; k++) S.step(sim, {}); };
-  const press = (key) => { S.step(sim, { [key]: true }); for (const e of sim.events) if (/Morph$/.test(e.type) || e.type === 'wyrmXf') seen.push(e.type); settle(); };
+  const press = (key) => { S.step(sim, { formKey: key }); for (const e of sim.events) if (/Morph$/.test(e.type) || e.type === 'wyrmXf') seen.push(e.type); settle(); };
   const isWy = () => p.form === 'wyrm' && W.ready(p), isCo = () => S.active(sim, p), isLu = () => p.form === 'lumen' && RY.Lumen.ready(p);
-  press('xf'); ok(isCo(), 'F: tank -> Colossus');
+  press('colossus'); ok(isCo(), 'F: tank -> Colossus');
   press('wyrm'); ok(isWy(), 'H: Colossus -> Wyrm');
   press('lumen'); ok(isLu(), 'G: Wyrm -> Lumen');
-  press('xf'); ok(isCo(), 'F: Lumen -> Colossus');
+  press('colossus'); ok(isCo(), 'F: Lumen -> Colossus');
   press('lumen'); ok(isLu(), 'G: Colossus -> Lumen');
   press('wyrm'); ok(isWy(), 'H: Lumen -> Wyrm');
-  press('xf'); ok(isCo(), 'F: Wyrm -> Colossus');
-  press('xf'); ok(p.form === 'tank' && !S.active(sim, p), 'F: Colossus -> tank');
+  press('colossus'); ok(isCo(), 'F: Wyrm -> Colossus');
+  press('colossus'); ok(p.form === 'tank' && !S.active(sim, p), 'F: Colossus -> tank');
   ok(p.alive && p.wxT === 0 && !p.whip && !p.bur, 'stale Wyrm state after the morph chain');
   say(`cross-morph: tank->Colossus->Wyrm->Lumen->Colossus->Lumen->Wyrm->Colossus->tank, all six F/G/H directions, morph events=${seen.length}`);
 }
@@ -148,11 +148,11 @@ console.log('== Wyrm: segments, regrow, collapse ==');
   ok(p.iframes === WY.IFRAMES && p.wlock === WY.LOCK, `iframes ${p.iframes} lockout ${p.wlock}`);
   const hp = p.hp; S.damageTank(sim, p, 1, 'shell'); ok(p.alive && p.hp === hp, 'not invulnerable after collapse');
   run(sim, 100);
-  S.step(sim, { wyrm: true });
+  S.step(sim, { formKey: 'wyrm' });
   ok(p.form === 'tank' && evs(sim, 'wyrmDeny').length === 1, 'H worked during the lockout');
   run(sim, WY.LOCK - 101 - 100 + 100);
   const left = p.wlock;
-  S.step(sim, { wyrm: true });
+  S.step(sim, { formKey: 'wyrm' });
   ok(p.form === 'wyrm' || left > 0, 'H still locked after 6 s');
   ok(p.form === 'wyrm', `lockout did not end (left ${left})`);
   say(`collapse: head-only + hit -> tank, player alive, ${WY.IFRAMES} ticks (1.5 s) invulnerable, ${WY.LOCK} ticks (6 s) lockout; H denied during it, works after`);
@@ -240,13 +240,13 @@ console.log('== Wyrm: Constrict ==');
 console.log('== Wyrm: Burrow ==');
 {
   const sim = dbare(), p = wyrm(sim);
-  S.step(sim, { dig: true });
+  S.step(sim, { spaceHeld: true });
   ok(p.bur && evs(sim, 'wyrmDive').length === 1, 'Space did not dive');
   const seg = p.seg;
   shell(sim, p.x, p.y, 0);
   sim.mines.push({ id: sim.nextId++, x: p.x, y: p.y, owner: 99, team: 'e', age: RY.CFG.MINE.fuse - 2, alive: true, nextBeep: 1e9 });
   const dm = dummy(sim, 'sentry', p.x + 20, p.y); void dm;
-  run(sim, 5, { dig: true });
+  run(sim, 5, { spaceHeld: true });
   ok(p.seg === seg && p.form === 'wyrm' && p.alive, `burrowed Wyrm was hurt (seg ${p.seg})`);
   ok(sim.mines.length === 0, 'mine under the burrowed Wyrm did not blow');
   say('burrow: shell and mine blast on top of the burrowed Wyrm did nothing');
@@ -261,31 +261,31 @@ console.log('== Wyrm: Burrow ==');
   run(blocked, 160, { mx: 1 });
   ok(bp.x < 9 * 40, `normal Wyrm passed the wall (x ${bp.x.toFixed(0)})`);
   let inWall = false, inPit = false;
-  S.step(sim, { dig: true, mx: 1 });
+  S.step(sim, { spaceHeld: true, mx: 1 });
   for (let k = 0; k < 100 && p.x < 560; k++) {
-    S.step(sim, { dig: true, mx: 1 });
+    S.step(sim, { spaceHeld: true, mx: 1 });
     const t = cellAt(sim, p.x, p.y);
     if (t === TT.WALL) inWall = true; if (t === TT.PIT) inPit = true;
   }
   ok(inWall && inPit && p.bur, `burrow did not pass under wall/pit (wall ${inWall}, pit ${inPit})`);
-  run(sim, 40, { dig: true, mx: 1 });
+  run(sim, 40, { spaceHeld: true, mx: 1 });
   S.step(sim, { mx: 0 });
   ok(!p.bur && cellAt(sim, p.x, p.y) === TT.FLOOR, `surfaced on tile ${cellAt(sim, p.x, p.y)}`);
   say(`burrow: passes under the wall and pit (inWall=${inWall}, inPit=${inPit}), the unburrowed Wyrm stops at x=${bp.x.toFixed(0)}; surfaced on floor`);
 }
 {
   const sa = dbare(300, 300), pa = wyrm(sa), sb = dbare(300, 300), pb = wyrm(sb);
-  run(sa, 20, { mx: 1 }); run(sb, 20, { mx: 1, dig: true });
+  run(sa, 20, { mx: 1 }); run(sb, 20, { mx: 1, spaceHeld: true });
   const ax = pa.x, bx = pb.x;
-  run(sa, 30, { mx: 1 }); run(sb, 30, { mx: 1, dig: true });
+  run(sa, 30, { mx: 1 }); run(sb, 30, { mx: 1, spaceHeld: true });
   const ra = (pb.x - bx) / (pa.x - ax);
   ok(ra > 1.36 && ra < 1.44, `burrow speed ratio ${ra.toFixed(3)} (want 1.4)`);
   const sim = dbare(), p = wyrm(sim);
-  S.step(sim, { dig: true });
-  let t = 1, why = null; while (p.bur && t < 400) { S.step(sim, { dig: true }); t++; for (const e of sim.events) if (e.type === 'wyrmErupt') why = e.why; }
+  S.step(sim, { spaceHeld: true });
+  let t = 1, why = null; while (p.bur && t < 400) { S.step(sim, { spaceHeld: true }); t++; for (const e of sim.events) if (e.type === 'wyrmErupt') why = e.why; }
   ok(!p.bur && near(t, WY.BURROW.breath, 3) && why === 'breath', `breath ran out after ${t} ticks (${why})`);
   const b0 = p.breath; ok(b0 <= 1, 'breath not empty');
-  run(sim, 5, { dig: true });
+  run(sim, 5, { spaceHeld: true });
   ok(!p.bur, 'held Space re-dived at once with an empty gauge');
   run(sim, 90, {}); ok(near(p.breath, WY.BURROW.breath / 2, 12), `breath ${p.breath.toFixed(0)} after 1.5 s (want ~half)`);
   run(sim, 100, {}); ok(p.breath === WY.BURROW.breath, `breath ${p.breath} after 3 s (want full ${WY.BURROW.breath})`);
@@ -293,10 +293,10 @@ console.log('== Wyrm: Burrow ==');
   // forced surfacing inside a wall block resolves to floor
   const s2 = dbare(), q = wyrm(s2), row = Math.floor(q.y / 40), c0 = Math.floor(q.x / 40) + 1;
   for (let r = row - 2; r <= row + 2; r++) for (let c = c0; c <= c0 + 4; c++) s2.grid[r][c] = TT.WALL;
-  S.step(s2, { dig: true });
-  run(s2, 25, { dig: true, mx: 1 });
+  S.step(s2, { spaceHeld: true });
+  run(s2, 25, { spaceHeld: true, mx: 1 });
   ok(cellAt(s2, q.x, q.y) === TT.WALL, `setup: head not inside the wall block (tile ${cellAt(s2, q.x, q.y)})`);
-  run(s2, 260, { dig: true });
+  run(s2, 260, { spaceHeld: true });
   ok(!q.bur && cellAt(s2, q.x, q.y) === TT.FLOOR && q.alive, 'forced surfacing inside rock did not land on floor');
   say('burrow: running out of breath inside a rock block resolves the head to the nearest floor');
 }
@@ -308,7 +308,7 @@ console.log('== Wyrm: eruption ==');
   const m1 = mine(sim, p.x - 40, p.y + 40), m2 = mine(sim, p.x + 110, p.y + 60);
   const row = Math.floor(p.y / 40), col = Math.floor((p.x + 50) / 40);
   sim.grid[row + 1][col] = TT.BREAK; sim.grid[row + 1][col + 4] = TT.BREAK;
-  S.step(sim, { dig: true }); run(sim, 10, { dig: true });
+  S.step(sim, { spaceHeld: true }); run(sim, 10, { spaceHeld: true });
   const px = p.x, py = p.y;
   S.step(sim, {});
   const e = evs(sim, 'wyrmErupt')[0];
@@ -317,44 +317,6 @@ console.log('== Wyrm: eruption ==');
   ok(!m1.alive && m2.alive, 'mine blast radius wrong');
   ok(sim.grid[row + 1][col] === TT.FLOOR && sim.grid[row + 1][col + 4] === TT.BREAK, 'eruption wall break radius wrong');
   say(`eruption: radius ${WY.ERUPT.r} px (1.8 cells) kills a tank at 55 px, spares 100/120 px, breaks the near wall, not the far one (head at ${px.toFixed(0)},${py.toFixed(0)})`);
-}
-
-console.log('== Wyrm: Ember Spit ==');
-{
-  const sim = dbare(300, 300), p = wyrm(sim);
-  const wallCol = 7;
-  for (let r = 6; r <= 8; r++) sim.grid[r][wallCol] = TT.WALL;
-  const T = { x: 420, y: 300 };
-  const v = dummy(sim, 'sentry', T.x, T.y), s1 = shell(sim, T.x + 20, T.y + 10, 0.05), far = shell(sim, 800, 100, 0.05);
-  p.seg = 8;
-  S.step(sim, { fire: true, ax: T.x, ay: T.y });
-  ok(evs(sim, 'wyrmSpit').length === 1 && sim.globs.length === 1, 'click did not spit a glob');
-  let landed = -1, die = -1, t = 0, shellOut = -1;
-  for (; t < 120; t++) {
-    S.step(sim, {});
-    if (landed < 0 && evs(sim, 'wyrmSpitLand').length) landed = t;
-    if (shellOut < 0 && !s1.alive) shellOut = t;
-    if (die < 0 && !v.alive) die = t;
-  }
-  ok(landed > 0 && sim.pools.length === 1 && near(sim.pools[0].x, T.x, 1), 'glob did not land on the far side of the wall');
-  ok(die - landed >= WY.SPIT.burn - 2 && die - landed <= WY.SPIT.burn + 1, `tank burned ${die - landed} ticks after landing (want ${WY.SPIT.burn} = 0.3 s)`);
-  ok(!s1.alive && far.alive, 'shell in the pool survived or far shell died');
-  say(`ember spit: lands over the wall after ${landed + 1} ticks, tank dies ${die - landed} ticks (${((die - landed) / 60).toFixed(2)} s) into the pool, a shell in the pool is burnt`);
-  const gone = tally(sim, WY.SPIT.life, {}, 'wyrmPoolOut');
-  ok(gone === 1 && sim.pools.length === 0, `pool lasted wrong (out events ${gone})`);
-  // cooldown and max pools
-  const s2 = dbare(300, 300), q = wyrm(s2);
-  let globs = 0, first = -1;
-  for (let k = 0; k < 400; k++) {
-    S.step(s2, { fire: true, ax: 400 + (k % 5) * 70, ay: 300 + ((k / 72) | 0) * 60 });
-    const n = evs(s2, 'wyrmSpit').length; globs += n; if (n && first < 0) first = k;
-    ok(s2.pools.length <= WY.SPIT.max, 'more than 3 pools');
-    if (k < WY.SPIT.cd - 1 && globs > 1) { fail('spit repeated inside the cooldown'); break; }
-  }
-  const outs = s2.pools.length;
-  ok(globs >= 5 && globs <= 6, `spits in 400 ticks of held fire: ${globs} (cooldown ${WY.SPIT.cd})`);
-  ok(outs <= 3, 'max pools exceeded');
-  say(`ember spit: cooldown ${WY.SPIT.cd} ticks (1.2 s) -> ${globs} spits in 400 held ticks, never more than ${WY.SPIT.max} pools at once (${outs} at the end)`);
 }
 
 console.log('== Wyrm: Tail Whip ==');
@@ -366,8 +328,8 @@ console.log('== Wyrm: Tail Whip ==');
   const sIn = shell(sim, p.x + 30, p.y + 100, 0.05), sOut = shell(sim, p.x + 200, p.y + 100, 0.05);
   const m = mine(sim, p.x + 5, p.y + 85); m.age = 0;
   const m0 = { x: m.x, y: m.y };
-  S.step(sim, Object.assign({ tele: true }, hullAim));
-  ok(evs(sim, 'wyrmWhip').length === 1 && p.whip, 'right click did not start the whip');
+  S.step(sim, Object.assign({ primary: true }, hullAim));
+  ok(evs(sim, 'wyrmWhip').length === 1 && p.whip, 'click did not start the whip');
   let steps = 1; while (p.whip && steps < 60) { S.step(sim, {}); steps++; }
   ok(steps >= WY.WHIP.dur && steps <= WY.WHIP.dur + 1, `whip lasted ${steps} ticks (want ${WY.WHIP.dur} = 0.35 s)`);
   ok(!near1.alive && !near2.alive && far.alive, `whip kills near=${!near1.alive},${!near2.alive} far(150px)=${!far.alive}`);
@@ -377,10 +339,10 @@ console.log('== Wyrm: Tail Whip ==');
   let boom = 0, t = 0; for (; t < 120 && !boom; t++) { S.step(sim, {}); if (evs(sim, 'explosion').length) boom = t + 1; }
   ok(boom > 0 && boom <= WY.WHIP.fuse + 2, `flung mine detonated after ${boom} ticks`);
   const cd = p.cdWhip;
-  S.step(sim, Object.assign({ tele: true }, hullAim));
+  S.step(sim, Object.assign({ primary: true }, hullAim));
   ok(!p.whip && cd > 0, 'whip not on cooldown');
   run(sim, cd + 1);
-  S.step(sim, Object.assign({ tele: true }, hullAim));
+  S.step(sim, Object.assign({ primary: true }, hullAim));
   ok(p.whip, 'whip did not come back after the cooldown');
   say(`tail whip: ${steps} ticks (0.35 s), kills within ${WY.WHIP.r} px (2 tanks) and spares one at 150 px, Warden -1, shell in range cleared, mine flung and blew ${boom} ticks later, cooldown ${WY.WHIP.cd} ticks (3 s)`);
 }
@@ -393,7 +355,7 @@ console.log('== Wyrm: Sinkhole ==');
   const warden = dummy(sim, 'warden', H0.x, H0.y - 80); warden.hp = warden.maxHp = 10;
   const sh = shell(sim, H0.x + 60, H0.y + 30, 0.05), mi = mine(sim, H0.x - 70, H0.y - 20);
   const d0 = Math.hypot(tk.x - H0.x, tk.y - H0.y), wd0 = Math.hypot(warden.x - H0.x, warden.y - H0.y);
-  S.step(sim, { grapple: true, ax: H0.x, ay: H0.y });
+  S.step(sim, { secondary: true, ax: H0.x, ay: H0.y });
   ok(sim.holes.length === 1, 'no sinkhole opened');
   run(sim, 10);
   const d1 = Math.hypot(tk.x - H0.x, tk.y - H0.y);
@@ -407,8 +369,8 @@ console.log('== Wyrm: Sinkhole ==');
   ok(closed === 1 && sim.holes.length === 0, 'sinkhole did not close after 3 s');
   ok(p.alive && p.seg === 8 && p.x === px && p.y === py, 'player was affected by the sinkhole');
   say(`sinkhole: drags (tank ${d0.toFixed(0)} -> ${d1.toFixed(0)} px in 10 ticks), swallowed 2 tanks + shell + mine (${swallowed} swallow events), Warden dragged and left alive at hp ${warden.hp}/10, closed after ${WY.HOLE.dur} ticks (3 s)`);
-  ok(p.cdHole > 0, 'no cooldown'); S.step(sim, { grapple: true, ax: H0.x, ay: H0.y }); ok(sim.holes.length === 0, 'sinkhole re-opened on cooldown');
-  run(sim, p.cdHole + 1); S.step(sim, { grapple: true, ax: H0.x, ay: H0.y }); ok(sim.holes.length === 1, 'sinkhole did not come back after the cooldown');
+  ok(p.cdHole > 0, 'no cooldown'); S.step(sim, { secondary: true, ax: H0.x, ay: H0.y }); ok(sim.holes.length === 0, 'sinkhole re-opened on cooldown');
+  run(sim, p.cdHole + 1); S.step(sim, { secondary: true, ax: H0.x, ay: H0.y }); ok(sim.holes.length === 1, 'sinkhole did not come back after the cooldown');
 }
 
 console.log('== Campaign and co-op ignore the Wyrm ==');
@@ -419,13 +381,13 @@ console.log('== Campaign and co-op ignore the Wyrm ==');
   const co2 = S.create(0, { seed: 3, players: 2, mode: 'director' }); co2.tanks.length = 1; co2.shells = [];
   for (const [name, sim] of [['campaign', camp], ['co-op', co], ['co-op director', co2]]) {
     const p = sim.player, x0 = p.x, y0 = p.y;
-    for (let k = 0; k < 80; k++) { S.step(sim, { wyrm: true, dig: true, tele: k % 20 === 0, grapple: k % 30 === 0, fire: k > 5, ax: 700, ay: 500 }, { wyrm: true, dig: true }); all.push(...sim.events.map((e) => e.type)); }
+    for (let k = 0; k < 80; k++) { S.step(sim, { formKey: k % 2 ? 'wyrm' : 'lumen', spaceHeld: true, primary: k % 20 === 0, secondary: k % 30 === 0, space: true, shift: true, fire: k > 5, ax: 700, ay: 500 }, { formKey: 'wyrm', spaceHeld: true }); all.push(...sim.events.map((e) => e.type)); }
     ok(sim.players.every((q) => q.form === 'tank' && !q.bur && !q.wxT), `${name}: a player left tank form`);
-    ok(sim.globs.length === 0 && sim.holes.length === 0 && sim.pools.length === 0, `${name}: Wyrm world objects appeared`);
+    ok(sim.holes.length === 0, `${name}: Wyrm world objects appeared`);
     if (name === 'campaign') ok(p.x === x0 && p.y === y0, 'campaign player moved by dig');
   }
   ok(!all.some((t) => t.startsWith('wyrm')), 'campaign or co-op emitted Wyrm events');
-  say('campaign / co-op: H, Space-dig, spit, whip and sinkhole inputs ignored (every player stays a tank, no wyrm events)');
+  say('campaign / co-op: H, Space-dig, whip and sinkhole inputs ignored (every player stays a tank, no wyrm events)');
 }
 
 console.log("== Wyrm: scripted player, 90 simulated seconds per mission (Director's Cut) ==");
@@ -433,7 +395,7 @@ let cleared = 0; const notCleared = [];
 for (let i = 0; i < RY.LEVELS.length; i++) {
   const before = failures, label = `M${String(i + 1).padStart(2, '0')}`;
   const sim = S.create(i, { seed: 3000 + i, mode: 'director' }), rng = S.mulberry32(700 + i), p = sim.player;
-  let bad = 0, tail = 0, loops = 0, dives = 0, erupts = 0, collapses = 0, whips = 0, spits = 0, holes = 0, crush = 0, ang = rng() * 6.28, turn = 0.07, aimT = 0, aim = { x: 500, y: 300 }, digT = 0, digOn = false;
+  let bad = 0, tail = 0, loops = 0, dives = 0, erupts = 0, collapses = 0, whips = 0, holes = 0, crush = 0, ang = rng() * 6.28, turn = 0.07, aimT = 0, aim = { x: 500, y: 300 }, digT = 0, digOn = false;
   const t0 = Date.now(), fin = Number.isFinite;
   try {
     for (let k = 0; k < 90 * 60; k++) {
@@ -444,16 +406,15 @@ for (let i = 0; i < RY.LEVELS.length; i++) {
       if (tgt && (k % 300) < 120) ang = Math.atan2(tgt.y - p.y, tgt.x - p.x) + 0.6 * Math.sin(k / 9);
       if (--aimT <= 0) { aimT = 10 + ((rng() * 25) | 0); aim = tgt && rng() < 0.85 ? { x: tgt.x, y: tgt.y } : { x: rng() * sim.W, y: rng() * sim.H }; }
       if (--digT <= 0) { digOn = !digOn && rng() < 0.35; digT = digOn ? 30 + ((rng() * 70) | 0) : 40 + ((rng() * 60) | 0); }
-      const inp = { mx: Math.round(Math.cos(ang) * 1.4), my: Math.round(Math.sin(ang) * 1.4), ax: aim.x, ay: aim.y, fire: true, tele: rng() < 0.05, grapple: rng() < 0.05, dig: digOn, mine: rng() < 0.01, wyrm: p.form !== 'wyrm' && p.wlock <= 0 && p.wxT === 0 && k < 20 || (p.form === 'tank' && p.wlock <= 0 && p.wxT === 0), lumen: false, xf: false };
+      const inp = { mx: Math.round(Math.cos(ang) * 1.4), my: Math.round(Math.sin(ang) * 1.4), ax: aim.x, ay: aim.y, fire: true, primary: rng() < 0.05, secondary: rng() < 0.05, spaceHeld: digOn, mine: rng() < 0.01, formKey: (p.form !== 'wyrm' && p.wlock <= 0 && p.wxT === 0 && k < 20 || (p.form === 'tank' && p.wlock <= 0 && p.wxT === 0)) ? 'wyrm' : null };
       S.step(sim, inp);
       for (const e of sim.events) {
         if (e.type === 'wyrmConstrict') loops++; else if (e.type === 'wyrmDive') dives++; else if (e.type === 'wyrmErupt') erupts++;
-        else if (e.type === 'wyrmCollapse') collapses++; else if (e.type === 'wyrmWhip') whips++; else if (e.type === 'wyrmSpit') spits++;
+        else if (e.type === 'wyrmCollapse') collapses++; else if (e.type === 'wyrmWhip') whips++;
         else if (e.type === 'wyrmHole') holes++; else if (e.type === 'wyrmCrush') crush++;
       }
       for (const t of sim.tanks) if (!fin(t.x) || !fin(t.y) || !fin(t.hull) || !fin(t.turret) || (t.alive && (t.x < 0 || t.y < 0 || t.x > sim.W || t.y > sim.H))) throw new Error(`${label}: bad tank ${t.type} ${t.x} ${t.y}`);
       for (const s of sim.shells) if (!fin(s.x) || !fin(s.y) || !fin(s.vx) || !fin(s.vy)) throw new Error(`${label}: bad shell`);
-      for (const g of sim.globs) if (!fin(g.x + g.y + g.z)) throw new Error(`${label}: bad glob`);
       for (const h of sim.holes) if (!fin(h.x + h.y)) throw new Error(`${label}: bad hole`);
       if (!fin(p.breath) || !fin(p.x) || !fin(p.y) || !fin(p.wx) || p.seg < 0 || p.seg > WY.SEGS || p.breath < -1e-9 || p.breath > WY.BURROW.breath + 1e-9) throw new Error(`${label}: bad player state seg=${p.seg} breath=${p.breath}`);
       for (const g of p.segs) if (!fin(g.x) || !fin(g.y) || !fin(g.ang)) throw new Error(`${label}: non-finite segment`);
@@ -467,7 +428,7 @@ for (let i = 0; i < RY.LEVELS.length; i++) {
   ok(bad === 0, `${label}: head off the free floor on ${bad} steps`);
   const left = sim.tanks.filter((t) => t.team === 'e' && t.alive).length;
   if (sim.status === 'won') cleared++; else notCleared.push(`${label} (${sim.status}, ${left} left)`);
-  console.log(`${label} ${RY.LEVELS[i].name.padEnd(22)} status=${sim.status.padEnd(4)} tick=${String(sim.tick).padStart(4)} left=${left} loops=${loops} dives=${dives} erupts=${erupts} spits=${spits} whips=${whips} holes=${holes} crushes=${crush} collapses=${collapses} offFloor=${bad} ${Date.now() - t0}ms ${failures === before ? 'ok' : 'FAIL'}`);
+  console.log(`${label} ${RY.LEVELS[i].name.padEnd(22)} status=${sim.status.padEnd(4)} tick=${String(sim.tick).padStart(4)} left=${left} loops=${loops} dives=${dives} erupts=${erupts} whips=${whips} holes=${holes} crushes=${crush} collapses=${collapses} offFloor=${bad} ${Date.now() - t0}ms ${failures === before ? 'ok' : 'FAIL'}`);
 }
 console.log(`Wyrm scripted player cleared ${cleared} / ${RY.LEVELS.length}` + (notCleared.length ? `; not cleared: ${notCleared.join(', ')}` : ''));
 ok(cleared >= 20, `scripted Wyrm player cleared only ${cleared} / 24`);
@@ -490,7 +451,7 @@ console.log('== Wyrm: full 90 s stress, enemies respawned so every mission runs 
         if (!p.alive) { p.alive = true; p.hp = 1; }
         if (k % 40 === 0) ang += (rng() - 0.5) * 3;
         if (--digT <= 0) { digOn = !digOn && rng() < 0.4; digT = 20 + ((rng() * 80) | 0); }
-        const inp = { mx: Math.round(Math.cos(ang) * 1.4), my: Math.round(Math.sin(ang) * 1.4), ax: p.x + Math.cos(ang * 3) * 250, ay: p.y + Math.sin(ang * 3) * 250, fire: k % 90 < 20, tele: rng() < 0.03, grapple: rng() < 0.03, dig: digOn, wyrm: p.form === 'tank' && p.wlock <= 0 && p.wxT === 0 };
+        const inp = { mx: Math.round(Math.cos(ang) * 1.4), my: Math.round(Math.sin(ang) * 1.4), ax: p.x + Math.cos(ang * 3) * 250, ay: p.y + Math.sin(ang * 3) * 250, fire: k % 90 < 20, primary: rng() < 0.03, secondary: rng() < 0.03, spaceHeld: digOn, formKey: (p.form === 'tank' && p.wlock <= 0 && p.wxT === 0) ? 'wyrm' : null };
         S.step(sim, inp); ticks++;
         for (const e of sim.events) { if (e.type === 'wyrmCollapse') collapses++; else if (e.type === 'wyrmConstrict') loops++; }
         if (!Number.isFinite(p.x + p.y + p.breath)) throw new Error('non-finite player');

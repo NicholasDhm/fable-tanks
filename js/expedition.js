@@ -107,8 +107,7 @@
   function resetPlayer(sim) {
     const p = sim.player, D = DC;
     Object.assign(p, { alive: true, hp: 1, iframes: 0, vx: 0, vy: 0, z: 0, cool: 0, mineCool: 0, recoil: 0, form: 'tank', xfT: 0, xf: 0, armor: D.ARMOR, armorT: 0, cdMissile: 0, cdJump: 0, cdTele: 0, cdGrap: 0, jump: null, grap: null, teleT: 0, pu: undefined, exShot: null });
-    if (RY.Lumen) RY.Lumen.init(sim, p);
-    if (RY.Wyrm) RY.Wyrm.init(sim, p);
+    RY.Forms.init(sim, p);
     sim.slowOn = false; sim.slowAcc = 0; sim.ring = null;
   }
 
@@ -123,7 +122,8 @@
     const isProof = isProofOf(pr);
     sim.grid = pr.grid.map((r) => r.slice());
     sim.palette = def.palette; sim.district = 0; sim.mission = ri; sim.status = 'play'; sim.endTick = -1;
-    sim.tanks = [p]; sim.shells = []; sim.mines = []; sim.mortars = []; sim.darts = []; sim.lumenGlow = []; sim.lumenWall = {}; sim.globs = []; sim.pools = []; sim.holes = [];
+    sim.tanks = [p]; sim.shells = []; sim.mines = []; sim.mortars = [];
+    RY.Forms.room(sim);
     if (how !== 'enter') resetPlayer(sim);
     Object.assign(ex, { ri, room, proof: pr.proof, floor: pr.floor, beltOn: !room.boss, deadT: 0, boss: null, pre: [], next: null, back: null, shut: null });
     ex.best = Math.max(ex.best, ri + 1);
@@ -227,12 +227,7 @@
     HZ().stepPickups(sim);
     for (const s of sim.shells) if (s.alive && (s.x < -2 || s.y < -2 || s.x > W + 2 || s.y > H + 2)) s.alive = false;
     sim.shells = sim.shells.filter((s) => s.alive);
-    const b = ex.boss;
-    if (b && b.state === 'fight' && p.alive && p.beam && p.form === 'lumen' && ex.clock % 20 === 0) {
-      for (const v of b.vents) {
-        if (v.state === 'open' && RY.Lumen.segDist(EX.BOSS.face, HZ().ventMid(v), p.beam.x0, p.beam.y0, p.beam.x1, p.beam.y1) < 24) HZ().hitVent(sim, v, EX.BOSS.mine);
-      }
-    }
+    RY.Forms.expPost(sim, p);
     if (ex.shut && ex.shut.state === 'closed' && !hostiles(sim)) {
       ex.shut.state = 'opening'; ex.shut.t = 0;
       for (const [cx, cy] of ex.shut.cells) sim.grid[cy][cx] = TT.FLOOR;

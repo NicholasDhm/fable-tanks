@@ -15,7 +15,7 @@
 
   // Director's Cut: durations in ticks (60/s), distances in px
   RY.DC = {
-    XF_DUR: 66, XF_SLOW: 30, XF_RING: 44, XF_BACK: 2, SLOW: 0.3, SPEED: 1.35, RING_R: 120, SCALE: 2.2,
+    XF_DUR: 66, XF_SLOW: 30, XF_RING: 44, XF_BACK: 2, XF_FROM: 30, SLOW: 0.3, SPEED: 1.35, RING_R: 120, SCALE: 2.2,
     ARMOR: 3, ARMOR_REGEN: 240, HIT_IFRAMES: 36,
     MISSILE: { cd: 60, radius: 88, dmg: 2, delay: 5 },
     JUMP: { dur: 42, dist: 160, height: 64, radius: 64, cd: 40 },
@@ -27,6 +27,7 @@
   RY.LU = {
     XF_DUR: 78, XF_SLOW: 30, XF_RING: 52, XF_BACK: 3, XF_FROM_COL: 30, COL_FROM_LUMEN: 36, SPEED: 1.25,
     EN_MAX: 100, EN_REGEN: 14 / 60, EN_KILL: 10, AURA_R: 44, DEFLECT: 12, BLAST: 40, LOCK: 360, IFRAMES: 90,
+    FACE: true,
     LANCE: { charge: 54, min: 20, drain: 22 / 60, turn: (100 * Math.PI / 180) / 60, half: 14, wall: 12, boss: 9, cd: 36, slowCharge: 0.4, slowFire: 0.5, nose: 36 },
     DASH: { dist: 200, dur: 15, cost: 15, cd: 72, trail: 90, trailR: 8 },
     FOLD: { dur: 210, k: 0.2, cost: 35, cd: 600 },
@@ -40,7 +41,6 @@
     LOOP_MIN: 136, PASS: 60, CONTACT_BOSS: 30,
     BURROW: { speed: 1.4, breath: 240, refill: 180, min: 40, redive: 30 },
     ERUPT: { r: 72, dmg: 2 },
-    SPIT: { flight: 30, r: 52, life: 240, burn: 18, boss: 30, cd: 72, max: 3, height: 96 },
     WHIP: { dur: 21, r: 120, cd: 180, fuse: 30, fling: 7 },
     HOLE: { dur: 180, r: 100, cd: 480, swallow: 11, boss: 60 }
   };

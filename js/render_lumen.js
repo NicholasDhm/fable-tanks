@@ -272,6 +272,43 @@
     }
   }
 
+  // the face: two soft eyes that follow the aim point (o.look is the world angle), a tiny folded beak
+  function drawFace(ctx, o) {
+    const a = clamp01(o.core), ch = o.charge, fr = o.fire;
+    if (a < 0.05) return;
+    const look = o.look == null ? 0 : Math.max(-0.9, Math.min(0.9, wrap(o.look - o.ang)));
+    const ph = o.T % 250, blink = ph > 238 ? Math.sin((ph - 238) / 12 * Math.PI) : 0;
+    const open = Math.max(0.08, (1 - 0.5 * ch) * (1 - 0.92 * blink) * (1 + 0.35 * fr));
+    ctx.save(); ctx.globalAlpha *= a; ctx.lineJoin = 'round';
+    // beak: two tiny folded wedges hinged behind the prism, parting a little while the beam charges and fires
+    const gap = 0.15 + 1.1 * ch + 1.2 * fr;
+    ctx.beginPath(); ctx.moveTo(21.5, 0); ctx.lineTo(30, 0); ctx.strokeStyle = 'rgba(70,50,160,0.5)'; ctx.lineWidth = 0.6; ctx.stroke();
+    for (const sg of [-1, 1]) {
+      ctx.fillStyle = sg < 0 ? '#ece4ff' : '#cdbaff';
+      ctx.beginPath(); ctx.moveTo(21, sg * 0.3); ctx.lineTo(30.5, sg * (0.4 + gap)); ctx.lineTo(23.5, sg * 2.7); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 0.6; ctx.stroke();
+    }
+    // eyes
+    const glow = 0.65 + 0.25 * ch + 0.6 * fr;
+    for (const sg of [-1, 1]) {
+      const ex = 12.5, ey = sg * 4.6, w = 4.2, h = 3 * open;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(ex, ey, 0, ex, ey, 11);
+      g.addColorStop(0, `rgba(255,225,255,${0.7 * glow})`); g.addColorStop(1, 'rgba(200,100,255,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ex, ey, 11, 0, TAU); ctx.fill(); ctx.restore();
+      ctx.beginPath(); ctx.ellipse(ex, ey, w, h, sg * 0.28, 0, TAU);
+      const eg = ctx.createRadialGradient(ex, ey, 0, ex, ey, w);
+      eg.addColorStop(0, '#ffffff'); eg.addColorStop(0.7, '#ffd9ff'); eg.addColorStop(1, '#d58cff');
+      ctx.fillStyle = eg; ctx.fill();
+      ctx.strokeStyle = 'rgba(70,40,170,0.55)'; ctx.lineWidth = 0.6; ctx.stroke();
+      // the pupil leans toward the aim point
+      const px = ex + Math.cos(look) * 1.5, py = ey + Math.sin(look) * Math.min(1.1, h * 0.5);
+      ctx.fillStyle = 'rgba(60,24,150,0.9)'; ctx.beginPath(); ctx.ellipse(px, py, 1.15 * (1 + 0.3 * fr), Math.max(0.3, h * 0.62), 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.arc(px - 0.5, py - 0.5 * h * 0.4, 0.38, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawPrism(ctx, o) {
     const T = o.T, cx = 39, ch = o.charge, boost = 1 + o.fire * 0.5;
     const P = [[49, 0], [39, -6.8], [29.5, 0], [39, 6.8]], cols = [[255, 255, 255], [255, 205, 255], [224, 130, 255], [150, 90, 255]];
@@ -304,7 +341,7 @@
     const sc = BS * (0.5 + 0.5 * o.body); ctx.scale(sc, sc);
     ctx.globalAlpha = o.alpha;
     drawWing(ctx, -1, o); drawWing(ctx, 1, o);
-    drawBody(ctx, o); drawPrism(ctx, o);
+    drawBody(ctx, o); if (LU.FACE) drawFace(ctx, o); drawPrism(ctx, o);
     ctx.restore();
   }
 
@@ -329,13 +366,9 @@
 
   function drawPlayer(ctx, p, sim) {
     const T = fx.time, lx = p.lx, rd = ready(p), mo = p.morph;
-    if (mo && mo.from === 'colossus' && p.form === 'lumen') {
-      const k = mo.t / mo.dur;
-      R.drawColossus(ctx, p, { xf: 1 - k * 0.85, alpha: 1 - k * k });
-    }
     const pLift = sst(lx, 0, 0.3), bob = Math.sin(T * 0.07) * 2.5 * (rd ? 1 : sst(lx, 0.6, 1));
     const lift = LIFT * pLift + bob * pLift;
-    const o = { T, ang: RL.on ? RL.ang : p.turret, bank: RL.bank, spd: RL.spd, body: sst(lx, 0.22, 0.52), wing: sst(lx, 0.3, 0.72), rib: sst(lx, 0.42, 0.72), core: sst(lx, 0.5, 0.75), alpha: sst(lx, 0.2, 0.42), charge: p.chg > 0 ? p.chg / LC.charge : 0, fire: p.beam ? 1 : 0 };
+    const o = { T, ang: RL.on ? RL.ang : p.turret, bank: RL.bank, spd: RL.spd, body: sst(lx, 0.22, 0.52), wing: sst(lx, 0.3, 0.72), rib: sst(lx, 0.42, 0.72), core: sst(lx, 0.5, 0.75), alpha: sst(lx, 0.2, 0.42), charge: p.chg > 0 ? p.chg / LC.charge : 0, fire: p.beam ? 1 : 0, look: p.turret };
     // detached shadow
     const sa = 0.34 * pLift * (0.4 + 0.6 * o.body);
     if (sa > 0.01) {
@@ -344,7 +377,7 @@
     }
     // the tank hull lifts and folds inward
     const ta = 1 - sst(lx, 0.22, 0.46);
-    if (ta > 0.01 && !(mo && mo.from === 'colossus')) {
+    if (ta > 0.01 && !mo) {
       const pF = sst(lx, 0.08, 0.42), prox = Object.create(p);
       prox.y = p.y - lift * 1.1;
       ctx.save(); ctx.globalAlpha = ta; ctx.translate(prox.x, prox.y); ctx.rotate(p.hull); ctx.scale(1 + 0.15 * pF, 1 - 0.62 * pF); ctx.rotate(-p.hull); ctx.translate(-prox.x, -prox.y);
@@ -605,10 +638,6 @@
         ctx.restore();
       }
     }
-    if (p && p.alive && p.morph && p.morph.from === 'lumen' && p.form === 'colossus') {
-      const k = p.morph.t / p.morph.dur, o = { T, ang: RL.ang, bank: 0, spd: 0, body: 1, wing: 1 - k * 0.8, rib: 1 - k, core: 1 - k, alpha: (1 - k) * (1 - k), charge: 0, fire: 0 };
-      drawRibbons(ctx, o); drawBird(ctx, p.x, p.y - LIFT * (1 - k), o);
-    }
     drawDarts(ctx, sim);
     if (p && p.alive && p.chg > 0 && ready(p)) {
       // motes spiral into the prism
@@ -687,93 +716,53 @@
   }
 
   // ---------- HUD ----------
-  const INK = '#141b2b', CREAM = '#f3e8c9', CORAL_D = '#b8431d', VIO = '#6a45c8', VIO_D = '#3a2a8a';
+  const CREAM = '#f3e8c9';
   function icon(ctx, name, c) {
     ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     switch (name) {
-      case 'xf': ctx.beginPath(); ctx.moveTo(-8, 0); ctx.lineTo(0, -8); ctx.lineTo(8, 0); ctx.lineTo(0, 8); ctx.closePath(); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, TAU); ctx.fill(); break;
       case 'lumen': ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-3, -4); ctx.lineTo(-8, -9); ctx.lineTo(-6, 0); ctx.lineTo(-8, 9); ctx.lineTo(-3, 4); ctx.closePath(); ctx.stroke(); ctx.beginPath(); ctx.arc(1, 0, 1.8, 0, TAU); ctx.fill(); break;
-      case 'fire': ctx.beginPath(); ctx.arc(0, 0, 3, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.moveTo(5, 0); ctx.lineTo(10, 0); ctx.stroke(); break;
-      case 'mine': ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, TAU); ctx.fill(); for (let i = 0; i < 8; i++) { const a = i * TAU / 8; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 6, Math.sin(a) * 6); ctx.lineTo(Math.cos(a) * 9, Math.sin(a) * 9); ctx.stroke(); } break;
-      case 'missile': ctx.beginPath(); ctx.arc(0, 0, 7, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, TAU); ctx.fill(); break;
-      case 'jump': ctx.beginPath(); ctx.moveTo(-7, 3); ctx.lineTo(0, -5); ctx.lineTo(7, 3); ctx.moveTo(-7, 9); ctx.lineTo(0, 1); ctx.lineTo(7, 9); ctx.stroke(); break;
-      case 'tele': ctx.beginPath(); ctx.arc(-7, 0, 2.5, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.moveTo(-3, 0); ctx.lineTo(5, 0); ctx.moveTo(2, -4); ctx.lineTo(6, 0); ctx.lineTo(2, 4); ctx.stroke(); break;
-      case 'grapple': ctx.beginPath(); ctx.moveTo(-8, 7); ctx.lineTo(4, -4); ctx.stroke(); ctx.beginPath(); ctx.arc(6, -6, 4, 0.6, 5.2); ctx.stroke(); break;
       case 'lance': ctx.lineWidth = 5; ctx.globalAlpha *= 0.4; ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(10, 0); ctx.stroke(); ctx.globalAlpha /= 0.4; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(10, 0); ctx.stroke(); ctx.beginPath(); ctx.arc(-9, 0, 2.6, 0, TAU); ctx.fill(); break;
       case 'dash': ctx.beginPath(); ctx.moveTo(-9, 5); ctx.lineTo(4, 0); ctx.lineTo(-9, -5); ctx.moveTo(-4, 0); ctx.lineTo(-10, 0); ctx.stroke(); ctx.beginPath(); ctx.arc(7, 0, 3, 0, TAU); ctx.fill(); break;
       case 'fold': ctx.beginPath(); ctx.arc(0, 0, 8, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, -5); ctx.lineTo(0, 0); ctx.lineTo(4, 2); ctx.stroke(); break;
       case 'star': ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = i * TAU / 8 - Math.PI / 2, r = i % 2 ? 3 : 9; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); ctx.stroke(); break;
-      default: if (RY.RenderWyrm) RY.RenderWyrm.icon(ctx, name, c); break;
+      default: return false;
     }
-  }
-
-  function slotsFor(p) {
-    const colo = p.form === 'colossus' && p.xf >= 1, lum = p.form === 'lumen' && p.lxT >= LU.XF_DUR, idle = !(p.xf > 0 && p.xf < 1) && !(p.lxT > 0 && p.lxT < LU.XF_DUR) && !p.jump && !p.grap && !p.dash;
-    const en = p.en, afford = (c) => lum ? en >= c : true;
-    const lockCd = p.lock > 0 ? 1 : 0;
-    const F = { key: 'F', name: p.form === 'colossus' ? 'FOLD' : 'COLOSSUS', icon: 'xf', on: idle, cd: 0 };
-    const G = { key: 'G', name: p.form === 'lumen' ? 'FOLD' : 'LUMEN', icon: 'lumen', on: idle && (p.form === 'lumen' || p.lock <= 0), cd: p.form === 'lumen' ? 0 : lockCd, lock: p.lock };
-    if (lum) {
-      return [F, G,
-        { key: 'CLICK', name: 'LANCE', icon: 'lance', on: true, cost: LC.min, ok: afford(LC.min), cd: p.beam ? 0 : p.cdBeam / LC.cd, active: !!p.beam || p.chg > 0 },
-        { key: 'SPACE', name: 'DASH', icon: 'dash', on: true, cost: LU.DASH.cost, ok: afford(LU.DASH.cost), cd: p.dash ? 1 : p.cdDash / LU.DASH.cd },
-        { key: 'R-CLICK', name: 'TIME FOLD', icon: 'fold', on: true, cost: LU.FOLD.cost, ok: afford(LU.FOLD.cost), cd: p.cdFold / LU.FOLD.cd },
-        { key: 'SHIFT/E', name: 'STARFALL', icon: 'star', on: true, cost: LU.STAR.cost, ok: afford(LU.STAR.cost), cd: p.cdStar / LU.STAR.cd }];
-    }
-    if (colo) {
-      return [F, G,
-        { key: 'CLICK', name: 'MISSILE', icon: 'missile', on: true, cd: p.cdMissile / DC.MISSILE.cd },
-        { key: 'SPACE', name: 'JUMP', icon: 'jump', on: true, cd: p.jump ? 1 : p.cdJump / DC.JUMP.cd },
-        { key: 'R-CLICK', name: 'TELEPORT', icon: 'tele', on: true, cd: p.cdTele / DC.TELE.cd },
-        { key: 'SHIFT/E', name: 'GRAPPLE', icon: 'grapple', on: true, cd: p.grap ? 1 : p.cdGrap / DC.GRAPPLE.cd }];
-    }
-    const tank = p.form === 'tank' && p.xfT === 0 && p.lxT === 0;
-    return [F, G,
-      { key: 'CLICK', name: 'FIRE', icon: 'fire', on: tank, cd: p.cool / 12 },
-      { key: 'SPACE', name: 'MINE', icon: 'mine', on: tank, cd: p.mineCool / 25 }];
-  }
-
-  function hud(ctx, p) {
-    const W = COLS * CELL, slots = slotsFor(p), lum = p.form === 'lumen' && p.lxT >= LU.XF_DUR;
-    if (RY.RenderWyrm) RY.RenderWyrm.addSlot(slots, p);
-    // energy gauge in the top bar, or the lockout countdown
-    if (lum || (p.lock > 0 && p.form !== 'lumen') || p.lxT > 0) {
-      const x = 814, y = 25, w = 98, k = clamp01(p.en / LU.EN_MAX);
-      if (p.lock > 0 && p.form === 'tank') R.text(ctx, `LUMEN LOCK ${(p.lock / 60).toFixed(1)}s`, x, 31, { size: 13, color: '#ff8a6a' });
-      else {
-        R.text(ctx, 'ENERGY', x, 19, { size: 10, color: 'rgba(243,232,201,0.6)' });
-        R.text(ctx, String(Math.round(p.en)), x + w, 19, { size: 10, align: 'right', color: CREAM });
-        ctx.fillStyle = 'rgba(243,232,201,0.14)'; R.rr(ctx, x, y, w, 12, 5); ctx.fill();
-        const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, '#7b4fd6'); g.addColorStop(0.65, '#d85cf0'); g.addColorStop(1, '#ffffff');
-        ctx.fillStyle = k * LU.EN_MAX < LC.min ? '#ff6a8a' : g; R.rr(ctx, x, y, Math.max(3, w * k), 12, 5); ctx.fill();
-        ctx.strokeStyle = 'rgba(243,232,201,0.5)'; ctx.lineWidth = 1; R.rr(ctx, x, y, w, 12, 5); ctx.stroke();
-      }
-    }
-    const sw = 60, gap = 8, x0 = W / 2 - (slots.length * sw + (slots.length - 1) * gap) / 2, y0 = ROWS * CELL + HUD - 54;
-    ctx.save();
-    if (p.alive && p.y > ROWS * CELL - 120 && Math.abs(p.x - W / 2) < W / 2 - x0 + 60) ctx.globalAlpha = 0.25;
-    ctx.fillStyle = 'rgba(10,14,26,0.62)'; R.rr(ctx, x0 - 10, y0 - 8, slots.length * (sw + gap) - gap + 20, 58, 10); ctx.fill();
-    slots.forEach((sl, i) => {
-      const x = x0 + i * (sw + gap), usable = sl.on && sl.ok !== false, ready = usable && sl.cd <= 0;
-      ctx.fillStyle = usable ? CREAM : 'rgba(243,232,201,0.28)'; R.rr(ctx, x, y0, sw, 46, 6); ctx.fill();
-      if (lum && sl.cost) { ctx.fillStyle = usable ? 'rgba(123,79,214,0.22)' : 'rgba(123,79,214,0.1)'; R.rr(ctx, x, y0, sw, 46, 6); ctx.fill(); }
-      if (ready || sl.active) { ctx.strokeStyle = lum ? '#d85cf0' : '#53f0d8'; ctx.lineWidth = 2; R.rr(ctx, x, y0, sw, 46, 6); ctx.stroke(); }
-      ctx.save(); ctx.translate(x + sw / 2, y0 + 17); icon(ctx, sl.icon, usable ? (lum && sl.cost ? VIO_D : CORAL_D) : 'rgba(184,67,29,0.5)'); ctx.restore();
-      if (sl.cd > 0 && sl.on) {
-        ctx.save(); R.rr(ctx, x, y0, sw, 46, 6); ctx.clip(); ctx.fillStyle = 'rgba(20,27,43,0.62)';
-        ctx.beginPath(); ctx.moveTo(x + sw / 2, y0 + 23); ctx.arc(x + sw / 2, y0 + 23, 50, -Math.PI / 2, -Math.PI / 2 - TAU * Math.min(1, sl.cd), true); ctx.closePath(); ctx.fill(); ctx.restore();
-      }
-      R.text(ctx, sl.name, x + sw / 2, y0 + 41, { size: sl.name.length > 8 ? 8.5 : 9.5, align: 'center', color: usable ? INK : 'rgba(20,27,43,0.5)' });
-      R.text(ctx, sl.key, x + sw / 2, y0 - 1, { size: 9.5, align: 'center', color: CREAM, shadow: 'rgba(8,12,24,0.8)', sd: 1 });
-      if (lum && sl.cost) {
-        ctx.fillStyle = usable ? VIO : 'rgba(106,69,200,0.45)'; ctx.beginPath(); ctx.moveTo(x + sw - 17, y0 + 7); ctx.lineTo(x + sw - 13, y0 + 3); ctx.lineTo(x + sw - 9, y0 + 7); ctx.lineTo(x + sw - 13, y0 + 11); ctx.closePath(); ctx.fill();
-        R.text(ctx, String(sl.cost), x + sw - 7, y0 + 11, { size: 9, color: usable ? VIO_D : 'rgba(58,42,138,0.5)' });
-      }
-      if (sl.lock > 0) R.text(ctx, (sl.lock / 60).toFixed(1) + 's', x + sw / 2, y0 + 25, { size: 12, align: 'center', color: '#fff', shadow: 'rgba(8,12,24,0.9)', sd: 1 });
-    });
-    ctx.restore();
     return true;
   }
 
-  RY.RenderLumen = { reset, consume, update, owns, drawPlayer, drawFloor, drawAbove, drawScreen, reticle, hud, drawBird, drawRibbons, state: RL };
+  const slots = (p) => {
+    const rd = ready(p), en = p.en, afford = (c) => en >= c;
+    return [
+      { key: 'CLICK', name: 'LANCE', icon: 'lance', on: rd, cost: LC.min, ok: afford(LC.min), cd: p.beam ? 0 : p.cdBeam / LC.cd, active: !!p.beam || p.chg > 0 },
+      { key: 'SPACE', name: 'DASH', icon: 'dash', on: rd, cost: LU.DASH.cost, ok: afford(LU.DASH.cost), cd: p.dash ? 1 : p.cdDash / LU.DASH.cd },
+      { key: 'R-CLICK', name: 'TIME FOLD', icon: 'fold', on: rd, cost: LU.FOLD.cost, ok: afford(LU.FOLD.cost), cd: p.cdFold / LU.FOLD.cd },
+      { key: 'SHIFT/E', name: 'STARFALL', icon: 'star', on: rd, cost: LU.STAR.cost, ok: afford(LU.STAR.cost), cd: p.cdStar / LU.STAR.cd }
+    ];
+  };
+
+  // energy gauge in the top bar
+  function gauges(ctx, p) {
+    if (!(ready(p) || p.lxT > 0)) return;
+    const x = 814, y = 25, w = 98, k = clamp01(p.en / LU.EN_MAX);
+    R.text(ctx, 'ENERGY', x, 19, { size: 10, color: 'rgba(243,232,201,0.6)' });
+    R.text(ctx, String(Math.round(p.en)), x + w, 19, { size: 10, align: 'right', color: CREAM });
+    ctx.fillStyle = 'rgba(243,232,201,0.14)'; R.rr(ctx, x, y, w, 12, 5); ctx.fill();
+    const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, '#7b4fd6'); g.addColorStop(0.65, '#d85cf0'); g.addColorStop(1, '#ffffff');
+    ctx.fillStyle = k * LU.EN_MAX < LC.min ? '#ff6a8a' : g; R.rr(ctx, x, y, Math.max(3, w * k), 12, 5); ctx.fill();
+    ctx.strokeStyle = 'rgba(243,232,201,0.5)'; ctx.lineWidth = 1; R.rr(ctx, x, y, w, 12, 5); ctx.stroke();
+  }
+
+  function drawLeaving(ctx, p, k) {
+    const o = { T: fx.time, ang: RL.ang, bank: 0, spd: 0, body: 1, wing: 1 - k * 0.8, rib: 1 - k, core: 1 - k, alpha: (1 - k) * (1 - k), charge: 0, fire: 0 };
+    drawRibbons(ctx, o); drawBird(ctx, p.x, p.y - LIFT * (1 - k), o);
+  }
+
+  function howtoArt(ctx) {
+    const o = { T: fx.time, ang: -0.3, bank: 0, spd: 0, body: 1, wing: 1, rib: 1, core: 1, alpha: 1, charge: 0, fire: 0 };
+    ctx.scale(0.5, 0.5); drawRibbons(ctx, o); drawBird(ctx, 0, 0, o);
+  }
+
+  const tabIcon = (ctx, c) => icon(ctx, 'lumen', c);
+
+  RY.RenderLumen = { reset, consume, update, owns, drawPlayer, drawLeaving, drawFloor, drawAbove, drawScreen, reticle, gauges, slots, icon, tabIcon, howtoArt, drawBird, drawRibbons, state: RL };
 })();

@@ -66,7 +66,7 @@
       setState('intro');
       A.music(null);
       A.setTread(0);
-      A.setPower(false); A.setLumen(false); A.lumenLoop(0, 0); A.setWyrm(false);
+      RY.Forms.silence(A);
       A.jingle('intro');
     };
     if (withTransition) go(kind || 'slide', start); else start();
@@ -129,9 +129,7 @@
         case 'grappleAttach': case 'crush': A.sfx('clank'); break;
         case 'pipLost': A.sfx('pipLost'); break;
         case 'pipGain': A.sfx('pipGain'); break;
-        case 'lumenXf': A.sfx('lumenXf', { dir: e.dir }); break;
-        case 'lumenBeamStart': A.sfx('lumenBeamStart'); hitStop = 2; break;
-        default: if (e.type.startsWith('lumen') || e.type.startsWith('wyrm')) A.sfx(e.type, e); break;
+        default: { A.sfx(e.type, e); const h = RY.Forms.hitStop(e); if (h) hitStop = h; break; }
       }
     }
   }
@@ -145,23 +143,18 @@
   function updatePlay() {
     if (I.take('pause')) { paused = !paused; A.sfx('ui'); if (paused) A.setTread(0); }
     if (paused) {
-      A.lumenLoop(0, 0);
+      RY.Forms.quiet();
       if (I.take('quit')) quitToMenu();
       return;
     }
-    const ax = I.axis(), m = I.mouse;
     if (hitStop > 0) { hitStop--; return; }
-    const input = { mx: ax.x, my: ax.y, ax: m.x, ay: m.y - HUD, fire: I.firing(), mine: I.take('mine'), jump: I.take('jump'), tele: I.take('tele'), grapple: I.take('grapple'), xf: I.take('xf'), lumen: I.take('lumen'), wyrm: I.take('wyrm'), dig: I.down('Space') };
+    const input = I.playerInput();
     S.step(sim, sim.status === 'play' ? input : { mx: 0, my: 0 });
     R.consume(sim.events, sim);
     playAudio(sim.events);
     R.update(sim);
     const pl = sim.player;
-    A.setPower(sim.status === 'play' && pl.alive && pl.form === 'colossus');
-    A.setLumen(sim.status === 'play' && pl.alive && pl.form === 'lumen');
-    A.setWyrm(sim.status === 'play' && pl.alive && pl.form === 'wyrm');
-    A.wyrmLoop(pl.alive && pl.bur ? 1 : 0, sim.pools ? Math.min(1, sim.pools.length / 2) : 0, sim.holes ? Math.min(1, sim.holes.length) : 0);
-    A.lumenLoop(pl.alive && pl.chg > 0 ? pl.chg / RY.LU.LANCE.charge : 0, pl.alive && pl.beam ? 1 : 0);
+    RY.Forms.audioFrame(A, sim, sim.status === 'play');
     if (pl.grap && pl.grap.state === 'reel') A.sfx('reel', { k: Math.min(1, pl.grap.reelT / 40) });
 
     if (--dangerT <= 0) { dangerT = 20; A.setDanger(dangerLevel()); }
@@ -175,7 +168,7 @@
     if (sim.status === 'play') return;
     endT++;
     if (endT === 1) {
-      A.music(null); A.setTread(0); A.setPower(false); A.setLumen(false); A.lumenLoop(0, 0); A.setWyrm(false);
+      A.music(null); A.setTread(0); RY.Forms.silence(A);
       if (sim.status === 'won') {
         game.cleared++; game.extra = false;
         if (game.cleared % C.EXTRA_LIFE_EVERY === 0) { game.lives++; game.extra = true; }
@@ -327,7 +320,7 @@
   function enterMenu() {
     paused = false; setState('menu'); I.clear();
     menu.page = 'main'; menu.sel = 'campaign'; menu.t = 0; menu.hl = {}; menu.px = I.mouse.x; menu.py = I.mouse.y;
-    A.music('title'); A.setTread(0); A.setPower(false); A.setLumen(false); A.lumenLoop(0, 0);
+    A.music('title'); A.setTread(0); RY.Forms.silence(A);
   }
 
   function quitToMenu() {
@@ -583,32 +576,6 @@
     HowTo.heading(c, 'CAMPAIGN', x, y);
     [['WASD / Arrows', 'drive'], ['Mouse', 'aim'], ['Click', 'fire (1 ricochet)'], ['Space / R-click', 'drop a mine'], ['P / Esc', 'pause (Q quits to menu)']].forEach(lineOf(x, y));
     return 124;
-  } });
-  HowTo.register({ id: 'colossus', title: "Director's Cut: Colossus", order: 20, draw(c, x, y, w) {
-    HowTo.heading(c, "DIRECTOR'S CUT  -  F: the Colossus", x, y);
-    [['Click', 'Super Missile, instant'], ['Space', 'Jump, shockwave on landing'], ['Right-click', 'Teleport to the cursor'], ['Shift / E', 'Grapple: reel to a wall or tank']].forEach(lineOf(x, y));
-    c.save(); c.translate(x + w - 56, y + 64); c.scale(0.62, 0.62);
-    R.drawColossus(c, { x: 0, y: 0, hull: -0.35, turret: -0.5, tread: 0, vx: 0, vy: 0, recoil: 0, z: 0, xf: 1, iframes: 0, armor: 3 }, { xf: 1 });
-    c.restore();
-    return 110;
-  } });
-  HowTo.register({ id: 'lumen', title: "Director's Cut: Lumen", order: 30, draw(c, x, y, w) {
-    HowTo.heading(c, "DIRECTOR'S CUT  -  G: the Lumen", x, y);
-    [['Hold click', 'Lumen Lance: charge, then sweep a beam'], ['Space', 'Comet Dash, burning trail'], ['Right-click', 'Time Fold: enemies at 20% speed'], ['Shift / E', 'Starfall: 8 homing darts']].forEach(lineOf(x, y));
-    ['Energy: aura deflects a shell for 12, a blast costs 40, the beam drains 22/s.', 'Empty energy collapses the form (6 s lockout). +10 per kill, 14/s regen.', 'Colossus: 3 armour pips that regrow. Mines arm after 1 s, kill anything in 2 cells, you too.']
-      .forEach((t, i) => HowTo.note(c, t, x, y + 116 + i * 17));
-    if (RY.RenderLumen) {
-      const o = { T: R.fx.time, ang: -0.3, bank: 0, spd: 0, body: 1, wing: 1, rib: 1, core: 1, alpha: 1, charge: 0, fire: 0 };
-      c.save(); c.translate(x + w - 22, y + 62); c.scale(0.5, 0.5); RY.RenderLumen.drawRibbons(c, o); RY.RenderLumen.drawBird(c, 0, 0, o); c.restore();
-    }
-    return 160;
-  } });
-  if (RY.Wyrm && RY.Wyrm.howto) HowTo.register({ id: 'wyrm', title: "Director's Cut: Wyrm", order: 35, draw(c, x, y) {
-    const h = RY.Wyrm.howto, keyed = h.lines.filter((l) => l[0]), notes = h.lines.filter((l) => !l[0]), ny = y + 36 + keyed.length * 19 + 6;
-    HowTo.heading(c, h.title, x, y);
-    keyed.forEach(lineOf(x, y));
-    notes.forEach((l, i) => HowTo.note(c, l[1], x, ny + i * 17));
-    return ny - y + notes.length * 17 + 8;
   } });
   HowTo.register({ id: 'coop', title: 'Co-op Online', order: 40, draw(c, x, y) {
     HowTo.heading(c, 'CO-OP ONLINE', x, y);
