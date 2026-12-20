@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ctx = vm.createContext({ console, Math });
-for (const f of ['config', 'levels', 'ai', 'sim', 'lumen', 'wyrm']) {
+for (const f of ['config', 'levels', 'levels2', 'ai', 'sim', 'enemies2', 'lumen', 'wyrm']) {
   vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
 }
 const RY = ctx.RY, S = RY.Sim, WY = RY.WY, DC = RY.DC, W = RY.Wyrm, TT = RY.CFG.TILE;
@@ -470,7 +470,7 @@ for (let i = 0; i < RY.LEVELS.length; i++) {
   console.log(`${label} ${RY.LEVELS[i].name.padEnd(22)} status=${sim.status.padEnd(4)} tick=${String(sim.tick).padStart(4)} left=${left} loops=${loops} dives=${dives} erupts=${erupts} spits=${spits} whips=${whips} holes=${holes} crushes=${crush} collapses=${collapses} offFloor=${bad} ${Date.now() - t0}ms ${failures === before ? 'ok' : 'FAIL'}`);
 }
 console.log(`Wyrm scripted player cleared ${cleared} / ${RY.LEVELS.length}` + (notCleared.length ? `; not cleared: ${notCleared.join(', ')}` : ''));
-ok(cleared >= 20, `scripted Wyrm player cleared only ${cleared} / 24`);
+ok(cleared >= Math.floor(RY.LEVELS.length * 20 / 24), `scripted Wyrm player cleared only ${cleared} / ${RY.LEVELS.length}`);
 
 console.log('== Wyrm: full 90 s stress, enemies respawned so every mission runs to the end ==');
 {
@@ -503,7 +503,7 @@ console.log('== Wyrm: full 90 s stress, enemies respawned so every mission runs 
     } catch (e) { fail(`stress M${i + 1} exception: ${e.stack || e}`); }
   }
   ok(bad === 0, `stress: Wyrm head off free floor on ${bad} steps`);
-  say(`stress: 24 missions x 90 s (${ticks} ticks), no exceptions or NaN, ${respawns} enemies respawned, ${loops} loops, ${collapses} collapses, head off-floor steps ${bad}`);
+  say(`stress: ${RY.LEVELS.length} missions x 90 s (${ticks} ticks), no exceptions or NaN, ${respawns} enemies respawned, ${loops} loops, ${collapses} collapses, head off-floor steps ${bad}`);
 }
 
 console.log(failures ? `\nWYRM FAILED (${failures} failures of ${checks} checks)` : `\nWYRM PASSED (${checks} checks)`);

@@ -7,7 +7,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 // virtual clock for timers used by the session layer (link close after 'bye')
 const vt = { now: 0, timers: [] };
 const ctx = vm.createContext({ console, Math, JSON, Date, setTimeout: (fn, ms) => { vt.timers.push({ at: vt.now + (ms || 0), fn }); return vt.timers.length; } });
-for (const f of ['config', 'levels', 'ai', 'sim', 'net', 'coop']) vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
+for (const f of ['config', 'levels', 'levels2', 'ai', 'sim', 'enemies2', 'net', 'coop']) vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
 const RY = ctx.RY, S = RY.Sim, C = RY.CFG, N = RY.Net, CN = RY.CoopNet, CELL = C.CELL;
 let failures = 0;
 const ok = (c, m) => { if (!c) { failures++; console.log('  FAIL: ' + m); } return !!c; };
@@ -35,7 +35,7 @@ console.log('== P2 spawn on all missions ==');
     if (!good) bad++;
     const k = `${cx - P.cx},${cy - P.cy}`; offs[k] = (offs[k] || 0) + 1;
   }
-  console.log(`24 missions checked, bad=${bad}; offsets from P1 spawn: ${JSON.stringify(offs)}`);
+  console.log(`${RY.LEVELS.length} missions checked, bad=${bad}; offsets from P1 spawn: ${JSON.stringify(offs)}`);
 }
 
 function arena(players) {
@@ -143,7 +143,7 @@ function session(o) {
   const rng = S.mulberry32(o.seed || 1);
   const lb = N.loopback({ latency: o.latency ?? 80, jitter: o.jitter ?? 30, loss: o.loss ?? 0.05, rng });
   vt.now = 0; vt.timers = [];
-  const host = new CN.Host(lb.a, { code: 'TESTCD', best: 24, seed: 100, log: true });
+  const host = new CN.Host(lb.a, { code: 'TESTCD', best: RY.LEVELS.length, seed: 100, log: true });
   const guest = new CN.Guest(lb.b, { log: true });
   const st = { tH: 0, tG: 5.3, dtH: 1000 / 60, dtG: (1000 / 60) * (o.drift || 1.004), hist: new Map(), errs: [], over: 0, samples: 0, presence: 0, nan: 0, ownConv: [], ownMove: [], hostGrids: new Map(), guestGrids: new Map(), exceptions: 0, rtts: [] };
   const go = guest.onMission.bind(guest);
@@ -254,9 +254,9 @@ console.log('== netcode e2e: 80 ms latency, 30 ms jitter, 5% loss on the unrelia
   ses.hs = {}; ses.gs = { k: 0, rng: S.mulberry32(5), dir: [0, 0], still: 0 };
   run(ses, 1500, () => guest.version === CN.VERSION);
   ok(guest.version === CN.VERSION && guest.code === 'TESTCD', 'hello not exchanged');
-  host.choose(30);
+  host.choose(RY.LEVELS.length + 6);
   run(ses, 500);
-  ok(host.sel === 23 && guest.hostSel === 23, `lobby selection not mirrored (${host.sel}/${guest.hostSel})`);
+  ok(host.sel === RY.LEVELS.length - 1 && guest.hostSel === RY.LEVELS.length - 1, `lobby selection not mirrored (${host.sel}/${guest.hostSel})`);
   host.choose(0);
   run(ses, 400);
   host.invulnerable = true;

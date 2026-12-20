@@ -7,7 +7,7 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 
-  R.reset = function () { fx.parts.length = 0; fx.decals.length = 0; fx.marks.length = 0; fx.ghosts.length = 0; fx.shake = 0; fx.flash = 0; fx.last = {}; if (RY.RenderLumen) RY.RenderLumen.reset(); if (RY.RenderWyrm) RY.RenderWyrm.reset(); };
+  R.reset = function () { fx.parts.length = 0; fx.decals.length = 0; fx.marks.length = 0; fx.ghosts.length = 0; fx.shake = 0; fx.flash = 0; fx.last = {}; if (RY.RenderLumen) RY.RenderLumen.reset(); if (RY.RenderWyrm) RY.RenderWyrm.reset(); if (RY.RenderE2) RY.RenderE2.reset(); };
 
   function rr(ctx, x, y, w, h, r) {
     ctx.beginPath();
@@ -179,7 +179,7 @@
           break;
         case 'pipLost': spark(e.x, e.y, 14, '#53f0d8', 4, 16); ring(e.x, e.y, 50, '83,240,216', 14); fx.shake = Math.max(fx.shake, 6); fx.flash = Math.max(fx.flash, 0.18); break;
         case 'pipGain': spark(e.x, e.y, 8, '#53f0d8', 2.4, 16); break;
-        default: if (e.type.startsWith('exp') && RY.RenderExp) RY.RenderExp.consume(e, sim); else { if (RY.RenderLumen) RY.RenderLumen.consume(e, sim); if (RY.RenderWyrm) RY.RenderWyrm.consume(e, sim); } break;
+        default: if (e.type.startsWith('exp') && RY.RenderExp) RY.RenderExp.consume(e, sim); else { if (RY.RenderLumen) RY.RenderLumen.consume(e, sim); if (RY.RenderWyrm) RY.RenderWyrm.consume(e, sim); if (RY.RenderE2 && e.type.startsWith('e2')) RY.RenderE2.consume(e, sim); } break;
       }
     }
   };
@@ -233,10 +233,12 @@
     for (const s of sim.shells) if (fx.time % 2 === 0) fx.parts.push({ kind: 'smoke', x: s.x - s.vx * 0.5, y: s.y - s.vy * 0.5, vx: 0, vy: 0, life: 20, max: 20, size: 3, drag: 1, thin: true });
     if (RY.RenderLumen) RY.RenderLumen.update(sim);
     if (RY.RenderWyrm) RY.RenderWyrm.update(sim);
+    if (RY.RenderE2) RY.RenderE2.update(sim);
     if (sim.exp && RY.RenderExp) RY.RenderExp.update(sim);
   };
 
-  function drawTank(ctx, t) {
+  function drawTank(ctx, t) { if (RY.RenderE2 && RY.RenderE2.owns(t)) RY.RenderE2.draw(ctx, t, drawTank0); else drawTank0(ctx, t); }
+  function drawTank0(ctx, t) {
     const d = t.def, r = t.r, L = r * 1.9, col = d.color, dark = d.dark;
     ctx.fillStyle = RY.PALETTE.shadow;
     ctx.beginPath(); ctx.ellipse(t.x + 4, t.y + 6, r * 1.3, r * 1.05, t.hull, 0, TAU); ctx.fill();
@@ -330,7 +332,7 @@
       }
     }
   }
-  R.drawTank = drawTank;
+  R.drawTank = drawTank; R.drawTankBase = drawTank0;
 
   // ---------- Colossus ----------
   const K = { coral: '#f26b3a', coralD: '#b8431d', coralL: '#f9a07a', cream: '#f3e8c9', creamD: '#cdbf96', ink: '#141b2b', teal: '#53f0d8', tealD: '#1d6f6a', gold: '#ffe08a' };
@@ -681,6 +683,7 @@
       ctx.strokeStyle = '#e6b8ff'; ctx.beginPath(); ctx.arc(m.tx, m.ty, C.MORTAR_BLAST * k, 0, TAU); ctx.stroke();
     }
     for (const m of sim.mines) drawMine(ctx, m);
+    if (RY.RenderE2) RY.RenderE2.drawFloor(ctx, sim);
     drawWalls(ctx, sim, D);
     if (sim.exp && RY.RenderExp) RY.RenderExp.drawWalls(ctx, sim);
     for (const g of fx.ghosts) {
@@ -695,8 +698,10 @@
       if (t === sim.player && t.xf > 0) { pl = t; continue; }
       if (t.rise < 1) RY.SurvivalArt.drawRising(ctx, t, drawTank); else drawTank(ctx, t);
     }
+    if (RY.RenderE2) RY.RenderE2.drawClones(ctx, sim);
 
     for (const s of sim.shells) {
+      if (s.k2 && RY.RenderE2 && RY.RenderE2.drawShell(ctx, s)) continue;
       ctx.fillStyle = 'rgba(8,12,24,0.35)'; ctx.beginPath(); ctx.arc(s.x + 2, s.y + 4, 3.2, 0, TAU); ctx.fill();
       ctx.fillStyle = s.team === 'p' ? '#fff3d6' : '#ffb27a'; ctx.beginPath(); ctx.arc(s.x, s.y, 3.4, 0, TAU); ctx.fill();
       ctx.strokeStyle = '#2a2f3d'; ctx.lineWidth = 1; ctx.stroke();
@@ -712,6 +717,7 @@
       ctx.strokeStyle = '#58305f'; ctx.lineWidth = 1.5; ctx.stroke();
     }
 
+    if (RY.RenderE2) RY.RenderE2.drawAbove(ctx, sim);
     if (RY.RenderLumen) RY.RenderLumen.drawAbove(ctx, sim);
     if (RY.RenderWyrm) RY.RenderWyrm.drawAbove(ctx, sim);
     if (sim.sv) RY.SurvivalUI.drawAbove(ctx, sim);
