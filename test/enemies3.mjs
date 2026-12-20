@@ -515,6 +515,9 @@ say('== campaign ==');
     let same = 0;
     for (let i = 0; i < 29; i++) if (JSON.stringify(OLD.parseLevel(i)) === JSON.stringify(RY.parseLevel(i)) && JSON.stringify(OLD.LEVELS[i]) === JSON.stringify(RY.LEVELS[i])) same++;
     ok(same === 29, `missions 1-29 unchanged (${same}/29)`);
+    const stk = (R, i) => JSON.stringify(R.parseLevel(i).enemies.filter((e) => e.stk).map((e) => [e.cx, e.cy, e.stk, e.level || 1]).sort());
+    const moved = RY.LEVELS.map((_, i) => i).filter((i) => stk(OLD, i) !== stk(RY, i));
+    ok(!moved.length, 'every sticker placement is where main has it: ' + moved.map((i) => i + 1).join(','));
   }
   const intro = {}, changed = [];
   for (let i = 0; i < RY.LEVELS.length; i++) {
