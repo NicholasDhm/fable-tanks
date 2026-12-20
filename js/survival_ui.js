@@ -254,7 +254,7 @@
   }
 
   function drawSelect(ctx) {
-    header(ctx, 'SURVIVAL', 'Endless waves. One life. Choose an arena.');
+    header(ctx, 'SURVIVAL  -  endless waves, one life, choose an arena');
     const rs = rects();
     for (const r of rs) {
       if (r.id === 'back') { button(ctx, r, 'Back'); continue; }
@@ -381,8 +381,8 @@
     ctx.fillStyle = P.paperDark; ctx.fillRect(0, y + 4, LW, h);
     ctx.fillStyle = P.paper; ctx.fillRect(0, y, LW, h);
     ctx.fillStyle = col; ctx.fillRect(0, y, LW, 6); ctx.fillRect(0, y + h - 6, LW, 6);
-    T(ctx, text, LW / 2, y + h / 2 + 18, { size: 60, align: 'center', color: P.ink, shadow: col, sd: 3 });
-    if (sub) T(ctx, sub, LW / 2, y + h - 18, { size: 16, align: 'center', color: dim });
+    T(ctx, text, LW / 2, y + h / 2 + 12, { size: 60, align: 'center', color: P.ink, shadow: col, sd: 3 });
+    if (sub) T(ctx, sub, LW / 2, y + h - 15, { size: 16, align: 'center', color: dim });
     ctx.restore();
   }
 
@@ -500,8 +500,8 @@
       const H = RY.HowTo;
       H.heading(c, 'SURVIVAL  -  endless waves, one life', x, y);
       [['Arenas', 'four, with a top 5 each'], ['Portals', 'torn paper; enemies climb out'], ['Scraps', 'drive over them to score'], ['Combo', 'quick kills raise the multiplier'], ['Cards', 'pick 1 of 3 after each wave (1/2/3)']].forEach((l, i) => H.line(c, l[0], l[1], x, y + 36 + i * 19));
-      H.note(c, 'BANK SHOT (ricochet kill) and MINED (mine kill) pay a bonus. Flawless waves pay more.', x, y + 144);
-      H.note(c, 'Breakable walls regrow every 3rd wave. Mines and shells clear between waves.', x, y + 161);
+      H.note(c, 'BANK SHOT (ricochet kill) and MINED (mine kill) pay a bonus.', x, y + 144);
+      H.note(c, 'Flawless waves pay more. Breakable walls regrow every 3rd wave.', x, y + 161);
       ART().icon(c, 'shield', x + w - 30, y + 60, 44);
       return 176;
     }
