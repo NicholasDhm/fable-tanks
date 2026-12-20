@@ -12,7 +12,7 @@ const ctx = vm.createContext({
   localStorage: { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) },
   setTimeout: (fn, ms) => { vt.timers.push({ at: vt.now + (ms || 0), fn }); return vt.timers.length; }
 });
-for (const f of ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'stickers', 'enemies2', 'fable', 'form_colossus', 'lumen', 'wyrm', 'behemoth', 'dragon', 'form_lumen', 'form_wyrm', 'form_behemoth', 'form_dragon', 'survival', 'exp_mods', 'rooms', 'hazards', 'expedition', 'net', 'coop']) {
+for (const f of ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'stickers', 'enemies2', 'fable', 'enemies3', 'form_colossus', 'lumen', 'wyrm', 'behemoth', 'dragon', 'form_lumen', 'form_wyrm', 'form_behemoth', 'form_dragon', 'survival', 'exp_mods', 'rooms', 'hazards', 'expedition', 'net', 'coop']) {
   vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
 }
 const RY = ctx.RY, S = RY.Sim, X = S.x, ST = RY.Stickers, K = RY.STICKERS, C = RY.CFG, CELL = C.CELL, TT = C.TILE, V = RY.Survival, N = RY.Net, CN = RY.CoopNet;
@@ -265,7 +265,9 @@ section('missions: 1-30 unchanged, 31-50 ramp');
   ok(sig.length === 50, '50 missions');
   // fingerprint of the maps and the enemy list, taken before stickers existed
   const BASE = [4139663142, 2024564832, 668738505, 2266362740, 928314940, 1991448682, 3522901989, 820423743, 3753808334, 105039380, 3958921986, 1083822396, 1404930043, 1137170099, 3453039490, 2668344455, 2517005551, 941706432, 3053403250, 3233063233, 454435285, 3847096364, 595116069, 2645212417, 3169916438, 2956733399, 3528201594, 646925364, 3195399980, 3099118088, 2757825147, 538698132, 2233443377, 186681179, 1641386778, 512500932, 2189208025, 2985022820, 2310098123, 3425399496, 452196093, 716945701, 412641256, 3702186651, 2187508849, 3154545127, 3117903245, 567145192, 779793299, 1250972635];
-  ok(sig.every((v, i) => v === BASE[i]), 'every mission map and enemy list is exactly as before stickers: ' + sig.map((v, i) => (v === BASE[i] ? '' : i + 1)).filter(Boolean).join(','));
+  // missions where enemies3.js swapped in its five types are checked there (sticker cells unchanged) instead
+  const E3T = new Set(RY.Enemies3 ? RY.Enemies3.TYPES : []), skip = (i) => RY.parseLevel(i).enemies.some((e) => E3T.has(e.type));
+  ok(sig.every((v, i) => v === BASE[i] || skip(i)), 'every mission map and enemy list is exactly as before stickers: ' + sig.map((v, i) => (v === BASE[i] || skip(i) ? '' : i + 1)).filter(Boolean).join(','));
   const none = [];
   for (let i = 0; i < 30; i++) {
     const p = RY.parseLevel(i), sim = S.create(i, { seed: 1 });
@@ -358,7 +360,7 @@ section('Survival: waves 1-11 unchanged, later waves roll deterministically');
 
 section('co-op: sticker state rides the snapshot');
 {
-  ok(CN.VERSION === 6, 'protocol version bumped to 6: ' + CN.VERSION);
+  ok(CN.VERSION === 7, 'protocol version 7: ' + CN.VERSION);
   const sim = arena();
   const a = foe(sim, 'twin', 300, 200, 'armoured'), b = foe(sim, 'twin', 400, 200, 'bubble'), c = foe(sim, 'twin', 500, 200, 'volatile'), d = foe(sim, 'twin', 600, 200), e = foe(sim, 'twin', 700, 200, 'rapid');
   e.rise = 0.4;

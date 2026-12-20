@@ -478,7 +478,7 @@
   }
 
   // ---------- co-op snapshot helpers ----------
-  const SK = ['echo', 'rocket', 'bullet', 'missile'];
+  const SK = ['echo', 'rocket', 'bullet', 'missile', 'needle'];
   function shellOut(s) { return [SK.indexOf(s.kind) + 1, (s.hard ? 1 : 0) | (s.ill ? 2 : 0), s.bounces || 0]; }
   function shellIn(a) {
     const o = { kind: a[0] ? SK[a[0] - 1] : 'basic', bounces: a[2], hard: !!(a[1] & 1), ill: !!(a[1] & 2) };

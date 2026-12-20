@@ -159,9 +159,9 @@
   function separateTanks(sim) {
     const ts = sim.tanks;
     for (let i = 0; i < ts.length; i++) {
-      const a = ts[i]; if (!a.alive || (a === sim.player && untouchable(a))) continue;
+      const a = ts[i]; if (!a.alive || a.under || (a === sim.player && untouchable(a))) continue;
       for (let j = i + 1; j < ts.length; j++) {
-        const b = ts[j]; if (!b.alive || (b === sim.player && untouchable(b))) continue;
+        const b = ts[j]; if (!b.alive || b.under || (b === sim.player && untouchable(b))) continue;
         let dx = b.x - a.x, dy = b.y - a.y;
         const min = a.r + b.r, d2 = dx * dx + dy * dy;
         if (d2 >= min * min) continue;
@@ -251,6 +251,7 @@
 
   function damageTank(sim, t, dmg, src) {
     if (!t.alive || t.iframes > 0) return;
+    if (t.under && !RY.Enemies3.reachUnder(sim, t)) return;
     if (t.team === 'p') {
       if (sim.invulnerable || untouchable(t) || busy(t)) return;
       if (sim.sv && RY.Survival.absorb(sim, t)) return;
@@ -269,9 +270,9 @@
       return;
     }
     t.alive = false;
-    if (t.team === 'e') sim.kills[t.type] = (sim.kills[t.type] || 0) + 1;
-    sim.events.push({ type: 'tankDestroyed', id: t.id, tankType: t.type, team: t.team, x: t.x, y: t.y, boss: !!t.def.boss, color: t.def.color, by: sim.cause || 0 });
-    if (sim.sv && t.team === 'e') RY.Survival.onKill(sim, t);
+    if (t.team === 'e' && !t.glued) sim.kills[t.type] = (sim.kills[t.type] || 0) + 1;
+    sim.events.push({ type: 'tankDestroyed', id: t.id, tankType: t.type, team: t.team, x: t.x, y: t.y, boss: !!t.def.boss, color: t.def.color, by: sim.cause || 0, again: !!t.glued });
+    if (sim.sv && t.team === 'e' && !t.glued) RY.Survival.onKill(sim, t);
     if (t.def.splits) spawnMites(sim, t);
     if (t.e2) RY.Enemies2.onDeath(sim, t);
     if (t.stk) RY.Stickers.onDeath(sim, t);
@@ -320,6 +321,7 @@
       for (let i = 0; i < n && s.alive; i++) {
         const nx = s.x + s.vx * fk / n, ny = s.y + s.vy * fk / n;
         if (solidPx(sim, nx, ny)) {
+          if (sim.e3 && sim.e3.blocks.length && RY.Enemies3.shellWall(sim, s, nx, ny)) break;
           if (sim.exp && RY.Expedition.shellWall(sim, s, nx, ny)) break;
           if (s.ric <= 0) { s.alive = false; sim.events.push({ type: 'shellDie', x: s.x, y: s.y }); if (s.burst) RY.Survival.burst(sim, s); if (s.k2) RY.Enemies2.shellEnd(sim, s); break; }
           const sx = solidPx(sim, nx, s.y), sy = solidPx(sim, s.x, ny);
@@ -330,7 +332,7 @@
         }
         s.x = nx; s.y = ny;
         for (const t of sim.tanks) {
-          if (!t.alive || (t === sim.player && (untouchable(t) || s.noSelf))) continue;
+          if (!t.alive || t.under || (t === sim.player && (untouchable(t) || s.noSelf))) continue;
           if (t.id === s.owner && s.age < 8 && s.bounces === 0) continue;
           if (s.skip && s.skip.has(t.id)) continue;
           const dx = s.x - t.x, dy = s.y - t.y, rr = t.r + (s.rad || 3);
@@ -406,7 +408,7 @@
         sim.events.push({ type: 'mineBeep', x: m.x, y: m.y, urgency: 1 - rem / M.fuse });
       }
       for (const t of sim.tanks) {
-        if (t.alive && t.team !== m.team && !(t === sim.player && untouchable(t)) && Math.hypot(t.x - m.x, t.y - m.y) < M.trigger) { detonateMine(sim, m); break; }
+        if (t.alive && t.team !== m.team && !t.under && !(t === sim.player && untouchable(t)) && Math.hypot(t.x - m.x, t.y - m.y) < M.trigger) { detonateMine(sim, m); break; }
       }
     }
     sim.mines = sim.mines.filter((m) => m.alive);
@@ -538,7 +540,7 @@
       const x = p.x + ux * d, y = p.y + uy * d;
       if (pts.length && pts.some((pt) => RY.ExpMods.ptDist(pt, x, y) < 4)) { len = d; hit = 'boss'; break; }
       if (solidPx(sim, x, y)) { len = d; hit = 'wall'; break; }
-      for (const t of sim.tanks) if (t.alive && t.team === 'e' && Math.hypot(t.x - x, t.y - y) < t.r) { tank = t; break; }
+      for (const t of sim.tanks) if (t.alive && t.team === 'e' && !t.under && Math.hypot(t.x - x, t.y - y) < t.r) { tank = t; break; }
       if (tank) { len = d; hit = 'tank'; break; }
     }
     p.cdGrap = G.cd;
@@ -577,7 +579,7 @@
     p.vx = d > 1e-6 ? (dx / d) * move : 0; p.vy = d > 1e-6 ? (dy / d) * move : 0;
     p.z = 14;
     for (const t of sim.tanks) {
-      if (t.alive && t.team === 'e' && Math.hypot(t.x - p.x, t.y - p.y) < p.r + t.r + 6) crush(sim, t);
+      if (t.alive && t.team === 'e' && !t.under && Math.hypot(t.x - p.x, t.y - p.y) < p.r + t.r + 6) crush(sim, t);
     }
     if (d - move > stop + 0.5 && g.reelT < 90) return;
     p.grap = null; p.z = 0; p.vx = p.vy = 0;
@@ -699,7 +701,7 @@
       if (p.alive) { const dd = Math.hypot(p.x - x, p.y - y); if (dd < closest) closest = dd; }
       for (let i = 0; i < ts.length; i++) {
         const t = ts[i];
-        if (!t.alive || (t === shooter && b === 0 && len < 40)) continue;
+        if (!t.alive || t.under || (t === shooter && b === 0 && len < 40)) continue;
         const ex = x - t.x, ey = y - t.y, rr = t.r + 3;
         if (ex * ex + ey * ey >= rr * rr) continue;
         if (t.def.shield && b === 0 && shieldCovers(t, x, y)) return { hit: null, deflect: true, bounces: b, closest, len };

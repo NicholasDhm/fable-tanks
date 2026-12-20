@@ -149,6 +149,24 @@
     quartermaster: def({ name: 'Quartermaster', color: '#6a7435', dark: '#3c4219', r: 15, speed: 1.1, turn: 0.05, shellSpeed: 4.0, ric: 1, cooldown: 110, maxShells: 2, maxMines: 3, aimErr: 0.07, lead: 0.3, dodge: 0.3, move: 'chase', keep: 230, e2: true, tier: 5 }),
     fable: def({ name: 'Fable Tank', color: '#efdcae', dark: '#2e2a3a', speed: 1.6, turn: 0.06, shellSpeed: 3.8, ric: 1, cooldown: 100, maxShells: 2, aimErr: 0.03, lead: 0.6, move: 'chase', keep: 230, bank: true, scan: 20, e2: true, tier: 6 })
   });
+  // ---------- Enemies 3: five more hostiles (ticks at 60/s, px; arrays are per level 1-3) ----------
+  RY.E3 = {
+    // aim: share of the angle error closed per tick, capped at `turn` rad/tick; lead: share of the full lead it aims with
+    NEEDLE: { charge: [90, 72, 72], ease: 0.08, turn: 0.02, lead: 0.7, keep: [300, 560], losEvery: 3, bankEvery: 6, bankScan: 40, retry: 30, reloc: 180, spots: 14, flash: 8, rad: 2.6, reach: 1200 },
+    BINDER: { revives: [1, 2, 2], channel: [120, 120, 80], reach: 38, wreck: 720, cover: 16, hide: 30 },
+    MASON: { cd: [300, 300, 200], life: 480, hits: [1, 1, 2], cells: [1, 2, 2], cap: 3, every: 15, first: 90 },
+    MOLE: { dig: 1.9, down: [150, 240, 150], tele: 42, up: 180, sink: 24, ring: [[130, 190], [90, 130], [130, 190]], volleys: 2, first: 10, gap: 32, fan: [1, 1, 3], spread: 0.24, stuck: 420, repick: 45 },
+    TWINE: { len: [210, 270, 270], sweep: 100, pass: 200, warn: 46, pad: 1.5, hitCd: 40, cut: [0, 0, 1], losEvery: 3, rage: { speed: 1.6, reload: 0.4, shells: 2, keep: 120 } }
+  };
+  Object.assign(RY.CFG.LEGEND, { N: 'needle', Y: 'binder', '%': 'mason', U: 'mole', '&': 'twine' });
+  Object.assign(RY.CFG.DANGER, { needle: 1.0, binder: 0.6, mason: 0.8, mole: 0.9, twine: 0.9 });
+  Object.assign(RY.TANKS, {
+    needle: def({ name: 'Needle', color: '#9b2a48', dark: '#4d0f22', speed: 1.3, turn: 0.06, shellSpeed: 11, ric: 0, cooldown: 240, maxShells: 1, aimErr: 0, dodge: 0.2, move: 'needle', fireKind: 'needle', e2: true, tier: 6 }),
+    binder: def({ name: 'Binder', color: '#86d9bf', dark: '#2c7462', speed: 1.55, turn: 0.06, shellSpeed: 0, ric: 0, cooldown: 600, maxShells: 0, aimErr: 0, dodge: 0.35, move: 'binder', fireKind: 'none', e2: true, tier: 5 }),
+    mason: def({ name: 'Mason', color: '#b3a48f', dark: '#5e4f3b', r: 15, speed: 1.0, turn: 0.045, shellSpeed: 3.2, ric: 1, cooldown: 140, maxShells: 2, aimErr: 0.06, lead: 0.2, dodge: 0.2, move: 'chase', keep: 260, e2: true, tier: 5 }),
+    mole: def({ name: 'Mole', color: '#6a5f6e', dark: '#2f2833', speed: 1.1, turn: 0.2, shellSpeed: 3.4, ric: 1, cooldown: 180, maxShells: 3, aimErr: 0.05, move: 'mole', e2: true, tier: 5 }),
+    twine: def({ name: 'Twine', color: '#9a7cf2', dark: '#46309a', r: 11, speed: 1.5, turn: 0.06, shellSpeed: 3.4, ric: 1, cooldown: 170, maxShells: 1, aimErr: 0.07, lead: 0.2, dodge: 0.15, move: 'chase', keep: 200, e2: true, tier: 5 })
+  });
   RY.DISTRICTS.push(
     { name: 'Lantern Quarter', floor: '#3a2a3e', floor2: '#413046', line: 'rgba(255,200,170,0.07)', wall: '#e2cfae', wallTop: '#f8ead0', wallSide: '#bda47e', brk: '#e5705a', brkTop: '#f4937c', brkSide: '#a8432f' },
     { name: 'Tape Reservoir', floor: '#1d3b3a', floor2: '#22443f', line: 'rgba(170,240,210,0.075)', wall: '#d8d6b2', wallTop: '#f0eed2', wallSide: '#b0ad84', brk: '#e27a5a', brkTop: '#f49a7a', brkSide: '#a24a30' },

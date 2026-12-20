@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const mem = new Map();
 const ctx = vm.createContext({ console, Math, localStorage: { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) } });
-for (const f of ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'stickers', 'enemies2', 'fable', 'form_colossus', 'lumen', 'form_lumen', 'wyrm', 'form_wyrm', 'behemoth', 'form_behemoth', 'survival', 'exp_mods', 'rooms', 'hazards', 'expedition']) {
+for (const f of ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'stickers', 'enemies2', 'fable', 'enemies3', 'form_colossus', 'lumen', 'form_lumen', 'wyrm', 'form_wyrm', 'behemoth', 'form_behemoth', 'survival', 'exp_mods', 'rooms', 'hazards', 'expedition']) {
   vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
 }
 const RY = ctx.RY, S = RY.Sim, E = RY.Expedition, HZ = RY.Hazards, LU = RY.LU, LC = LU.LANCE, DC = RY.DC, BH = RY.BH, B = RY.Behemoth;

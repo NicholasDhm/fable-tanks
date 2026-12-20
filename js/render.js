@@ -179,7 +179,7 @@
           break;
         case 'pipLost': spark(e.x, e.y, 14, '#53f0d8', 4, 16); ring(e.x, e.y, 50, '83,240,216', 14); fx.shake = Math.max(fx.shake, 6); fx.flash = Math.max(fx.flash, 0.18); break;
         case 'pipGain': spark(e.x, e.y, 8, '#53f0d8', 2.4, 16); break;
-        default: if (e.type.startsWith('exp') && RY.RenderExp) RY.RenderExp.consume(e, sim); else if (e.type.startsWith('e2') && RY.RenderE2) RY.RenderE2.consume(e, sim); else if (e.type.startsWith('stk')) RY.RenderStickers.consume(e); else RY.Forms.consume(e, sim); break;
+        default: if (e.type.startsWith('exp') && RY.RenderExp) RY.RenderExp.consume(e, sim); else if (e.type.startsWith('e2') && RY.RenderE2) RY.RenderE2.consume(e, sim); else if (e.type.startsWith('e3') && RY.RenderE3) RY.RenderE3.consume(e, sim); else if (e.type.startsWith('stk')) RY.RenderStickers.consume(e); else RY.Forms.consume(e, sim); break;
       }
     }
   };
@@ -223,7 +223,7 @@
       const l = fx.last[t.id];
       if (!l) { fx.last[t.id] = { x: t.x, y: t.y }; continue; }
       if (Math.hypot(t.x - l.x, t.y - l.y) > 6) {
-        if (!(t.xf > 0.5) && !RY.Forms.noMarks(t)) {
+        if (!(t.xf > 0.5) && !t.under && !RY.Forms.noMarks(t)) {
           const nx = -Math.sin(t.hull) * t.r * 0.78, ny = Math.cos(t.hull) * t.r * 0.78;
           fx.marks.push({ x: t.x + nx, y: t.y + ny, life: 420 }, { x: t.x - nx, y: t.y - ny, life: 420 });
           if (fx.marks.length > 320) fx.marks.splice(0, 2);

@@ -4,7 +4,7 @@
   const S = () => RY.Sim;
 
   // host sends a snapshot every SNAP ticks (30 Hz); the guest renders DELAY ticks (100 ms) behind the newest one
-  const SNAP = 2, IDLE_SNAP = 15, DELAY = 6, PING_MS = 1000, TIMEOUT_MS = 8000, STALE_MS = 500, VERSION = 6;
+  const SNAP = 2, IDLE_SNAP = 15, DELAY = 6, PING_MS = 1000, TIMEOUT_MS = 8000, STALE_MS = 500, VERSION = 7;
   const TYPES = Object.keys(RY.TANKS), P2T = TYPES.indexOf('player2');
   // tank types registered after this file (an expedition's boss tank) are appended, so indices already in use never move
   const syncTypes = () => { if (TYPES.length !== Object.keys(RY.TANKS).length) for (const k of Object.keys(RY.TANKS)) if (!TYPES.includes(k)) TYPES.push(k); };
@@ -34,8 +34,9 @@
     for (const l of sim.lobs || []) lb.push([Math.round(l.x), Math.round(l.y), Math.round(l.tx), Math.round(l.ty), Math.round(l.t), l.dur, l.bx != null ? Math.round(l.bx) : -1, l.bx != null ? Math.round(l.by) : -1, l.hop ? 1 : 0]);
     for (const m of sim.mines) mi.push([m.id, r1(m.x), r1(m.y), m.age]);
     for (const m of sim.mortars) mo.push([Math.round(m.x), Math.round(m.y), Math.round(m.tx), Math.round(m.ty), m.t, m.dur]);
-    const out = ['s', epoch, sim.tick, ack, STATUS.indexOf(sim.status), tk, sh, mi, mo, cl, lb];
-    if (extra) out.push(extra);
+    const out = ['s', epoch, sim.tick, ack, STATUS.indexOf(sim.status), tk, sh, mi, mo, cl, lb], e3 = RY.Enemies3 ? RY.Enemies3.snapOut(sim) : 0;
+    if (extra || e3) out.push(extra || 0);
+    if (e3) out.push(e3);
     return out;
   }
 
@@ -47,7 +48,7 @@
     const mortars = m[8].map((a) => ({ x: a[0], y: a[1], tx: a[2], ty: a[3], t: a[4], dur: a[5], alive: true }));
     const clones = (m[9] || []).map((a) => ({ id: a[0], owner: a[1], x: a[2] / 10, y: a[3] / 10, hull: a[4] / 100, turret: a[5] / 100, recoil: a[6] / 20 }));
     const lobs = (m[10] || []).map((a) => ({ x: a[0], y: a[1], tx: a[2], ty: a[3], t: a[4], dur: a[5], bx: a[6] >= 0 ? a[6] : null, by: a[6] >= 0 ? a[7] : null, hop: a[8] || 0, alive: true }));
-    return { epoch: m[1], tick: m[2], ack: m[3], status: STATUS[m[4]] || 'play', tanks, shells, mines, mortars, clones, lobs, x: m[11] || null };
+    return { epoch: m[1], tick: m[2], ack: m[3], status: STATUS[m[4]] || 'play', tanks, shells, mines, mortars, clones, lobs, x: m[11] || null, e3: m[12] || null };
   }
 
   // ---------- shared link plumbing: ping/pong, timeout, close ----------
@@ -158,7 +159,7 @@
       const ps = sim.players;
       for (const e of sim.events) {
         if (e.type === 'tankDestroyed' && e.team === 'e') {
-          this.kills[e.tankType] = (this.kills[e.tankType] || 0) + 1;
+          if (!e.again) this.kills[e.tankType] = (this.kills[e.tankType] || 0) + 1;
           const w = ps[0] && e.by === ps[0].id ? 0 : ps[1] && e.by === ps[1].id ? 1 : -1;
           if (w >= 0) { this.pk[w]++; this.mk[w]++; }
         }
@@ -399,6 +400,7 @@
       mir.clones = A.clones.map((c) => { const q = cA.get(c.id); return q ? { id: c.id, owner: c.owner, alive: true, r: 14, x: lerp(c.x, q.x, k), y: lerp(c.y, q.y, k), hull: lerpAng(c.hull, q.hull, k), turret: lerpAng(c.turret, q.turret, k), recoil: c.recoil, level: 1 } : Object.assign({ alive: true, r: 14, level: 1 }, c); });
       for (const c of mir.clones) { const o = this.tobj.get(c.owner); if (o) { c.level = o.level; c.type = o.type; c.def = o.def; c.team = 'e'; c.r = o.r; } }
       mir.lobs = A.lobs.map((m) => Object.assign({}, m, { t: Math.min(m.dur, m.t + dt) }));
+      if (RY.Enemies3 && (A.e3 || B.e3 || mir.e3)) RY.Enemies3.snapIn(mir, A.e3, B.e3, k, this.tobj);
       mir.players = [this.tobj.get(this.pids[0]), this.tobj.get(this.pids[1])].filter(Boolean);
       mir.player = this.tobj.get(own) || mir.player;
       if (this.kind !== 'campaign') this.modeBuild(A, B, k, rt);

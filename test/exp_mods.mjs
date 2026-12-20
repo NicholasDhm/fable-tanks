@@ -47,7 +47,7 @@ M.register({ id: 'zap', symbols: { u: 'wall' } });
 ok(throws(() => M.of({ id: 'clash', mods: ['ref', 'zap'], rooms: [] }), /both claim row symbol "u"/), 'two mods of one expedition claim the same symbol');
 ok(throws(() => M.of({ id: 'unknown', mods: ['nope'], rooms: [] }), /unknown mod/), 'unknown mod');
 ok(M.of(EXPS[ei()]).map((m) => m.id).join() === 'sliders,ref', `mods of ref: ${M.of(EXPS[ei()]).map((m) => m.id)}`);
-ok(CN.VERSION === 6, `protocol version ${CN.VERSION}`);
+ok(CN.VERSION === 7, `protocol version ${CN.VERSION}`);
 say('Rooms.add keeps order, ids, symbols and event prefixes are validated');
 
 // every hook of the mod and its boss, counted; the dispatch keeps calling m[hook] so wrapping after registration works
