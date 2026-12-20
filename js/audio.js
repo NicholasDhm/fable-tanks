@@ -6,7 +6,7 @@
   const layer = {};
   const last = {};
   let track = null, wantTrack = false, trackPending = false;
-  let mode = null, danger = 0, step = 0, nextTime = 0, powerOn = false, powerUntil = 0, lumenOn = false, lumenUntil = 0;
+  let mode = null, danger = 0, step = 0, nextTime = 0, powerOn = false, powerUntil = 0, lumenOn = false, lumenUntil = 0, wyrmOn = false, wyrmUntil = 0;
   try { muted = localStorage.getItem('ry_muted') === '1'; } catch (e) { /* file:// may block storage */ }
 
   const BPM = 124, STEP = 60 / BPM / 4;
@@ -76,7 +76,7 @@
       noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-      for (const n of ['kick', 'hat', 'snare', 'bass', 'chord', 'lead', 'counter', 'power', 'lumen']) {
+      for (const n of ['kick', 'hat', 'snare', 'bass', 'chord', 'lead', 'counter', 'power', 'lumen', 'wyrm']) {
         layer[n] = ctx.createGain(); layer[n].gain.value = 0; layer[n].connect(musicBus);
       }
       treadGain = ctx.createGain(); treadGain.gain.value = 0; treadGain.connect(sfxBus);
@@ -105,6 +105,7 @@
     else if (mode === 'title') t = { kick: 0, hat: 0.45, snare: 0, bass: 0.55, chord: 0, lead: 0.85, counter: 0.6, power: 0 };
     else t = { kick: 0, hat: 0, snare: 0, bass: 0, chord: 0, lead: 0, counter: 0, power: 0 };
     t.lumen = !track && mode === 'game' && lumenOn ? 1 : 0;
+    t.wyrm = !track && mode === 'game' && wyrmOn ? 1 : 0;
     for (const n in layer) layer[n].gain.setTargetAtTime(t[n], now(), n === 'power' ? 0.25 : n === 'lumen' ? 0.6 : 0.35);
   }
 
@@ -124,6 +125,12 @@
     if (on === lumenOn) return;
     lumenOn = on;
     if (ctx) { lumenUntil = now() + 3; applyLayers(); }
+  };
+  // extra stalking bass and woodblock layer while the Wyrm is formed (see audio_wyrm.js)
+  A.setWyrm = function (on) {
+    if (on === wyrmOn) return;
+    wyrmOn = on;
+    if (ctx) { wyrmUntil = now() + 2.5; applyLayers(); }
   };
   A.setDanger = function (d) {
     if (Math.abs(d - danger) < 0.02) return;
@@ -171,6 +178,7 @@
       if (i % 2 === 1) noise(layer.power, t, 0.03, 0.14, { type: 'highpass', freq: 8000 });
     }
     if (!title && (lumenOn || t < lumenUntil) && A.lumenStep) A.lumenStep(layer.lumen, ch, i, t);
+    if (!title && (wyrmOn || t < wyrmUntil) && A.wyrmStep) A.wyrmStep(layer.wyrm, ch, i, t);
     // counter-melody
     for (const [cs, ci, cl] of COUNTER) if (cs === i) tone(layer.counter, 'triangle', mtof(ch.stab[ci] + 12), t, cl * STEP, 0.16);
   }
@@ -280,7 +288,7 @@
         break;
       case 'pipLost': tone(B, 'triangle', 820, t, 0.2, 0.3, { slide: 220 }); noise(B, t, 0.12, 0.4, { freq: 2200, freqEnd: 300 }); break;
       case 'pipGain': tone(B, 'sine', 660, t, 0.08, 0.2); tone(B, 'sine', 990, t + 0.07, 0.14, 0.2); break;
-      default: if (A.lumenSfx && name.startsWith('lumen')) A.lumenSfx(name, o); break;
+      default: if (A.lumenSfx && name.startsWith('lumen')) A.lumenSfx(name, o); else if (A.wyrmSfx && name.startsWith('wyrm')) A.wyrmSfx(name, o); break;
     }
   };
 

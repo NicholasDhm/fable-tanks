@@ -703,7 +703,7 @@
       case 'dash': ctx.beginPath(); ctx.moveTo(-9, 5); ctx.lineTo(4, 0); ctx.lineTo(-9, -5); ctx.moveTo(-4, 0); ctx.lineTo(-10, 0); ctx.stroke(); ctx.beginPath(); ctx.arc(7, 0, 3, 0, TAU); ctx.fill(); break;
       case 'fold': ctx.beginPath(); ctx.arc(0, 0, 8, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, -5); ctx.lineTo(0, 0); ctx.lineTo(4, 2); ctx.stroke(); break;
       case 'star': ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = i * TAU / 8 - Math.PI / 2, r = i % 2 ? 3 : 9; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); ctx.stroke(); break;
-      default: break;
+      default: if (RY.RenderWyrm) RY.RenderWyrm.icon(ctx, name, c); break;
     }
   }
 
@@ -735,6 +735,7 @@
 
   function hud(ctx, p) {
     const W = COLS * CELL, slots = slotsFor(p), lum = p.form === 'lumen' && p.lxT >= LU.XF_DUR;
+    if (RY.RenderWyrm) RY.RenderWyrm.addSlot(slots, p);
     // energy gauge in the top bar, or the lockout countdown
     if (lum || (p.lock > 0 && p.form !== 'lumen') || p.lxT > 0) {
       const x = 814, y = 25, w = 98, k = clamp01(p.en / LU.EN_MAX);

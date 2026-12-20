@@ -158,13 +158,16 @@ key('Escape'); must(menu().page === 'main', 'Esc from missions');
   RY.HowTo.register({ id: 'dh2', title: 'Dummy 2', order: 46, draw(c, x, y) { RY.HowTo.heading(c, 'DUMMY TWO', x, y); return 300; } });
   pick('howto'); must(menu().page === 'howto', 'How to Play did not open with extra sections');
   must(RY.Main.rects().some((r) => r.id === 'next') && menu().hp === 0, 'no page arrows with 2 extra sections');
-  key('ArrowRight'); must(menu().hp === 1, 'Right did not turn the page'); key('ArrowRight'); must(menu().hp === 1, 'page ran past the last page');
-  clickRect('prev'); must(menu().hp === 0, 'prev arrow did not turn back'); clickRect('next'); must(menu().hp === 1, 'next arrow did not turn the page');
+  key('ArrowRight'); must(menu().hp === 1, 'Right did not turn the page');
+  for (let i = 0; i < 12; i++) key('ArrowRight');
+  const lastPg = menu().hp; key('ArrowRight'); must(menu().hp === lastPg, 'page ran past the last page');
+  clickRect('prev'); must(menu().hp === lastPg - 1, 'prev arrow did not turn back'); clickRect('next'); must(menu().hp === lastPg, 'next arrow did not turn the page');
   clickRect('back'); must(menu().page === 'main', 'Back from paged How to Play');
   for (const id of ['dx40', 'dx50', 'dx60', 'dx70']) RY.Menu.unregister(id);
   RY.HowTo.unregister('dh1'); RY.HowTo.unregister('dh2'); menu().sel = 'campaign'; run(3);
   must(ids().length === 6 && RY.Main.rects().length === 6, 'dummy menu items not removed');
-  pick('howto'); must(!RY.Main.rects().some((r) => r.id === 'next'), 'page arrows still shown after removing sections'); key('Escape'); menu().sel = 'campaign';
+  pick('howto'); for (let i = 0; i < 12; i++) key('ArrowRight');
+  must(menu().hp < lastPg, 'How to Play page count did not shrink after removing sections'); key('Escape'); menu().sel = 'campaign';
 }
 // Campaign mission 1 via mouse, then quit to menu from the pause overlay
 clickRect('campaign');

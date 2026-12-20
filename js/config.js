@@ -33,6 +33,18 @@
     STAR: { n: 8, cost: 30, cd: 240, blast: 30 }
   };
 
+  // the Wyrm (key H): ticks at 60/s, distances in px
+  RY.WY = {
+    XF_DUR: 72, XF_SLOW: 30, XF_RING: 52, XF_BACK: 3, XF_FROM: 30, SPEED: 1.2,
+    SEGS: 8, SP: 34, SEG_R: 11, HIT_IFRAMES: 24, REGROW: 180, LOCK: 360, IFRAMES: 90,
+    LOOP_MIN: 136, PASS: 60, CONTACT_BOSS: 30,
+    BURROW: { speed: 1.4, breath: 240, refill: 180, min: 40, redive: 30 },
+    ERUPT: { r: 72, dmg: 2 },
+    SPIT: { flight: 30, r: 52, life: 240, burn: 18, boss: 30, cd: 72, max: 3, height: 96 },
+    WHIP: { dur: 21, r: 120, cd: 180, fuse: 30, fling: 7 },
+    HOLE: { dur: 180, r: 100, cd: 480, swallow: 11, boss: 60 }
+  };
+
   RY.LW = RY.CFG.COLS * RY.CFG.CELL;
   RY.LH = RY.CFG.ROWS * RY.CFG.CELL + RY.CFG.HUD;
 

@@ -7,7 +7,7 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 
-  R.reset = function () { fx.parts.length = 0; fx.decals.length = 0; fx.marks.length = 0; fx.ghosts.length = 0; fx.shake = 0; fx.flash = 0; fx.last = {}; if (RY.RenderLumen) RY.RenderLumen.reset(); };
+  R.reset = function () { fx.parts.length = 0; fx.decals.length = 0; fx.marks.length = 0; fx.ghosts.length = 0; fx.shake = 0; fx.flash = 0; fx.last = {}; if (RY.RenderLumen) RY.RenderLumen.reset(); if (RY.RenderWyrm) RY.RenderWyrm.reset(); };
 
   function rr(ctx, x, y, w, h, r) {
     ctx.beginPath();
@@ -179,7 +179,7 @@
           break;
         case 'pipLost': spark(e.x, e.y, 14, '#53f0d8', 4, 16); ring(e.x, e.y, 50, '83,240,216', 14); fx.shake = Math.max(fx.shake, 6); fx.flash = Math.max(fx.flash, 0.18); break;
         case 'pipGain': spark(e.x, e.y, 8, '#53f0d8', 2.4, 16); break;
-        default: if (RY.RenderLumen) RY.RenderLumen.consume(e, sim); break;
+        default: if (RY.RenderLumen) RY.RenderLumen.consume(e, sim); if (RY.RenderWyrm) RY.RenderWyrm.consume(e, sim); break;
       }
     }
   };
@@ -222,7 +222,7 @@
       const l = fx.last[t.id];
       if (!l) { fx.last[t.id] = { x: t.x, y: t.y }; continue; }
       if (Math.hypot(t.x - l.x, t.y - l.y) > 6) {
-        if (!(t.xf > 0.5)) {
+        if (!(t.xf > 0.5) && !(RY.RenderWyrm && RY.RenderWyrm.owns(t))) {
           const nx = -Math.sin(t.hull) * t.r * 0.78, ny = Math.cos(t.hull) * t.r * 0.78;
           fx.marks.push({ x: t.x + nx, y: t.y + ny, life: 420 }, { x: t.x - nx, y: t.y - ny, life: 420 });
           if (fx.marks.length > 320) fx.marks.splice(0, 2);
@@ -232,6 +232,7 @@
     }
     for (const s of sim.shells) if (fx.time % 2 === 0) fx.parts.push({ kind: 'smoke', x: s.x - s.vx * 0.5, y: s.y - s.vy * 0.5, vx: 0, vy: 0, life: 20, max: 20, size: 3, drag: 1, thin: true });
     if (RY.RenderLumen) RY.RenderLumen.update(sim);
+    if (RY.RenderWyrm) RY.RenderWyrm.update(sim);
   };
 
   function drawTank(ctx, t) {
@@ -667,6 +668,7 @@
     for (const m of fx.marks) { ctx.globalAlpha = Math.min(1, m.life / 160); ctx.fillRect(m.x - 1.5, m.y - 1.5, 3, 3); }
     ctx.globalAlpha = 1;
     if (RY.RenderLumen) RY.RenderLumen.drawFloor(ctx, sim);
+    if (RY.RenderWyrm) RY.RenderWyrm.drawFloor(ctx, sim);
 
     for (const m of sim.mortars) {
       const k = m.t / m.dur;
@@ -681,10 +683,11 @@
       if (g.fold) { const k = 1 - g.life / g.max; drawGhost(ctx, g, 0.75 * (1 - k * k), 1 + k * 0.5, Math.max(0.06, 1 - k * 1.8)); }
       else drawGhost(ctx, g, 0.3 * (g.life / g.max), 1, 1);
     }
-    let pl = null, plL = null;
+    let pl = null, plL = null, plW = null;
     for (const t of sim.tanks) {
       if (!t.alive) continue;
       if (t === sim.player && RY.RenderLumen && RY.RenderLumen.owns(t)) { plL = t; continue; }
+      if (t === sim.player && RY.RenderWyrm && RY.RenderWyrm.owns(t)) { plW = t; continue; }
       if (t === sim.player && t.xf > 0) { pl = t; continue; }
       drawTank(ctx, t);
     }
@@ -696,6 +699,7 @@
     }
     if (pl) drawPlayerColossus(ctx, pl);
     if (plL) RY.RenderLumen.drawPlayer(ctx, plL, sim);
+    if (plW) RY.RenderWyrm.drawPlayer(ctx, plW, sim);
     drawGrapple(ctx, sim);
     for (const m of sim.mortars) {
       const k = m.t / m.dur, gx = m.x + (m.tx - m.x) * k, gy = m.y + (m.ty - m.y) * k, h = Math.sin(k * Math.PI) * 110;
@@ -705,6 +709,7 @@
     }
 
     if (RY.RenderLumen) RY.RenderLumen.drawAbove(ctx, sim);
+    if (RY.RenderWyrm) RY.RenderWyrm.drawAbove(ctx, sim);
     for (const p of fx.parts) {
       if (p.delay > 0 || p.kind === 'cb') continue;
       const a = Math.max(0, p.life / p.max);
@@ -800,6 +805,7 @@
   }
 
   R.drawCrosshair = function (ctx, p, mx, my) {
+    if (p && p.alive && RY.RenderWyrm && RY.RenderWyrm.reticle(ctx, p, mx, my)) return;
     if (p && p.alive && RY.RenderLumen && RY.RenderLumen.reticle(ctx, p, mx, my)) return;
     if (p && p.alive && p.xf >= 1) { drawReticle(ctx, p, mx, my); return; }
     ctx.save(); ctx.translate(0, HUD);
@@ -820,6 +826,7 @@
     ctx.fillStyle = K.coral; rr(ctx, 276, 12, 118, 24, 5); ctx.fill();
     ctx.fillStyle = K.cream; rr(ctx, 278, 14, 114, 20, 4); ctx.fill();
     R.text(ctx, "DIRECTOR'S CUT", 335, 29, { size: 12, align: 'center', color: K.coralD });
+    if (RY.RenderWyrm && RY.RenderWyrm.hud(ctx, p)) return;
     if (RY.RenderLumen && RY.RenderLumen.hud(ctx, p)) return;
     const col = p.xf >= 1, W = COLS * CELL;
     const slots = [
