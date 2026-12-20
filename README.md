@@ -243,7 +243,16 @@ A Director's Cut form is one `RY.Forms.register(def)` call in `js/form_<id>.js`,
 - `hud.slots(p)` returns the ability slots (`key, name, icon, on, cd 0..1, active?, cost?`); the selector draws the tabs and the slot row for any number of forms. `howto { title, lines: [[key, text]] }` becomes a How to Play section (an empty key makes a note line).
 - Everything is optional apart from `id` and `key`. Forms only exist in Director's Cut (also inside Expeditions started in it); Campaign, Survival and co-op never call them.
 
-### Carbon Copy Annex (`carbon`, hard)
+### Expedition 4: Inkwell Flats
+
+A night-shift ink works in the dark (`js/exp_inkwell.js`, `exp_inkwell_render.js`, `exp_inkwell_audio.js`; tests `test/exp_inkwell.mjs`, `test/boot_exp_inkwell.mjs`). Rooms: Night Shift, Blotting Hall, Tap Room (sealed), Press Line (Lance Gates, conveyors, barrels) and The Gloam.
+
+- **Darkness**: each player tank carries a lantern (116 px; Lumen 168). Shells glow, muzzle flashes light 58 px for 14 ticks and blasts light twice their radius for 40 ticks. Lantern posts (symbol `l`, a solid post) light up when a shell, blast or beam touches them and light 150 px for 900 ticks (540 in the boss room), with a ring that burns down. Hostiles in the dark are hidden apart from muzzle flashes and tread glints; walls and pits stay faintly visible. An enemy only fires at a player it can see: on lit ground with a clear line, within 84 px, or for 50 ticks after that player fires. Otherwise it goes to the last place it saw them (170 ticks) and then patrols slowly.
+- **Ink** (symbol `n`): grounded tanks drive at 0.55 speed, and leave prints and a mark that gives their position away to both sides for 180 ticks.
+- **The Gloam**, a deep-ink angler, with 6 / 6 / 8 HP across three barriers (transitions of 150 and 170 ticks). Barrier 1, the lure: a telegraphed lunge (an aim line, then a lock 26 ticks before it goes), and the lure bulb is open for 130 ticks after each lunge. Barrier 2, lights out: a shriek puts every post out and shrinks the lanterns to 54 px. It stalks in the shade and lashes tendrils (with a coil telegraph), and its eye only opens while it stands on lit ground. Barrier 3, the flood: telegraphed ink lanes (100 ticks of warning) slow tanks and speed up its tendril timing for anyone in them, ink blobs put posts out and blot lanterns, and the maw is open for 90 ticks after each attack. When it is beaten, the lights come back up post by post.
+- Co-op: the guest's view is masked from the same packed state (lanterns, posts, flares, marks, the flood).
+
+### Expedition 8: Carbon Copy Annex
 
 A copying office after hours: indigo carbon-paper floors, cream ruled form-paper walls. `js/exp_carbon.js` (rooms, the portal mod, the boss), `js/exp_carbon_render.js`, `js/exp_carbon_audio.js`; tests `test/exp_carbon.mjs`, `test/boot_exp_carbon.mjs`.
 
