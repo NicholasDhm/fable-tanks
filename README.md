@@ -122,7 +122,7 @@ Rules: the host is Player 1 (coral tank), the guest Player 2 (sky blue). Same co
 
 **Co-op Survival.** Both players fight the waves of the chosen arena. Waves are 40% bigger (`RY.COOP.SV_SCALE` in `config.js`, one number, applied to the wave budget and the concurrent-enemy cap). Scraps and combo are per player and credited to whoever got the kill; the team score (wave bonuses included) is the sum. Between waves each player picks one upgrade from their own offer of three; the next wave starts when both have picked, or after a 25 s countdown (`RY.COOP.CARD_T`) shown to both, and a player who did not pick gets nothing that wave. A player who is down returns at the start of the next wave; the run ends when both are down in the same wave. Results go to a separate co-op top 5 per arena (`ry_svco_<arena>`, entries `{score, wave, date, p: [P1 score, P2 score]}`), written by each side to its own browser; the solo boards are untouched.
 
-How it connects: the browsers talk directly (WebRTC data channels, STUN `stun.l.google.com:19302`, no relay server). To find each other with only the short code, both briefly use the free public PeerJS signalling server (`0.peerjs.com`); only the room code and WebRTC connection data are sent, and the signalling socket is closed once the direct connection is open. Some strict networks (corporate, some campus or mobile carriers, symmetric NAT) block direct connections; if "Connection failed" appears, try another network, such as a phone hotspot. The host runs the game; the guest sends its controls and draws the host's state about 100 ms behind, with its own tank predicted locally. State snapshots (30 Hz) use the unreliable channel; events, room changes, the shop and phase changes use the reliable one. Every mission, room and run carries an epoch, and snapshots from an earlier one are dropped. The protocol is version 5: a host and guest on different versions refuse each other with a message asking both to reload.
+How it connects: the browsers talk directly (WebRTC data channels, STUN `stun.l.google.com:19302`, no relay server). To find each other with only the short code, both briefly use the free public PeerJS signalling server (`0.peerjs.com`); only the room code and WebRTC connection data are sent, and the signalling socket is closed once the direct connection is open. Some strict networks (corporate, some campus or mobile carriers, symmetric NAT) block direct connections; if "Connection failed" appears, try another network, such as a phone hotspot. The host runs the game; the guest sends its controls and draws the host's state about 100 ms behind, with its own tank predicted locally. State snapshots (30 Hz) use the unreliable channel; events, room changes, the shop and phase changes use the reliable one. Every mission, room and run carries an epoch, and snapshots from an earlier one are dropped. The protocol is version 6: a host and guest on different versions refuse each other with a message asking both to reload.
 
 ## Expeditions
 
@@ -175,6 +175,20 @@ Tank levels: every type can appear at level 1 (plain), level 2 (brass trim and a
 
 Survival introduces the new types after wave 12 (Echo at 13, up to Quartermaster at 22 and the Fable Tank at 24) and level 2 and 3 tanks late (from waves 14 and 20); waves 1-10 are unchanged. Co-op snapshots carry level, Phantom visibility, clones, missiles, lobbed mines with their bounce, and bullets (protocol version 4).
 
+## Stickers
+
+A sticker is a modifier on a hostile, independent of its type and level, drawn as a paper sticker on the hull. One per tank; bosses, Mites, Mirage decoys and player tanks never carry one. Numbers are in `RY.STICKERS` (`js/config.js`), rules in `js/stickers.js`, drawing in `js/render_stickers.js`.
+
+| Sticker | Rule |
+|---|---|
+| Armoured | the first hit knocks the plate off instead of hurting the tank |
+| Bubble | a soap bubble absorbs one hit, pops, and re-forms 8 s later |
+| Volatile | explodes 0.2 s after it is destroyed: 1.25 cells, hurts every tank (so they chain), never breaks walls |
+| Swift | drives 30% faster |
+| Rapid | reloads 30% faster |
+
+Missions 31-50 place them in the level data with a marker after the enemy letter (`+` armoured, `~` bubble, `*` volatile, `>` swift, `=` rapid), one tank at 31 up to half the tanks at 50; missions 1-30 have none. Survival rolls them from the wave seed starting at wave 12 (6%, +3% per wave, capped at 45%); a stickered tank costs 2 more budget and pays 1.5 times the scrap. Co-op snapshots carry the sticker and its state. `RY.Stickers.give(sim, tank, id)` puts one on any tank.
+
 ## Tank Showcase
 
 Menu row `showcase` (order 60). The list has three columns (your tank and the forms, the original hostiles, the newer hostiles) and pages if a new type does not fit. Mouse hover and click, or arrows and Enter; Esc or Back returns. On a unit page, Left/Right (or the Prev/Next arrows) step through units, Up/Down or 1/2/3 pick the level of a hostile, Enter or a click on the demo restarts it, Esc returns to the same list row.
@@ -198,6 +212,8 @@ node test/boot_expedition.mjs  # stubbed boot flow: Expeditions menu, room 1 to 
 node test/exp_mods.mjs  # the expedition and mod registries with the reference expedition in test/fixtures: parse errors, state, every hook, a three-barrier boss against every form, select paging, a co-op round trip
 node test/enemies2.mjs  # new enemy types and tank levels: every behaviour (rocket blast, Tosser bounce and fan, Fable Tank dodging, cornering, pits, cost), 50 mission validation, clearing 25-50, Survival plans, loopback co-op on new missions
 node test/boot_enemies2.mjs  # stubbed boot flow: Mission Select with 50 missions, starting 25 and 50, clear, victory, How to Play pages
+node test/stickers.mjs  # every sticker against shells, mines, blasts and each form, Bubble timing, Volatile chains, exclusions, mission and Survival placement, a co-op round trip
+node test/boot_stickers.mjs  # stubbed boot flow: a stickered mission, pause, victory, the showcase sticker pages
 node test/showcase.mjs  # every unit has an entry and a demo (also for a fixture type and form), 3 loops per scenario at every level with its defining behaviour asserted, identical loops
 node test/boot_showcase.mjs  # stubbed boot flow: menu, Tank Showcase list, unit pages, levels, Next/Prev, every unit, Back/Esc, Campaign unaffected
 node test/coop.mjs    # two-player rules + host/guest sessions over an in-memory link with latency, jitter and loss

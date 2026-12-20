@@ -53,7 +53,8 @@
   const GROUPS = [
     { id: 'you', title: 'YOUR TANK' },
     { id: 'form', title: "DIRECTOR'S CUT FORMS" },
-    { id: 'hostile', title: 'HOSTILES' }
+    { id: 'hostile', title: 'HOSTILES' },
+    { id: 'sticker', title: 'STICKERS' }
   ];
 
   function formEntry(f) {
@@ -77,6 +78,7 @@
     const out = [{ id: 'you', kind: 'player', group: 'you', type: 'player', name: 'Your tank', color: RY.TANKS.player.color, line: TEXT.you[0], how: TEXT.you[1] }];
     for (const f of RY.Forms.list()) out.push(formEntry(f));
     for (const t of hostileTypes()) out.push(hostileEntry(t));
+    if (RY.Stickers) out.push(...RY.Stickers.showcaseEntries());
     return out;
   }
   const entry = (id) => entries().find((e) => e.id === id) || null;
@@ -98,6 +100,7 @@
       if (sl.length) out.push(['Abilities', String(sl.length)]);
       return out;
     }
+    if (e.kind === 'sticker') return RY.Stickers.stats(e.sticker);
     const d = defAt(e.type, lvl || 1), out = [['Health', d.hp > 1 ? d.hp + ' hits' : '1 hit']];
     out.push(['Speed', d.speed ? cps(d.speed) : 'stationary']);
     out.push(['Shell speed', cps(d.shellSpeed)]);
@@ -115,7 +118,7 @@
   const fmtv = (k, v) => (k === 'cooldown' ? secs(v) : k === 'shellSpeed' ? cps(v) : k === 'dodge' || k === 'lead' ? Math.round(v * 100) + '%' : k === 'aimErr' ? v.toFixed(3) : Array.isArray(v) ? v[0] + '-' + v[1] : String(v));
   // what a level adds over the one before it, from the defs themselves
   function levelNotes(e, lvl) {
-    if (isForm(e) || e.kind === 'player') return [];
+    if (isForm(e) || e.kind === 'player' || e.kind === 'sticker') return [];
     if (lvl <= 1) return ['Plain hull. The baseline every other level builds on.'];
     const a = defAt(e.type, lvl - 1), b = defAt(e.type, lvl), out = [];
     if (lvl === 2) out.push('Brass trim and one chevron; hardened shells your shells cannot cancel.');
@@ -201,7 +204,7 @@
     this.loops = 0; this.restarted = false;
     this.start();
   }
-  function scenId(e) { return e.kind === 'player' ? 'you' : e.kind === 'form' ? 'f:' + e.form : 't:' + e.type; }
+  function scenId(e) { return e.kind === 'player' ? 'you' : e.kind === 'form' ? 'f:' + e.form : e.kind === 'sticker' ? 'k:' + e.sticker : 't:' + e.type; }
   function genericId(e) { return e.kind === 'form' ? 'generic:form' : 'generic:hostile'; }
 
   Demo.prototype.start = function () {
