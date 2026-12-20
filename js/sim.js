@@ -370,7 +370,7 @@
     for (let i = 0; i < sh.length; i++) {
       const a = sh[i]; if (!a.alive) continue;
       for (let j = i + 1; j < sh.length; j++) {
-        const b = sh[j]; if (!b.alive) continue;
+        const b = sh[j]; if (!b.alive || (a.bone && b.bone)) continue;
         if (Math.hypot(a.x - b.x, a.y - b.y) < 8 + (a.rad ? a.rad - 3 : 0) + (b.rad ? b.rad - 3 : 0)) {
           if ((a.k2 || b.k2) && RY.Enemies2.clash(sim, a, b)) { if (!a.alive) break; continue; }
           a.alive = b.alive = false;
