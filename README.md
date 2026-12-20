@@ -13,7 +13,7 @@ Double-click `index.html` (works from `file://`).
 Title (click) leads to a menu with animated demo tanks behind it. Navigate with the mouse (hover + click) or Up/Down/Left/Right + Enter; Esc goes back one level.
 
 - **Campaign**: the original game, mission 1 onward.
-- **Director's Cut**: the same 24 missions and enemies, with two transformations, the Colossus (F) and the Lumen (G) (below).
+- **Director's Cut**: the same 24 missions and enemies, with three transformations, the Colossus (F), the Lumen (G) and the Wyrm (H) (below).
 - **Co-op Online**: two players on two computers play the Campaign missions together (below).
 - **Mission Select**: grid of the 24 missions by district. A toggle at the top picks Campaign or Director's Cut; missions up to the best reached in that mode are open, the rest are locked.
 - **How to Play**: controls for both modes and every enemy type.
@@ -57,6 +57,24 @@ Energy runs 0 to 100, is full on transformation, regenerates 14/s while the beam
 
 The ability bar adapts to the form (tank, Colossus, Lumen) with key labels, cooldowns and energy costs; unaffordable Lumen abilities are dimmed. While in Lumen form the built-in music gains a shimmering pad and a sparkling arpeggio (not with a custom track). All sound is synthesized.
 
+#### The Wyrm (H)
+
+**H** turns the tank into the Wyrm, a long segmented origami serpent in jade plates with brass edges, an ember glow in the creases and a wedge head about 1.6x the tank's size (the wall collision radius is the tank's). The transformation takes about 1.2 s, is invulnerable, and ends with a shock ring that deletes shells within 3 cells. H again folds back. **F**, **G** and **H** morph directly between all three forms. Campaign and co-op ignore H and every Wyrm input.
+
+The body is 8 segments that follow the head's path. A hit destroys the last segment; one regrows every 3 s, or at once on a kill by contact, Constrict or eruption. A hit with only the head left collapses the form: you survive as the tank with 1.5 s of invulnerability and a 6 s lockout on H. Tanks touching the body are crushed; the Warden loses 1 per 0.5 s of contact.
+
+| Input (Wyrm) | Ability |
+| --- | --- |
+| Passive | Constrict: crossing your own body closes a loop that destroys every tank, shell, mine and breakable wall inside (the Warden takes 2), then a 1 s pass-through window. A faint ember line hints at a possible closing point |
+| Hold Space | Burrow: untouchable, passes under walls, pits, tanks and mines, 40% faster. The breath gauge lasts 4 s and refills in 3 s. Surfacing lands on the nearest floor and erupts (about 1.8 cells: kills tanks, detonates mines, breaks walls) |
+| Left click | Ember Spit: an arcing glob that flies over walls and leaves a burning pool (about 1.3 cells, 4 s). A tank in it dies after 0.3 s, shells burn up. Max 3 pools, 1.2 s cooldown |
+| Right click | Tail Whip: a 0.35 s 360 degree sweep within about 3 cells. Kills tanks, clears shells, the Warden takes 1, mines are flung and detonate 0.5 s later. 3 s cooldown |
+| Shift or E | Sinkhole: 3 s, radius about 2.5 cells, drags and swallows tanks, shells and mines. The Warden is dragged, not swallowed, and takes 1 per second. 8 s cooldown |
+
+The HUD adapts: ability bar, segment chain, breath gauge and F/G/H slots, with a distinct crosshair. The built-in music gains a stalking bass layer in Wyrm form (not with a custom track); all sound is synthesized.
+
+How to Play hook: `RY.Wyrm.howto = { title, lines }` describes the form for a help page. `title` is a heading string; `lines` is an array of `[key, text]` pairs, where an empty `key` means a plain note line. The menu code does not render it yet.
+
 Mines arm after 1 s, blow after about 9 s, when an enemy comes close, or when any shell hits them. The blast (about 2 cells) kills any tank, including yours, removes breakable walls and chains other mines. Shells never break walls.
 
 The custom track loops during missions only (it pauses on pause, mission cards, and the clear/game-over screens), follows the M mute, and replaces the built-in music layers; sound effects still play. It is remembered between sessions in IndexedDB when the browser allows it on `file://`; otherwise it lasts for the current session. A file the browser cannot play shows "Could not play that file" and the built-in music returns.
@@ -98,6 +116,8 @@ node test/smoke.mjs   # headless simulation of every mission + rule checks + Dir
 node test/boot.mjs    # loads index.html scripts against stubs, runs the main loop, menu pages and both modes
 node test/lumen.mjs   # Lumen rules, every ability, campaign isolation, a scripted run of all 24 missions and a 90 s beam-sweep stress per mission
 node test/boot_lumen.mjs  # stubbed boot flow: Director's Cut, G, every Lumen ability, collapse, F/G cross-morph, mission clear
+node test/wyrm.mjs    # Wyrm rules, every ability, campaign/co-op isolation, a scripted run of all 24 missions and a 90 s respawn stress per mission
+node test/boot_wyrm.mjs   # stubbed boot flow: Director's Cut, H, every Wyrm ability, loop, burrow/erupt, collapse, cross-morphs, mission clear
 node test/coop.mjs    # two-player rules + host/guest sessions over an in-memory link with latency, jitter and loss
 node test/coop_live.mjs   # two headless Chromium instances, real PeerJS signalling and WebRTC (needs internet;
                           # finds Playwright's chrome-headless-shell, or pass its path as the first argument)

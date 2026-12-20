@@ -218,7 +218,7 @@
     return pts;
   }
 
-  const taper = (s) => lerp(14.5, 4.2, clamp01(s / (WY.SEGS * WY.SP + 30)));
+  const taper = (s) => lerp(15.5, 4.6, clamp01(s / (WY.SEGS * WY.SP + 30)));
 
   function nrm(a) { return [Math.sin(a), -Math.cos(a)]; }
   function edgePt(P, hw, sgn) { const n = nrm(P.ang); return [P.x + n[0] * hw * sgn, P.y + n[1] * hw * sgn]; }
@@ -305,8 +305,8 @@
       e *= o.alpha;
       if (e <= 0.02) continue;
       const l = edgePt(P, hw, 1), r = edgePt(P, hw, -1);
-      ctx.strokeStyle = `rgba(255,120,30,${0.32 * e})`; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(l[0], l[1]); ctx.lineTo(r[0], r[1]); ctx.stroke();
-      ctx.strokeStyle = `rgba(255,200,110,${0.9 * e})`; ctx.lineWidth = 2.2; ctx.stroke();
+      ctx.strokeStyle = `rgba(255,110,20,${0.5 * e})`; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(l[0], l[1]); ctx.lineTo(r[0], r[1]); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,170,70,${0.85 * e})`; ctx.lineWidth = 2.6; ctx.stroke();
     }
     ctx.restore();
     // head-side neck
@@ -325,14 +325,15 @@
       ctx.strokeStyle = BRASS_L; ctx.lineWidth = 1; ctx.stroke();
       ctx.strokeStyle = `rgba(255,140,50,${0.5 + 0.4 * glow})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-3, sg * 11); ctx.lineTo(-17, sg * 21); ctx.stroke();
     }
-    // mandibles
+    // mandibles: curved pincers that open and snap shut
     for (const sg of [-1, 1]) {
-      const op = jaw * 0.6;
-      ctx.save(); ctx.translate(14, sg * 6); ctx.rotate(sg * op);
-      ctx.fillStyle = BRASS; ctx.beginPath(); ctx.moveTo(-4, 0); ctx.lineTo(14, sg * 1.2); ctx.quadraticCurveTo(26, sg * -2, 31, sg * -7); ctx.lineTo(24, sg * -1.6); ctx.quadraticCurveTo(12, sg * 6, -4, sg * 5); ctx.closePath(); ctx.fill();
+      const op = jaw * 0.55;
+      ctx.save(); ctx.translate(15, sg * 5); ctx.rotate(sg * op); ctx.scale(1.15, 1.15);
+      ctx.fillStyle = BRASS; ctx.beginPath(); ctx.moveTo(-4, sg * 1); ctx.quadraticCurveTo(10, sg * 12, 30, sg * 3); ctx.lineTo(31, sg * 1); ctx.quadraticCurveTo(16, sg * 4.2, -4, sg * -2.5); ctx.closePath(); ctx.fill();
       ctx.strokeStyle = BRASS_D; ctx.lineWidth = 1; ctx.stroke();
-      ctx.fillStyle = BRASS_L; ctx.beginPath(); ctx.moveTo(-2, sg * 1); ctx.lineTo(22, sg * -3.2); ctx.lineTo(10, sg * 2.5); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = `rgba(255,${120 + 80 * glow},40,${0.6 + 0.4 * glow})`; ctx.beginPath(); ctx.moveTo(24, sg * -2); ctx.lineTo(31, sg * -7); ctx.lineTo(27, sg * -1); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = BRASS_L; ctx.beginPath(); ctx.moveTo(-3, sg * 0.5); ctx.quadraticCurveTo(10, sg * 8, 26, sg * 3.2); ctx.quadraticCurveTo(12, sg * 3.6, -3, sg * -1); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fff3d0'; for (const tx of [14, 21]) { ctx.beginPath(); ctx.moveTo(tx, sg * 3.4); ctx.lineTo(tx + 2.6, sg * 0.4); ctx.lineTo(tx + 4.4, sg * 2.8); ctx.closePath(); ctx.fill(); }
+      ctx.fillStyle = `rgba(255,${110 + 90 * glow},40,${0.55 + 0.45 * glow})`; ctx.beginPath(); ctx.moveTo(24, sg * 3.6); ctx.lineTo(31, sg * 1); ctx.lineTo(28, sg * 4.6); ctx.closePath(); ctx.fill();
       ctx.restore();
     }
     // maw glow
@@ -411,7 +412,7 @@
     RW.pose = null;
     const hm = sst(wx, 0.18, 0.56), snap = wx < 0.58 ? 0 : wx < 1 ? Math.min(1.3, sst(wx, 0.58, 0.7) * 1.3) : 1;
     const act = Math.max(p.cdSpit > SP.cd - 14 ? 1 : 0, w ? 1 : 0, RW.flare > 0.5 ? 0.6 : 0);
-    const jaw = wx < 1 ? snap : clamp01(0.18 + 0.1 * Math.sin(T * 0.07) + 0.8 * act);
+    const jaw = wx < 1 ? snap : clamp01(0.4 + 0.14 * Math.sin(T * 0.07) + 0.6 * act);
     const glow = 0.35 + 0.65 * sst(wx, 0.55, 0.75) * (0.82 + 0.18 * Math.sin(T * 0.16));
     // turret disc folding away into the wedge
     if (hm < 0.98) {
@@ -419,7 +420,7 @@
       ctx.fillStyle = '#f26b3a'; ctx.beginPath(); ctx.arc(0, 0, 7.5 * (1 - hm * 0.5), 0, TAU); ctx.fill(); ctx.strokeStyle = '#b8431d'; ctx.lineWidth = 1.5; ctx.stroke();
       ctx.restore();
     }
-    drawHead(ctx, p.x, p.y, headAng, { scale: 0.45 + 0.55 * hm, jaw, glow, alpha: clamp01(hm * 1.6), tint: 1 - hm });
+    drawHead(ctx, p.x, p.y, headAng, { scale: (0.45 + 0.55 * hm) * 1.2, jaw, glow, alpha: clamp01(hm * 1.6), tint: 1 - hm });
     // potential loop hint
     const tgt = RY.Wyrm.loopTarget(p);
     if (tgt && !w) {
@@ -553,7 +554,7 @@
       else if (d.kind === 'scorch') {
         ctx.save(); ctx.globalAlpha = a * 0.7; ctx.fillStyle = 'rgba(14,6,6,0.5)'; blob(ctx, d.x, d.y, d.r * 0.95, 0, d.seed, 14); ctx.fill(); ctx.restore();
       } else if (d.kind === 'ripple') {
-        ctx.save(); ctx.globalAlpha = Math.min(1, d.life / 160) * 0.5; ctx.strokeStyle = 'rgba(8,10,20,0.5)'; ctx.lineWidth = 2;
+        ctx.save(); ctx.globalAlpha = Math.min(1, d.life / 160) * 0.35; ctx.strokeStyle = 'rgba(243,232,201,0.35)'; ctx.lineWidth = 1.5;
         for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(d.x, d.y, d.r * (0.45 + i * 0.28), 0, TAU); ctx.stroke(); }
         ctx.restore();
       }

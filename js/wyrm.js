@@ -295,7 +295,7 @@
       if (!hitIt) for (const g of p.segs) if (Math.hypot(t.x - g.x, t.y - g.y) < WY.SEG_R + t.r) { hitIt = true; break; }
       if (!hitIt) { t.wyC = 0; continue; }
       if (t.def.boss) {
-        if (++t.wyC >= WY.CONTACT_BOSS) { t.wyC = 0; hurt(sim, t, 1); ev(sim, 'wyrmGrind', { x: t.x, y: t.y }); }
+        if ((t.wyC = (t.wyC || 0) + 1) >= WY.CONTACT_BOSS) { t.wyC = 0; hurt(sim, t, 1); ev(sim, 'wyrmGrind', { x: t.x, y: t.y }); }
       } else {
         ev(sim, 'wyrmCrush', { x: t.x, y: t.y });
         slay(sim, p, t, true);
@@ -411,7 +411,7 @@
           const d = Math.hypot(h.x - t.x, h.y - t.y);
           if (d >= HO.r) { t.holeT = 0; continue; }
           if (d > 8) { const f = 0.9 + 2.4 * (1 - d / HO.r); t.x += (h.x - t.x) / d * Math.min(f, d - 8); t.y += (h.y - t.y) / d * Math.min(f, d - 8); X.resolveWalls(sim, t); }
-          if (++t.holeT >= HO.boss) { t.holeT = 0; hurt(sim, t, 1); ev(sim, 'wyrmGrind', { x: t.x, y: t.y }); }
+          if ((t.holeT = (t.holeT || 0) + 1) >= HO.boss) { t.holeT = 0; hurt(sim, t, 1); ev(sim, 'wyrmGrind', { x: t.x, y: t.y }); }
           continue;
         }
         const r = pull(t, t.r, HO.swallow);
@@ -473,6 +473,7 @@
 
   // true when the Wyrm owns this tick of the player update (also starts the transformation on H)
   function pre(sim, p, inp) {
+    if (p !== sim.player || sim.players.length > 1) return false;
     if (p.form === 'wyrm' || p.wxT > 0) { update(sim, p, inp); return true; }
     if (!inp.wyrm) return false;
     if (S.busy(p) || p.jump || p.grap || p.dash) return false;
