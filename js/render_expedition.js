@@ -38,7 +38,7 @@
       case 'expExpire': dots(e.x, e.y, 6, PU[e.kind] || '#fff', 2.4, 16); break;
       case 'expShield': dots(e.x, e.y, 22, '#53f0d8', 5, 20); shock(e.x, e.y, 56, '83,240,216', 16); shake(4); break;
       case 'expGrind': dots(e.x, e.y, 3, '#f3e8c9', 2, 10); break;
-      case 'expGlint': flash(e.x, e.y, 14); bloom(e.x, e.y, 40, 12); dots(e.x, e.y, 6, '#ffe9a8', 3, 12); break;
+      case 'expGlint': flash(e.x, e.y, 18); bloom(e.x, e.y, 56, 14); dots(e.x, e.y, 6, '#ffe9a8', 3, 12); break;
       case 'expShutter': for (const c of (sim.exp.shut ? sim.exp.shut.cells : [])) { dots((c[0] + 0.5) * CELL, (c[1] + 0.5) * CELL, 6, '#f3e8c9', 3, 20); smokes((c[0] + 0.5) * CELL, (c[1] + 0.5) * CELL, 2, 8, 12); } shake(3); break;
       case 'expVentHit': dots(e.x, e.y, 14, '#ffb347', 4, 18); bloom(e.x, e.y, 70, 14); shake(5); break;
       case 'expVentOpen': smokes(FACE - 10, e.y, 3, 8, 14); dots(FACE - 6, e.y, 5, '#ffc470', 2, 16); break;
@@ -311,18 +311,18 @@
   function lance(ctx, r, env, vertical, T, seed) {
     if (env <= 0) return;
     const w = vertical ? r.x1 - r.x0 : r.y1 - r.y0, len = vertical ? r.y1 - r.y0 : r.x1 - r.x0;
-    const cxm = (r.x0 + r.x1) / 2, cym = (r.y0 + r.y1) / 2, pad = 18 * env;
+    const cxm = (r.x0 + r.x1) / 2, cym = (r.y0 + r.y1) / 2, pad = 26 * env;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     ctx.beginPath(); ctx.rect(r.x0 - (vertical ? pad : 0), r.y0 - (vertical ? 0 : pad), r.x1 - r.x0 + (vertical ? pad * 2 : 0), r.y1 - r.y0 + (vertical ? 0 : pad * 2)); ctx.clip();
     const grad = vertical ? ctx.createLinearGradient(r.x0 - pad, 0, r.x1 + pad, 0) : ctx.createLinearGradient(0, r.y0 - pad, 0, r.y1 + pad);
     const k0 = pad / (w + pad * 2), k1 = 1 - k0, a = env;
     grad.addColorStop(0, 'rgba(255,60,30,0)'); grad.addColorStop(k0 * 0.55, `rgba(255,70,40,${0.35 * a})`); grad.addColorStop(k0, `rgba(255,150,50,${0.7 * a})`);
-    grad.addColorStop(0.5, `rgba(255,236,180,${0.95 * a})`); grad.addColorStop(k1, `rgba(255,150,50,${0.7 * a})`); grad.addColorStop(1 - k0 * 0.55, `rgba(255,70,40,${0.35 * a})`); grad.addColorStop(1, 'rgba(255,60,30,0)');
+    grad.addColorStop(0.3 + k0 * 0.2, `rgba(255,190,70,${0.85 * a})`); grad.addColorStop(0.5, `rgba(255,240,196,${0.95 * a})`); grad.addColorStop(0.7 - k0 * 0.2, `rgba(255,190,70,${0.85 * a})`); grad.addColorStop(k1, `rgba(255,150,50,${0.7 * a})`); grad.addColorStop(1 - k0 * 0.55, `rgba(255,70,40,${0.35 * a})`); grad.addColorStop(1, 'rgba(255,60,30,0)');
     ctx.fillStyle = grad;
     ctx.fillRect(vertical ? r.x0 - pad : r.x0, vertical ? r.y0 : r.y0 - pad, vertical ? w + pad * 2 : len, vertical ? len : w + pad * 2);
     // white-hot core
     ctx.fillStyle = `rgba(255,255,255,${0.9 * a})`;
-    if (vertical) ctx.fillRect(cxm - w * 0.18, r.y0, w * 0.36, len); else ctx.fillRect(r.x0, cym - w * 0.18, len, w * 0.36);
+    if (vertical) ctx.fillRect(cxm - w * 0.1, r.y0, w * 0.2, len); else ctx.fillRect(r.x0, cym - w * 0.1, len, w * 0.2);
     // streaks running along the beam
     ctx.strokeStyle = `rgba(255,255,255,${0.45 * a})`; ctx.lineWidth = 1.5;
     for (let i = 0; i < 7; i++) {

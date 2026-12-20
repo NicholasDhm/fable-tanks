@@ -44,7 +44,7 @@
   const cardX = (i) => LW / 2 - (defs().length * CARD.w + (defs().length - 1) * CARD.gap) / 2 + i * (CARD.w + CARD.gap);
   function rects() {
     if (ui.page !== 'select') {
-      if (ui.page === 'result') return [{ id: 'again', x: 300, y: 400, w: 440, h: 46 }, { id: 'pick', x: 300, y: 456, w: 440, h: 46 }, { id: 'menu', x: 300, y: 512, w: 440, h: 46 }];
+      if (ui.page === 'result') return [{ id: 'again', x: 300, y: 384, w: 440, h: 44 }, { id: 'pick', x: 300, y: 436, w: 440, h: 44 }, { id: 'menu', x: 300, y: 488, w: 440, h: 44 }];
       return [];
     }
     const r = defs().map((d, i) => ({ id: 'c' + i, x: cardX(i), y: CARD.y, w: CARD.w, h: CARD.h }));
@@ -392,15 +392,15 @@
 
   function drawResult(ctx, sim) {
     drawWorlds(ctx, sim); drawHud(ctx, sim); api().dim(0.66);
-    const r = ui.result, w = 600, h = 430, cx = LW / 2 - w / 2 + (1 - api().ease(ui.t / 22)) * 900, cy = 90, mid = cx + w / 2, ex = sim.exp;
+    const r = ui.result, w = 600, h = 470, cx = LW / 2 - w / 2 + (1 - api().ease(ui.t / 22)) * 900, cy = 80, mid = cx + w / 2, ex = sim.exp;
     api().card(cx, cy, w, h);
     if (r.won) {
       R().text(ctx, 'EXPEDITION COMPLETE', mid, cy + 74, { size: 42, align: 'center', color: ink(), shadow: P.gold, sd: 3 });
       R().text(ctx, ex.def.name, mid, cy + 106, { size: 18, align: 'center', color: dimInk, weight: 'normal' });
       chain(ctx, mid - 4 * 34, cy + 146, 5, -1, 5, 68);
-      const rows = [['TIME', fmt(r.time)], ['TANKS LOST', String(r.deaths)], ['LIVES LEFT', String(r.lives)], ['THE PULPER', RY.EX.BOSS.variants[ex.def.variant].name + ' destroyed']];
+      const rows = [['TIME', fmt(r.time)], ['TANKS LOST', String(r.deaths)], ['LIVES LEFT', String(r.lives)], ['THE PULPER', 'destroyed (' + RY.EX.BOSS.variants[ex.def.variant].name + ')']];
       rows.forEach(([k, v], i) => { R().text(ctx, k, mid - 150, cy + 196 + i * 28, { size: 13, color: dimInk }); R().text(ctx, v, mid + 20, cy + 196 + i * 28, { size: 18, color: ink() }); });
-      if (r.deaths === 0) { ctx.save(); ctx.translate(mid + 220, cy + 70); ctx.rotate(0.2); ctx.strokeStyle = P.coral; ctx.lineWidth = 3; R().rr(ctx, -52, -22, 104, 44, 6); ctx.stroke(); R().text(ctx, 'NO LOSSES', 0, 6, { size: 16, align: 'center', color: P.coral }); ctx.restore(); }
+      if (r.deaths === 0) { ctx.save(); ctx.translate(mid + 214, cy + 124); ctx.rotate(-0.16); ctx.strokeStyle = P.coral; ctx.lineWidth = 3; R().rr(ctx, -52, -22, 104, 44, 6); ctx.stroke(); R().text(ctx, 'NO LOSSES', 0, 6, { size: 16, align: 'center', color: P.coral }); ctx.restore(); }
     } else {
       R().text(ctx, 'EXPEDITION LOST', mid, cy + 74, { size: 44, align: 'center', color: ink(), shadow: P.coralDark, sd: 3 });
       R().text(ctx, ex.def.name, mid, cy + 106, { size: 18, align: 'center', color: dimInk, weight: 'normal' });
@@ -447,17 +447,14 @@
   RY.HowTo.register({ id: 'expeditions', title: 'Expeditions', order: 45, draw(c, x, y, w) {
     RY.HowTo.heading(c, 'EXPEDITIONS', x, y);
     const notes = [
-      ['Driving through an opening', 'slides to the next room; the way back shuts.'],
-      ['Sealed rooms', 'stay shuttered until every hostile is gone.'],
-      ['Lance Gates', 'charge 2 s (ring + line), then a 0.8 s beam. Only striped'],
-      ['', 'steel stops it; it destroys tanks, shells, mines and barrels.'],
-      ['Barrels', 'chain. Ice slides, belts carry, sliders shove (never crush).'],
-      ['Pickups', '12 s: triple shot, one-hit shield, speed, extra ricochet.'],
-      ['The Pulper', 'only an open vent takes damage (max 2 per opening).']
+      ['Openings', 'drive through; the way back shuts'], ['Sealed rooms', 'shuttered until every hostile is gone'],
+      ['Lance Gates', '2 s charge (ring + line), 0.8 s beam'], ['Beam-proof', 'only striped steel stops a beam'],
+      ['Hazards', 'barrels chain; ice, belts, sliders'],
+      ['Pickups', '12 s: triple, shield, speed, ricochet'], ['The Pulper', 'hurt it only through an open vent']
     ];
-    notes.forEach(([k, v], i) => { if (k) R().text(c, k, x, y + 38 + i * 18, { size: 12.5, color: P.coralDark }); R().text(c, v, k ? x + 150 : x + 150, y + 38 + i * 18, { size: 12.5, weight: 'normal', color: P.ink }); });
+    notes.forEach(([k, v], i) => RY.HowTo.line(c, k, v, x, y + 36 + i * 19));
     const kinds = ['triple', 'shield', 'speed', 'ric'], k0 = x + w - 4 * 40 - 8;
-    kinds.forEach((k, i) => RX().drawPickupIcon(c, { x: k0 + i * 40 + 14, y: y + 18, kind: k }));
-    return 38 + notes.length * 18 + 8;
+    kinds.forEach((k, i) => RX().drawPickupIcon(c, { x: k0 + i * 40 + 14, y: y + 14, kind: k }));
+    return 36 + notes.length * 19 + 6;
   } });
 })();
