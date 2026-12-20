@@ -147,10 +147,10 @@ key('Escape'); must(menu().page === 'main', 'Esc from missions');
 {
   const fired = {};
   for (const [id, order] of [['dx40', 40], ['dx50', 50], ['dx60', 60], ['dx70', 70]]) RY.Menu.register({ id, label: 'Dummy ' + order, sub: 'sub ' + order, order, enter: () => { fired[id] = (fired[id] || 0) + 1; }, badge: () => 'b' + order });
-  must(ids().join() === 'campaign,director,coop,dx40,dx50,dx60,dx70,missions,howto,sound', 'registry order wrong: ' + ids());
+  must(ids().join() === 'campaign,director,coop,expeditions,dx40,dx50,dx60,dx70,missions,howto,sound', 'registry order wrong: ' + ids());
   run(3);
   const rs = RY.Main.rects();
-  must(rs.length === 10 && rs.every((r, i) => r.y + r.h <= 568 && (i === 0 || r.y >= rs[i - 1].y + rs[i - 1].h)), 'main menu rows overflow or overlap');
+  must(rs.length === 11 && rs.every((r, i) => r.y + r.h <= 568 && (i === 0 || r.y >= rs[i - 1].y + rs[i - 1].h)), 'main menu rows overflow or overlap');
   for (const id of ids()) { pick(id, false); must(menu().sel === id, 'keyboard cannot reach ' + id); }
   for (const id of ['dx40', 'dx50', 'dx60', 'dx70']) { pick(id); must(fired[id] === 1, 'keyboard Enter did not fire ' + id); clickRect(id); must(fired[id] === 2, 'mouse click did not fire ' + id); }
   for (const id of ids()) { hover(id); must(menu().sel === id, 'hover did not select ' + id); }
@@ -163,8 +163,8 @@ key('Escape'); must(menu().page === 'main', 'Esc from missions');
   clickRect('back'); must(menu().page === 'main', 'Back from paged How to Play');
   for (const id of ['dx40', 'dx50', 'dx60', 'dx70']) RY.Menu.unregister(id);
   RY.HowTo.unregister('dh1'); RY.HowTo.unregister('dh2'); menu().sel = 'campaign'; run(3);
-  must(ids().length === 6 && RY.Main.rects().length === 6, 'dummy menu items not removed');
-  pick('howto'); must(!RY.Main.rects().some((r) => r.id === 'next'), 'page arrows still shown after removing sections'); key('Escape'); menu().sel = 'campaign';
+  must(ids().length === 7 && RY.Main.rects().length === 7, 'dummy menu items not removed');
+  pick('howto'); must(RY.HowTo.sections().length === 6, 'dummy How to Play sections not removed'); key('Escape'); menu().sel = 'campaign';
 }
 // Campaign mission 1 via mouse, then quit to menu from the pause overlay
 clickRect('campaign');

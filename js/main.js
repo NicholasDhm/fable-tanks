@@ -195,11 +195,11 @@
   }
 
   function update() {
-    A.syncTrack(((state === 'play' && !paused) || (state === 'coop' && RY.Coop.inPlay())) && !trans);
+    A.syncTrack(((state === 'play' && !paused) || (state === 'coop' && RY.Coop.inPlay()) || (state === 'exped' && RY.Expedition.UI.inPlay())) && !trans);
     if (notice && --notice.t <= 0) notice = null;
     const confirm = I.take('confirm');
     if (I.take('mute')) A.toggleMute();
-    if (I.take('blur') && state === 'play') paused = true;
+    if (I.take('blur')) { if (state === 'play') paused = true; else if (state === 'exped') RY.Expedition.UI.blur(); }
     if (trans) {
       trans.t++;
       if (trans.t >= trans.dur) {
@@ -227,6 +227,7 @@
         break;
       case 'play': updatePlay(); break;
       case 'coop': RY.Coop.update(); break;
+      case 'exped': RY.Expedition.UI.update(); break;
       case 'clear':
         R.update(sim);
         if (stateT === 70 && clearInfo && clearInfo.extra) A.jingle('extraLife');
@@ -690,6 +691,7 @@
       case 'intro': drawIntro(); break;
       case 'play': drawPlay(); break;
       case 'coop': RY.Coop.draw(ctx); break;
+      case 'exped': RY.Expedition.UI.draw(ctx); break;
       case 'clear': drawClear(); break;
       case 'gameover': drawEndScreen('GAME OVER', P.coralDark, 'The yard claims another tank.'); break;
       case 'victory': drawEndScreen('VICTORY', P.gold, `All ${TOTAL} missions cleared.`); break;
@@ -697,7 +699,7 @@
     }
     drawTrans();
     if (notice) R.text(ctx, notice.text, LW / 2, LH - 24, { size: 18, align: 'center', color: P.coral, shadow: 'rgba(8,12,24,0.8)', sd: 2 });
-    canvas.style.cursor = (state === 'play' && !paused) || (state === 'coop' && RY.Coop.hideCursor()) ? 'none' : 'default';
+    canvas.style.cursor = (state === 'play' && !paused) || (state === 'coop' && RY.Coop.hideCursor()) || (state === 'exped' && RY.Expedition.UI.hideCursor()) ? 'none' : 'default';
   }
 
   function frame(ts) {
@@ -733,7 +735,7 @@
   }
 
   const coopApi = {
-    go, enterMenu, card, dim, ease, lifeIcons, drawTally, playAudio, updateDemo,
+    go, enterMenu, setState, card, dim, ease, lifeIcons, drawTally, playAudio, updateDemo,
     notify(text) { notice = { text, t: 300 }; }, get demo() { return demo; }, get bests() { return bests; }
   };
   RY.Main = { start, coopApi, rects: menuRects, get menu() { return menu; }, get bests() { return bests; }, get state() { return state; }, get game() { return game; }, get paused() { return paused; }, get sim() { return sim; } };
