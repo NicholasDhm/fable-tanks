@@ -155,4 +155,14 @@
     { name: 'Scissor Heights', floor: '#2d3a2c', floor2: '#334432', line: 'rgba(210,235,170,0.07)', wall: '#d6d0b8', wallTop: '#efeada', wallSide: '#aea88e', brk: '#de6a52', brkTop: '#f08c74', brkSide: '#9e4130' },
     { name: 'Binding Vault', floor: '#2b2330', floor2: '#322838', line: 'rgba(250,215,150,0.08)', wall: '#d9c7a2', wallTop: '#f5e6c6', wallSide: '#b49f77', brk: '#e0624e', brkTop: '#f2877a', brkSide: '#a23b2e' }
   );
+  // Stickers: one modifier per hostile tank, independent of its type and level (ticks at 60/s, px)
+  RY.STICKERS = {
+    IDS: ['armoured', 'bubble', 'volatile', 'swift', 'rapid'],
+    GRACE: 30,
+    BUBBLE: { regrow: 480 },
+    VOLATILE: { radius: 50, warn: 12, dmg: 1 },
+    SWIFT: { speed: 1.3 },
+    RAPID: { reload: 1.3 },
+    SURVIVAL: { from: 12, base: 0.06, step: 0.03, max: 0.45, cost: 2, scrapK: 1.5 }
+  };
 })();

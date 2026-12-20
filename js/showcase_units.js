@@ -647,4 +647,96 @@
         ok('fired back', evs(log, 'fire', (e) => e.id === c.s.id).length >= 1), ok('destroyed by the volley in the corner', k && k.t > CUT && k.x > pc(12) && k.y < pc(3) && vol <= 5, k && vol)];
     }
   });
+  // ---------- stickers: the sticker rides on a plain tank (the Drifter); a frozen subject stands in the line of fire ----------
+  const stick = (c, t, id) => { RY.Stickers.give(c.sim, t, id); return t; };
+  const still = (c, cx, cy, id) => stick(c, dummy(c, cx, cy, 'drifter'), id);
+
+  SC.scenario('k:armoured', {
+    loop: 600, seed: 8, inv: true,
+    setup(c) { put(c.p, 2, 4.5, 0); c.s = still(c, 12, 4.5, 'armoured'); c.s.hull = c.s.turret = Math.PI; },
+    act(c) { const inp = mk(c, c.s); if ((c.t === 40 || c.t === 250) && c.s.alive) inp.fire = true; return inp; },
+    caps: [[0, 'A steel plate is stuck on this tank.'], [40, 'The first shell...'], [150, '...knocks the plate off. The tank itself is untouched.'], [250, 'The second shell...'], [340, '...destroys it. The plate never returns.']],
+    sample(c) { return { alive: c.s.alive, on: c.s.stk.on }; },
+    check(c, log, ser) {
+      const pl = evs(log, 'stkPlate'), k = evs(log, 'tankDestroyed')[0];
+      return [ok('first hit knocks the plate off', pl.length === 1 && ser.find((q) => q.t === pl[0].t).on === 0),
+        ok('tank survives that hit', pl[0] && ser.find((q) => q.t === pl[0].t + 20).alive),
+        ok('second hit destroys it', k && pl[0] && k.t > pl[0].t + 60 && evs(log, 'tankDestroyed').length === 1)];
+    }
+  });
+
+  SC.scenario('k:bubble', {
+    loop: 840, seed: 8, inv: true,
+    setup(c) { put(c.p, 2, 4.5, 0); c.s = still(c, 12, 4.5, 'bubble'); c.s.hull = c.s.turret = Math.PI; },
+    act(c) {
+      const inp = mk(c, c.s), d = c.d, st = c.s.stk;
+      if (!st.on && d.pop == null) d.pop = c.t;
+      if (d.pop != null && st.on && d.again == null) d.again = c.t + 40;
+      if (c.t === 40 || c.t === d.again) inp.fire = true;
+      return inp;
+    },
+    caps: [[0, 'A soap bubble shields this tank.'], [40, 'A shell pops it...'], [150, '...and the tank is unharmed. The bubble re-forms after 8 seconds without a hit.'], [560, 'It is back.'], (c) => (c.d.again != null && c.t >= c.d.again ? 'The next shell pops it again.' : '')],
+    sample(c) { return { alive: c.s.alive, on: c.s.stk.on }; },
+    check(c, log, ser) {
+      const pop = evs(log, 'stkPop'), form = evs(log, 'stkForm');
+      return [ok('a shell pops the bubble', pop.length >= 1 && ser.find((q) => q.t === pop[0].t).on === 0),
+        ok('it re-forms after 8 s', form.length === 1 && form[0].t - pop[0].t >= 478 && form[0].t - pop[0].t <= 482, form[0] && form[0].t - pop[0].t),
+        ok('it pops again, nothing dies', pop.length === 2 && pop[1].t > form[0].t && evs(log, 'tankDestroyed').length === 0 && c.s.alive)];
+    }
+  });
+
+  const VOLROWS = ['################', '#..............#', '#..............#', '#.........bbb..#', '#..............#', '#..............#', '#..............#', '#..............#', '#..............#', '################'];
+  SC.scenario('k:volatile', {
+    loop: 480, seed: 8, rows: VOLROWS, inv: true,
+    setup(c) {
+      put(c.p, 2, 4.2, 0);
+      c.d.a = still(c, 10, 4.2, 'volatile'); c.d.b = still(c, 11.2, 4.2, 'volatile'); c.d.c = still(c, 12.4, 4.2, 'swift');
+      c.d.a.hull = c.d.a.turret = Math.PI;
+    },
+    act(c) { const inp = mk(c, c.d.a); if (c.t === 50) inp.fire = true; return inp; },
+    caps: [[0, 'Two Volatile tanks and a plain one stand together.'], [50, 'One shell...'], (c) => (c.d.a.alive ? '' : 'A fuse flashes for a fifth of a second, then it blasts.'), (c) => (c.d.b.alive ? '' : 'The blast sets off the next Volatile tank, and hits the plain one.'), [260, 'The walls beside the blasts stay standing.']],
+    sample(c) { return { n: c.sim.tanks.filter((t) => t.alive && t.team === 'e').length }; },
+    check(c, log) {
+      const kills = evs(log, 'tankDestroyed'), ex = evs(log, 'explosion'), T = RY.CFG.TILE;
+      return [ok('three tanks die from one shell', kills.length === 3, kills.length),
+        ok('each blast follows its kill by the warning', kills.length === 3 && ex.length === 2 && ex[0].t - kills[0].t === RY.STICKERS.VOLATILE.warn && ex[1].t - kills[1].t === RY.STICKERS.VOLATILE.warn, ex.map((e) => e.t)),
+        ok('the chain kills in order', kills.length === 3 && kills[0].t < kills[1].t && kills[1].t < kills[2].t),
+        ok('walls stay up', [10, 11, 12].every((x) => c.sim.grid[3][x] === T.BREAK) && evs(log, 'wallBreak').length === 0)];
+    }
+  });
+
+  SC.scenario('k:swift', {
+    loop: 420, seed: 8, inv: true,
+    setup(c) {
+      put(c.p, 14, 4.75, Math.PI);
+      c.d.plain = add(c, 'twin', 1.5, 2.5, 0, { grace: 99999 }); c.d.fast = stick(c, add(c, 'twin', 1.5, 7, 0, { grace: 99999 }), 'swift');
+    },
+    act(c) { return { mx: 0, my: 0, ax: c.d.plain.x, ay: c.d.plain.y }; },
+    caps: [[0, 'Two identical Twins chase you. The lower one is Swift.'], [100, 'It drives 30% faster, and nothing else about it changes.']],
+    sample(c) { return { p: c.d.plain.x - pc(1.5), f: c.d.fast.x - pc(1.5) }; },
+    check(c, log, ser) {
+      const q = ser.find((r) => r.t === 100), k = q.f / q.p;
+      return [ok('Swift covers 30% more ground', k > 1.25 && k < 1.35, k.toFixed(3)), ok('it arrives first', ser.find((r) => r.f >= 300).t < ser.find((r) => r.p >= 300).t)];
+    }
+  });
+
+  SC.scenario('k:rapid', {
+    loop: 720, seed: 8, inv: true,
+    setup(c) {
+      put(c.p, 9, 4.75, Math.PI);
+      for (const [k, cy, id] of [['plain', 2.5, null], ['fast', 7, 'rapid']]) {
+        const t = add(c, 'twin', 4, cy, Math.atan2(pc(4.75) - pc(cy), pc(9) - pc(4)));
+        t.def = Object.assign({}, t.def, { speed: 0 });
+        if (id) stick(c, t, id);
+        c.d[k] = t;
+      }
+    },
+    act(c) { return { mx: 0, my: 0, ax: c.d.plain.x, ay: c.d.plain.y }; },
+    caps: [[0, 'Two identical Twins, held still. The lower one is Rapid.'], [200, 'Its reload runs 30% quicker, so it fires more often.']],
+    sample(c) { return { n: c.sim.tick }; },
+    check(c, log) {
+      const n = (t) => evs(log, 'fire', (e) => e.id === t.id).length, a = n(c.d.plain), b = n(c.d.fast);
+      return [ok('both tanks fire', a >= 4, a), ok('Rapid fires about 30% more often', b >= a + 2 && b <= a * 1.5, a + ' vs ' + b)];
+    }
+  });
 })();
