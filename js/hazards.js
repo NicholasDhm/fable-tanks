@@ -306,8 +306,8 @@
     if (!(t.pu.triple > 0)) return;
     const d = t.def, reach = t.r + 8;
     for (const off of [-0.24, 0.24]) {
-      const aa = a + off;
-      let x = t.x + Math.cos(aa) * reach, y = t.y + Math.sin(aa) * reach;
+      const aa = a + off, side = off < 0 ? -10 : 10;
+      let x = t.x + Math.cos(a) * reach - Math.sin(a) * side, y = t.y + Math.sin(a) * reach + Math.cos(a) * side;
       if (S().solidPx(sim, x, y)) { x = t.x; y = t.y; }
       S().spawnShell(sim, { x, y, ang: aa, speed: d.shellSpeed, ric: d.ric + ricBonus(t), owner: t.id, team: t.team, kind: d.fireKind });
     }

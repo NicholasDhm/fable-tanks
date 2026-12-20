@@ -370,5 +370,132 @@ section('4. Lance Gates');
   ok(p4.alive, 'an airborne Colossus passes over the beam');
 }
 
+
+// ---------------------------------------------------------------- 5. barrels, ice, belts, sliders, pickups
+section('5. floor and object hazards');
+{
+  const sim = clearRoom(arena(0, 0)), ex = sim.exp;
+  const y = 8.5 * CELL;
+  for (let i = 0; i < 3; i++) HZ.addBarrel(sim, 10 * CELL + i * 58, y, 0);
+  HZ.addBarrel(sim, 10 * CELL, y + 2 * CELL, 0);
+  const victim = tankAt(sim, 'twin', 10 * CELL + 3 * 58 + 20, y);
+  const far = tankAt(sim, 'twin', 4 * CELL, 2.5 * CELL);
+  sim.grid[8][10] = TT.BREAK; sim.grid[9][12] = TT.BREAK;
+  sim.player.x = 3 * CELL; sim.player.y = 12.5 * CELL;
+  S.spawnShell(sim, { x: 6 * CELL, y, ang: 0, speed: 4.8, ric: 0, owner: sim.player.id, team: 'p' });
+  let booms = 0, firstAt = -1, lastAt = -1;
+  for (let i = 0; i < 120; i++) { E.update(sim, {}); for (const e of sim.events) if (e.type === 'expBarrel') { booms++; if (firstAt < 0) firstAt = i; lastAt = i; } }
+  ok(booms === 4, `a shot barrel chain-reacts through all barrels in reach (${booms}/4)`);
+  ok(lastAt - firstAt >= 4, 'the chain unfolds over time, not in one tick');
+  ok(!victim.alive && far.alive, 'the blast destroys tanks nearby only');
+  ok(sim.grid[8][10] === TT.FLOOR, 'the blast removes breakable walls');
+  ok(ex.barrels.length === 0, 'spent barrels are gone');
+}
+{
+  // ice: coasting distance
+  const run = (ice) => {
+    const sim = clearRoom(arena(0, 0)), p = sim.player;
+    if (ice) ex_floor(sim, 1);
+    p.x = 200; p.y = 300; sim.invulnerable = true;
+    step(sim, 40, { mx: 1, my: 0 });
+    const x1 = p.x; let n = 0;
+    while ((Math.abs(p.vx) > 0.06) && n < 400) { E.update(sim, {}); n++; }
+    return { dist: p.x - x1, n };
+  };
+  function ex_floor(sim, v) { sim.exp.floor.fill(v); }
+  const a = run(false), b = run(true);
+  ok(b.dist > a.dist * 3, `ice multiplies the coasting distance (${a.dist.toFixed(1)} -> ${b.dist.toFixed(1)} px)`);
+  // shells unaffected
+  const sim = clearRoom(arena(0, 0)); sim.exp.floor.fill(1);
+  const sh = S.spawnShell(sim, { x: 200, y: 300, ang: 0, speed: 4.8, ric: 0, owner: 99, team: 'e' });
+  step(sim, 10);
+  ok(Math.abs(sh.x - 248) < 1, 'shells ignore ice');
+}
+{
+  const sim = clearRoom(arena(0, 0)), ex = sim.exp, p = sim.player;
+  for (let x = 4; x < 20; x++) ex.floor[8 * COLS + x] = 2;
+  const t = tankAt(sim, 'sentry', 10 * CELL, 8.5 * CELL); t.def = Object.assign({}, t.def, { speed: 0 });
+  const mine = { id: 55, x: 10 * CELL, y: 8.5 * CELL, owner: 9, team: 'e', age: 0, alive: true, nextBeep: 99999 }; sim.mines.push(mine);
+  const tx = t.x, mx = mine.x;
+  p.x = 3 * CELL; p.y = 3 * CELL; sim.invulnerable = true;
+  step(sim, 60);
+  ok(Math.abs(t.x - tx - 60 * EX.BELT) < 4 && Math.abs(t.y - 8.5 * CELL) < 1, `a conveyor carries tanks (${(t.x - tx).toFixed(1)} px in 1 s)`);
+  ok(Math.abs(mine.x - mx - 60 * EX.BELT) < 4, 'and mines');
+  const off = tankAt(sim, 'sentry', 10 * CELL, 12.5 * CELL); const oy = off.x; step(sim, 30);
+  ok(off.x === oy, 'tanks off the belt do not move');
+}
+{
+  // sliding walls
+  const sim = clearRoom(arena(0, 0)), ex = sim.exp, p = sim.player;
+  p.x = 3 * CELL; p.y = 3 * CELL; sim.invulnerable = true;
+  const sl = HZ.makeSlider({ cx: 8, cy: 8, ax: 'x', len: 4, per: 360, ph: 0 }, ex.clock);
+  ex.sl = [sl];
+  let maxErr = 0, minPos = 1e9, maxPos = -1e9;
+  for (let i = 0; i < 800; i++) { E.update(sim, {}); maxErr = Math.max(maxErr, Math.abs(sl.pos - HZ.slideTarget(sl, ex.clock))); minPos = Math.min(minPos, sl.pos); maxPos = Math.max(maxPos, sl.pos); }
+  ok(maxErr < 2.6 && maxPos > 3.9 * CELL && minPos < 1, `blocks follow their timetable (max error ${maxErr.toFixed(2)} px, travel ${(maxPos - minPos) / CELL} cells)`);
+  // pushing
+  sl.pos = 0; ex.clock = 0; const t = tankAt(sim, 'twin', 8 * CELL + CELL + 18, 8.5 * CELL);
+  for (let i = 0; i < 100; i++) E.update(sim, {});
+  const r = HZ.slideRect(sl);
+  ok(t.alive && t.x > r.x1 + t.r - 1, `a tank in the path is shoved ahead (${t.x.toFixed(0)} > ${(r.x1 + t.r).toFixed(0)})`);
+  // trapped: wall behind the tank, the block waits and nothing is crushed
+  const sim2 = clearRoom(arena(0, 0)), ex2 = sim2.exp; sim2.player.x = 3 * CELL; sim2.player.y = 3 * CELL; sim2.invulnerable = true;
+  const s2 = HZ.makeSlider({ cx: 8, cy: 8, ax: 'x', len: 4, per: 360, ph: 0 }, 0); ex2.sl = [s2];
+  sim2.grid[8][11] = TT.WALL; sim2.grid[7][11] = TT.WALL; sim2.grid[9][11] = TT.WALL;
+  const t2 = tankAt(sim2, 'twin', 10.5 * CELL, 8.5 * CELL);
+  let maxPos2 = 0, bad = 0;
+  for (let i = 0; i < 400; i++) { E.update(sim2, {}); maxPos2 = Math.max(maxPos2, s2.pos); const rr = HZ.slideRect(s2); if (Math.hypot(t2.x - Math.min(Math.max(t2.x, rr.x0), rr.x1), t2.y - Math.min(Math.max(t2.y, rr.y0), rr.y1)) < t2.r - 1) bad++; }
+  ok(t2.alive && bad === 0, 'a fully trapped tank is never crushed or overlapped');
+  ok(maxPos2 < 3 * CELL, `the block waits instead (stopped at ${(maxPos2 / CELL).toFixed(1)} cells)`);
+  // shells bounce
+  const sim3 = clearRoom(arena(0, 0)); sim3.player.x = 3 * CELL; sim3.player.y = 3 * CELL; sim3.invulnerable = true;
+  const s3 = HZ.makeSlider({ cx: 12, cy: 8, ax: 'y', len: 0, per: 360, ph: 0 }, 0); sim3.exp.sl = [s3]; s3.len = 0;
+  const sh = S.spawnShell(sim3, { x: 9 * CELL, y: 8.5 * CELL, ang: 0, speed: 4.8, ric: 1, owner: 99, team: 'e' });
+  step(sim3, 40);
+  ok(sh.vx < 0 && sh.alive, 'sliding walls bounce shells');
+  const sim4 = clearRoom(arena(0, 0)); sim4.exp.sl = [HZ.makeSlider({ cx: 12, cy: 8, ax: 'y', len: 0, per: 360, ph: 0 }, 0)]; sim4.player.x = 3 * CELL; sim4.player.y = 3 * CELL; sim4.invulnerable = true;
+  const sh4 = S.spawnShell(sim4, { x: 9 * CELL, y: 8.5 * CELL, ang: 0, speed: 4.8, ric: 0, owner: 99, team: 'e' });
+  step(sim4, 40); ok(!sh4.alive, 'and stop shells without ricochets');
+}
+{
+  // pickups
+  const mk = () => { const sim = clearRoom(arena(0, 0)); sim.exp.pickups.push({ x: sim.player.x + 8, y: sim.player.y, kind: null, taken: false }); return sim; };
+  const take = (kind) => { const sim = mk(); sim.exp.pickups[0].kind = kind; step(sim, 2); return sim; };
+  for (const k of ['triple', 'shield', 'speed', 'ric']) { const sim = take(k); ok(sim.player.pu && sim.player.pu[k] > 600 && sim.exp.pickups.length === 0, `${k}: collected, timer ~12 s`); }
+  { // triple
+    const sim = take('triple'), p = sim.player; p.x = 200; p.y = 300; p.cool = 0;
+    E.update(sim, { fire: true, ax: 600, ay: 300 });
+    ok(sim.shells.filter((s) => s.owner === p.id).length === 3, 'triple shot fires three shells');
+    for (let i = 0; i < 721; i++) E.update(sim, {});
+    ok(p.pu.triple === 0, 'triple expires');
+    p.cool = 0; sim.shells = []; E.update(sim, { fire: true, ax: 600, ay: 300 });
+    ok(sim.shells.length === 1, 'and the shot is single again');
+  }
+  { // shield
+    const sim = take('shield'), p = sim.player; p.x = 200; p.y = 300;
+    S.spawnShell(sim, { x: p.x + 12, y: p.y, ang: Math.PI, speed: 4.8, ric: 0, owner: 99, team: 'e' }); step(sim, 3);
+    ok(p.alive && p.pu.shield === 0, 'a shield absorbs exactly one hit');
+    step(sim, 40);
+    S.spawnShell(sim, { x: p.x + 12, y: p.y, ang: Math.PI, speed: 4.8, ric: 0, owner: 99, team: 'e' }); step(sim, 10);
+    ok(!p.alive, 'the next hit kills');
+    const sim2 = take('shield'); const q = sim2.player; q.x = 300; q.y = 300;
+    for (let i = 0; i < 721; i++) E.update(sim2, {});
+    ok(q.pu.shield === 0, 'an unused shield expires after 12 s');
+  }
+  { // speed
+    const rate = (k) => { const sim = k ? take(k) : clearRoom(arena(0, 0)); const p = sim.player; p.x = 100; p.y = 300; step(sim, 30, { mx: 1, my: 0 }); const a = p.x; step(sim, 30, { mx: 1, my: 0 }); return p.x - a; };
+    const slow = rate(null), fast = rate('speed');
+    ok(Math.abs(fast / slow - EX.PICK.speed) < 0.06, `speed boost x${(fast / slow).toFixed(2)}`);
+  }
+  { // extra ricochet
+    const sim = take('ric'), p = sim.player; p.x = 200; p.y = 300; p.cool = 0;
+    E.update(sim, { fire: true, ax: 600, ay: 300 });
+    const sh = sim.shells.find((s) => s.owner === p.id);
+    ok(sh && sh.ric === 1 + EX.PICK.ric, `extra ricochet (${sh && sh.ric})`);
+    let exp = 0; for (let i = 0; i < 730; i++) { E.update(sim, {}); for (const e of sim.events) if (e.type === 'expExpire') exp++; }
+    ok(exp === 1 && p.pu.ric === 0, 'expiry is announced once');
+  }
+}
+
 console.log(`\nchecks ${checks}, failures ${failures}`);
 if (process.argv.includes('--part')) process.exit(failures ? 1 : 0);
