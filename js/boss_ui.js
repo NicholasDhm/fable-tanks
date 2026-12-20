@@ -166,17 +166,16 @@
     T(ctx, 'BOSS FIGHT', 520, 150, { size: 13, color: dim });
     T(ctx, 'THE SAILBACK', 520, 196, { size: 44, color: P.ink, shadow: P.coral, sd: 3 });
     T(ctx, 'A stocky deep-teal brute with a pleated sail and a bone club.', 520, 226, { size: 14, weight: 'normal', color: dim });
-    T(ctx, 'Shells bounce off its hide. Shoot the sail and the open mouth.', 520, 262, { size: 16, color: P.coralDark });
+    T(ctx, 'Its hide bounces shells. Shoot the sail and the open mouth.', 520, 262, { size: 15, color: P.coralDark });
     const chips = [['HIDE', 'bounces', '#3f9593'], ['SAIL', '1 damage', '#d9602b'], ['MOUTH', '3 damage', '#e8b923']];
     chips.forEach(([a, b, col], i) => {
       const x = 520 + i * 136; ctx.fillStyle = 'rgba(20,27,43,0.08)'; rr(ctx, x, 280, 128, 46, 8); ctx.fill();
       ctx.fillStyle = col; rr(ctx, x + 8, 290, 8, 26, 3); ctx.fill();
       T(ctx, a, x + 24, 303, { size: 14, color: P.ink }); T(ctx, b, x + 24, 319, { size: 12, weight: 'normal', color: dim });
     });
-    T(ctx, 'Three mouth hits during its beam stagger it for 3 s.', 520, 352, { size: 13, weight: 'normal', color: dim });
+    T(ctx, 'Three mouth hits during its beam stagger it for 3 s.', 520, 346, { size: 13, weight: 'normal', color: dim });
     const rs = rects();
     button(ctx, rs[0], 'Campaign', ui.mode === 'campaign'); button(ctx, rs[1], "Director's Cut", ui.mode === 'director');
-    T(ctx, 'MODE', 520, 366, { size: 11, color: 'rgba(20,27,43,0.5)' });
     button(ctx, rs[2], 'Fight', false);
     const b = bestOf(ui.mode);
     T(ctx, `BEST TIME  ${b ? fmt(b) : '-'}`, 520, 528, { size: 17, color: b ? '#2c8a45' : dim });

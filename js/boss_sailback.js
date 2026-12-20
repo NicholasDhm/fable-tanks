@@ -12,8 +12,8 @@
 
   // ticks at 60/s, distances in px
   const SB = RY.SB = {
-    HP: 36, DC_MULT: 3, CAP: 3, SAIL: 1, MOUTH: 3, MINE: 3, STAGGER_HITS: 3, STAGGER: 180, LIVES: 3,
-    WUP: [-0.16, -0.7], STRIDE: [15, 17, 19], HALF: 48, RING: 72, RING_GROW: 10, NAV: 46, REST: 0.25,
+    HP: 36, DC_MULT: 3, CAP: 3, ABILITY_BUDGET: 4, SAIL: 1, MOUTH: 3, MINE: 3, STAGGER_HITS: 3, STAGGER: 180, LIVES: 3,
+    WUP: [-0.16, -0.7], STRIDE: [15, 17, 19], HALF: 48, FLARE: 9, MOUTH_R: 17, RING: 72, RING_GROW: 10, NAV: 46, REST: 0.25,
     SPEED_MUL: 1, COOL: [150, 130, 110], BIG_CD: 420, CHAIN_GAP: 60, WAKE: 90, CONTACT: 0.8,
     CLUB: { wind: 66, swing: 14, rec: 40, arc: 1.7, r: 22 },
     SPIT: { wind: 54, lock: 34, rec: 36, n: [5, 7, 7], speed: 2.1, spread: 0.2, rad: 5 },
@@ -83,6 +83,16 @@
       if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) r = !r;
     }
     return r;
+  }
+  // the pleats flare a little past their drawn outline, so a shell grazing the edge still counts
+  function onSail(poly, x, y) {
+    if (Math.abs(x - poly[0][0]) > 75 || Math.abs(y - poly[0][1]) > 75) return false;
+    if (inPoly(poly, x, y)) return true;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[i], b = poly[j], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, k = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / l2, 0, 1);
+      if (Math.hypot(x - a[0] - dx * k, y - a[1] - dy * k) < SB.FLARE) return true;
+    }
+    return false;
   }
   const refresh = (sim) => (sim.sb.G = worldGeom(sim.sb, sim.tick));
   const mouthOpen = (sb) => sb.jaw > 0.5 && (sb.state === 'stagger' || (sb.atk && sb.atk.k === 'beam' && sb.atk.t >= 36 && sb.atk.t < SB.BEAM.charge + SB.BEAM.fire + 10));
@@ -206,7 +216,11 @@
     const mine = src === 'blast' && sim.via && sim.via.k === 'mine';
     if (mine) { applyDamage(sim, sb, SB.MINE, 'mine', sb.x, sb.y); return; }
     if (src === 'shell') return;
-    applyDamage(sim, sb, Math.min(dmg, SB.CAP), 'ability', sb.x, sb.y);
+    // abilities: at most CAP per hit and ABILITY_BUDGET per second in total
+    sb.abLog = (sb.abLog || []).filter((q) => sim.tick - q[0] < 60);
+    const used = sb.abLog.reduce((a, q) => a + q[1], 0), d = Math.min(dmg, SB.CAP, SB.ABILITY_BUDGET - used);
+    if (d <= 0) return;
+    if (applyDamage(sim, sb, d, 'ability', sb.x, sb.y)) sb.abLog.push([sim.tick, d]);
   }
 
   // a player shell against the boss: true when the shell is used up
@@ -214,7 +228,7 @@
     const sb = sim.sb;
     if (!sb || s.team !== 'p' || !sb.G || sb.untouch || sb.state === 'dead') return false;
     const G = sb.G, x = s.x, y = s.y;
-    if (mouthOpen(sb) && Math.hypot(x - G.mouth.x, y - G.mouth.y) < 17) {
+    if (mouthOpen(sb) && Math.hypot(x - G.mouth.x, y - G.mouth.y) < SB.MOUTH_R) {
       s.alive = false;
       applyDamage(sim, sb, SB.MOUTH, 'mouth', x, y);
       if (sb.state === 'atk' && sb.atk.k === 'beam' && ++sb.mouthHits >= SB.STAGGER_HITS) startStagger(sim, sb);
@@ -222,7 +236,7 @@
       return true;
     }
     for (let i = 0; i < G.sail.length; i++) {
-      if (!inPoly(G.sail[i], x, y)) continue;
+      if (!onSail(G.sail[i], x, y)) continue;
       s.alive = false; sim.events.push({ type: 'shellDie', x, y });
       applyDamage(sim, sb, SB.SAIL, 'sail', x, y, i);
       return true;
@@ -234,7 +248,7 @@
       const nx = dx / (d || 1), ny = dy / (d || 1), dot = s.vx * nx + s.vy * ny;
       if (dot < 0) { s.vx -= 2 * dot * nx; s.vy -= 2 * dot * ny; }
       s.x = c.x + nx * (c.r + 4); s.y = c.y + ny * (c.r + 4);
-      if (++s.deflected > 2) s.alive = false;
+      s.noSelf = true; if (++s.deflected > 2) s.alive = false;
       ev(sim, 'sbTink', { x, y, a: Math.atan2(ny, nx) });
       return false;
     }
@@ -462,7 +476,8 @@
       const u = (t - B.charge) / B.fire, S0 = B.sweep[ph];
       if (!A.start) { A.start = A.base + sb.neck * 0.55; ev(sim, 'sbBeam', { x: sb.x, y: sb.y }); }
       const off = A.dir * S0 * u, aim = A.start + off;
-      sb.a = A.base + A.dir * S0 * u * B.share; sb.neck = clamp((aim - sb.a) / 0.55, -1, 1);
+      const share = Math.max(B.share, 1 - 0.46 / S0);
+      sb.a = A.base + A.dir * S0 * u * share; sb.neck = clamp((aim - sb.a) / 0.55, -1, 1);
       sb.lit = 1; sb.glow = 1; sb.jaw = 1;
       sb.G = worldGeom(sb, sim.tick);
       const M = sb.G.mouth, ang = M.a, nx = -Math.sin(ang), ny = Math.cos(ang), lens = [];
@@ -661,7 +676,7 @@
       for (const s of sim.shells) {
         if (!s.alive || r.shells.has(s) || s.owner === sb.tank.id) continue;
         const dx = s.x - r.x, dy = s.y - r.y, d = Math.hypot(dx, dy);
-        if (d < r.r + 6) { r.shells.add(s); const sp = Math.hypot(s.vx, s.vy) || 1; s.vx = (dx / (d || 1)) * sp; s.vy = (dy / (d || 1)) * sp; }
+        if (d < r.r + 6) { r.shells.add(s); if (s.team === 'p') s.noSelf = true; const sp = Math.hypot(s.vx, s.vy) || 1; s.vx = (dx / (d || 1)) * sp; s.vy = (dy / (d || 1)) * sp; }
       }
     }
     sb.rings = sb.rings.filter((r) => r.t < SB.RING_GROW + 14);
@@ -711,5 +726,5 @@
   };
 
   const ray = (sim, x, y, a) => castRay(sim, x, y, a, false);
-  RY.Sailback = { ray, SB, add, create, step, post, hurt, shell, worldGeom, pose, refresh, mouthOpen, arenaLevel, Best, palettes, ENTRANCE, DEF, startStagger, findPath };
+  RY.Sailback = { onSail, begin: beginAtk, ray, SB, add, create, step, post, hurt, shell, worldGeom, pose, refresh, mouthOpen, arenaLevel, Best, palettes, ENTRANCE, DEF, startStagger, findPath };
 })();
