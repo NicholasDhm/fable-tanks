@@ -4,7 +4,7 @@
   const oneShot = {};
   const mouse = { x: 520, y: 300, down: false, inside: false };
   const BIND = {
-    Enter: 'confirm', NumpadEnter: 'confirm', KeyP: 'pause', Escape: 'pause', KeyM: 'mute', KeyQ: 'quit', KeyF: 'xf', KeyG: 'lumen', KeyE: 'grapple'
+    Enter: 'confirm', NumpadEnter: 'confirm', KeyP: 'pause', Escape: 'pause', KeyM: 'mute', KeyQ: 'quit', KeyF: 'xf', KeyG: 'lumen', KeyH: 'wyrm', KeyE: 'grapple'
   };
   const MULTI = {
     Space: ['mine', 'jump'], Enter: ['enter'], NumpadEnter: ['enter'], ShiftLeft: ['grapple'], ShiftRight: ['grapple'], Escape: ['back'],
@@ -57,6 +57,7 @@
       return { x, y };
     },
     firing() { return mouse.down; },
+    down(code) { return !!keys[code]; },
     take(name) { const v = !!oneShot[name]; oneShot[name] = false; return v; },
     clear() { for (const k in oneShot) oneShot[k] = false; }
   };

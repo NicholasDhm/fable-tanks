@@ -66,7 +66,7 @@
       setState('intro');
       A.music(null);
       A.setTread(0);
-      A.setPower(false); A.setLumen(false); A.lumenLoop(0, 0);
+      A.setPower(false); A.setLumen(false); A.lumenLoop(0, 0); A.setWyrm(false);
       A.jingle('intro');
     };
     if (withTransition) go(kind || 'slide', start); else start();
@@ -131,7 +131,7 @@
         case 'pipGain': A.sfx('pipGain'); break;
         case 'lumenXf': A.sfx('lumenXf', { dir: e.dir }); break;
         case 'lumenBeamStart': A.sfx('lumenBeamStart'); hitStop = 2; break;
-        default: if (e.type.startsWith('lumen')) A.sfx(e.type, e); break;
+        default: if (e.type.startsWith('lumen') || e.type.startsWith('wyrm')) A.sfx(e.type, e); break;
       }
     }
   }
@@ -151,7 +151,7 @@
     }
     const ax = I.axis(), m = I.mouse;
     if (hitStop > 0) { hitStop--; return; }
-    const input = { mx: ax.x, my: ax.y, ax: m.x, ay: m.y - HUD, fire: I.firing(), mine: I.take('mine'), jump: I.take('jump'), tele: I.take('tele'), grapple: I.take('grapple'), xf: I.take('xf'), lumen: I.take('lumen') };
+    const input = { mx: ax.x, my: ax.y, ax: m.x, ay: m.y - HUD, fire: I.firing(), mine: I.take('mine'), jump: I.take('jump'), tele: I.take('tele'), grapple: I.take('grapple'), xf: I.take('xf'), lumen: I.take('lumen'), wyrm: I.take('wyrm'), dig: I.down('Space') };
     S.step(sim, sim.status === 'play' ? input : { mx: 0, my: 0 });
     R.consume(sim.events, sim);
     playAudio(sim.events);
@@ -159,6 +159,8 @@
     const pl = sim.player;
     A.setPower(sim.status === 'play' && pl.alive && pl.form === 'colossus');
     A.setLumen(sim.status === 'play' && pl.alive && pl.form === 'lumen');
+    A.setWyrm(sim.status === 'play' && pl.alive && pl.form === 'wyrm');
+    A.wyrmLoop(pl.alive && pl.bur ? 1 : 0, sim.pools ? Math.min(1, sim.pools.length / 2) : 0, sim.holes ? Math.min(1, sim.holes.length) : 0);
     A.lumenLoop(pl.alive && pl.chg > 0 ? pl.chg / RY.LU.LANCE.charge : 0, pl.alive && pl.beam ? 1 : 0);
     if (pl.grap && pl.grap.state === 'reel') A.sfx('reel', { k: Math.min(1, pl.grap.reelT / 40) });
 
@@ -173,7 +175,7 @@
     if (sim.status === 'play') return;
     endT++;
     if (endT === 1) {
-      A.music(null); A.setTread(0); A.setPower(false); A.setLumen(false); A.lumenLoop(0, 0);
+      A.music(null); A.setTread(0); A.setPower(false); A.setLumen(false); A.lumenLoop(0, 0); A.setWyrm(false);
       if (sim.status === 'won') {
         game.cleared++; game.extra = false;
         if (game.cleared % C.EXTRA_LIFE_EVERY === 0) { game.lives++; game.extra = true; }
