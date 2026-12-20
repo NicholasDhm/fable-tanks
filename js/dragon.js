@@ -9,7 +9,7 @@
     EMBERS: 4, HIT_IFRAMES: 42, REGROW: 300, LOCK: 360, IFRAMES: 90,
     BURN: 180, BURN_TICK: 30, FADE: 24, STRIPS: 8, IGNITE: 60,
     SHOT: { cd: 36, speed: 7, hw: 16, patch: 20, piece: 22, lag: 30, mouth: 108, range: 1400, boss: 2 },
-    BREATH: { max: 240, refill: 180, min: 0.15, rays: 41, h0: 20, flare: 0.1, len: 1250, turn: (140 * Math.PI / 180) / 60, slow: 0.6, mouth: 108, step: 4, scorch: 6 },
+    BREATH: { max: 240, refill: 180, min: 0.15, rays: 41, h0: 20, flare: 0.1, len: 1250, grow: 14, turn: (140 * Math.PI / 180) / 60, slow: 0.6, mouth: 108, step: 4, scorch: 6 },
     FLY: { rise: 24, land: 18, fast: 1.5, stam: 360, refill: 240, min: 0.2, gust: 80, gustPush: 36, drop: 24, dropR: 56, dropHit: 24, hover: 38 },
     SLAM: { r: 64, dmg: 2 },
     GUARD: { max: 120, cd: 300, slow: 0.3, r: 36 }
@@ -244,16 +244,16 @@
 
   // ---------- Fire Breath ----------
   // A fan of rays from the mouth; each stops at the first wall cell, so the flame fills only what the rays reach.
-  function castCone(sim, ox, oy, ang, air, out) {
+  function castCone(sim, ox, oy, ang, air, out, max) {
     const N = BR.rays, c = Math.cos(ang), s = Math.sin(ang), th = Math.atan(BR.flare);
     const cone = out || { len: new Float32Array(N), ex: new Float32Array(N), ey: new Float32Array(N), nx: new Float32Array(N), ny: new Float32Array(N), hit: new Int16Array(N), brk: new Int16Array(N) };
     cone.ox = ox; cone.oy = oy; cone.ang = ang; cone.c = c; cone.s = s; cone.n = N; cone.air = !!air;
-    const ocx = Math.floor(ox / CELL), ocy = Math.floor(oy / CELL), lim = 120;
+    const ocx = Math.floor(ox / CELL), ocy = Math.floor(oy / CELL), lim = 120, far = max == null ? BR.len : Math.min(BR.len, max);
     let reach = 0;
     for (let i = 0; i < N; i++) {
       const u = -1 + 2 * i / (N - 1), sx = ox - s * u * BR.h0, sy = oy + c * u * BR.h0, a = ang + u * th, dx = Math.cos(a) * BR.step, dy = Math.sin(a) * BR.step;
       let x = sx, y = sy, d = 0, blocked = 0, brk = -1, wcx = 0, wcy = 0;
-      while (d < BR.len) {
+      while (d < far) {
         const nx = x + dx, ny = y + dy;
         if (nx < -lim || ny < -lim || nx > WPX + lim || ny > HPX + lim) break;
         const cx = Math.floor(nx / CELL), cy = Math.floor(ny / CELL);
@@ -322,7 +322,7 @@
     p.turret = p.dgBrAng; p.dgBrT++;
     p.dgBr -= 1;
     const air = p.dgFl > 0, m = mouth(sim, p, p.dgBrAng, air);
-    const cone = p.dgCone = castCone(sim, m.x, m.y, p.dgBrAng, air, p.dgCone);
+    const cone = p.dgCone = castCone(sim, m.x, m.y, p.dgBrAng, air, p.dgCone, p.dgBrT * BR.grow);
     for (const t of foes(sim)) {
       if (!inCone(cone, t.x, t.y, t.r)) continue;
       t.dgFlameT = sim.tick;

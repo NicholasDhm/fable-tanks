@@ -712,22 +712,22 @@
   const polyPath = (ctx, pts) => { ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); };
 
   // the ray fan seen as a table of (start, direction, length) read back from the polygon
-  function brRays(poly) {
+  function brRays(poly, c) {
     const n = poly.length - 2, A = poly[0], B = poly[poly.length - 1], Rr = [];
     let max = 0;
     for (let i = 0; i < n; i++) {
       const k = n > 1 ? i / (n - 1) : 0.5, s = [lerp(A[0], B[0], k), lerp(A[1], B[1], k)], e = poly[i + 1], l = Math.hypot(e[0] - s[0], e[1] - s[1]) || 1;
-      Rr.push({ s, l, dx: (e[0] - s[0]) / l, dy: (e[1] - s[1]) / l }); if (l > max) max = l;
+      Rr.push({ s, l, dx: (e[0] - s[0]) / l, dy: (e[1] - s[1]) / l, open: c && !c.hit[i] ? 1 : 0 }); if (l > max) max = l;
     }
     const m = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], mid = Rr[Math.floor(n / 2)];
     return { R: Rr, max, m, ax: mid.dx, ay: mid.dy };
   }
-  function brRayAt(Cn, u) { const f = clamp01((u + 1) / 2) * (Cn.R.length - 1), i = Math.min(Cn.R.length - 2, Math.floor(f)), t = f - i, a = Cn.R[i], b = Cn.R[i + 1]; return { sx: lerp(a.s[0], b.s[0], t), sy: lerp(a.s[1], b.s[1], t), dx: lerp(a.dx, b.dx, t), dy: lerp(a.dy, b.dy, t), l: Math.min(a.l, b.l) }; }
+  function brRayAt(Cn, u) { const f = clamp01((u + 1) / 2) * (Cn.R.length - 1), i = Math.min(Cn.R.length - 2, Math.floor(f)), t = f - i, a = Cn.R[i], b = Cn.R[i + 1]; return { sx: lerp(a.s[0], b.s[0], t), sy: lerp(a.s[1], b.s[1], t), dx: lerp(a.dx, b.dx, t), dy: lerp(a.dy, b.dy, t), l: Math.min(a.l, b.l), open: a.open && b.open }; }
 
   const BPUFFS = 150, polyA = [], polyB = [];
   function drawBreath(ctx, sim, p) {
     const c = p.dgCone; if (!c || !p.dgBrOn) return;
-    const T = RD.T, poly = breathPoly(c, T, 1, 1, 2, polyA), Cn = brRays(poly), M = Math.min(Cn.max, 720), ramp_ = sst(p.dgBrT, 0, 8);
+    const T = RD.T, poly = breathPoly(c, T, 1, 1, 2, polyA), Cn = brRays(poly, c), M = Math.min(Cn.max, 720), ramp_ = sst(p.dgBrT, 0, 8);
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     // splash first (it is not clipped to the fan): fire flattened by a wall rolls along it
     ctx.save(); polyPath(ctx, breathPoly(c, T, 1.12, 1, 0, polyB)); ctx.clip();
@@ -735,8 +735,10 @@
     const spl = [];
     for (let i = 0; i < BPUFFS; i++) {
       const ph = fr(T * (0.016 + 0.006 * hh(i, 2)) + hh(i, 3)), u = (hh(i, 4) * 2 - 1) * (0.85 + 0.15 * ph), r0 = brRayAt(Cn, u);
-      let d = Math.pow(ph, 0.9) * M * 1.08, x, y, sp = 0;
-      if (d > r0.l - 6) {
+      let d = Math.pow(ph, 0.9) * M * 1.08, x, y, sp = 0, tip = 1;
+      // a ray that ends in open air is the advancing front: the flame thins out there instead of splashing
+      if (r0.open) { if (d > r0.l) continue; tip = clamp01((r0.l - d) / 40); x = r0.sx + r0.dx * d; y = r0.sy + r0.dy * d; }
+      else if (d > r0.l - 6) {
         const ex = Math.min(d - (r0.l - 6), 34), sd = hh(i, 5) < 0.5 ? -1 : 1; d = r0.l - 6; sp = ex;
         x = r0.sx + r0.dx * d - r0.dy * ex * 0.9 * sd; y = r0.sy + r0.dy * d + r0.dx * ex * 0.9 * sd;
       } else { x = r0.sx + r0.dx * d; y = r0.sy + r0.dy * d; }
@@ -744,7 +746,7 @@
       x += -r0.dy * tw; y += r0.dx * tw;
       const t = d / M, r = (7 + d * 0.1) * (0.75 + 0.5 * hh(i, 6)) + sp * 0.15;
       const temp = ((1 - t) * (0.45 + 0.45 * (1 - u * u)) + 0.04 - sp * 0.004) * 0.88;
-      const a = (0.3 - 0.15 * t) * Math.min(1, ph * 10) * (1 - Math.max(0, (ph - 0.85) / 0.15) * 0.8) * ramp_;
+      const a = (0.3 - 0.15 * t) * Math.min(1, ph * 10) * (1 - Math.max(0, (ph - 0.85) / 0.15) * 0.8) * ramp_ * tip;
       if (sp > 0) spl.push(x, y, r, temp, a); else flame(ctx, x, y, r, temp, a * (0.4 + 0.6 * clamp01(temp + 0.2)));
     }
     // the white-hot core from the mouth
@@ -1242,17 +1244,17 @@
     RD.body += wrap(tgt - RD.body) * (rdy ? 0.16 : 1);
     const fwd = p.vx * Math.cos(RD.body) + p.vy * Math.sin(RD.body), vlat = -p.vx * Math.sin(RD.body) + p.vy * Math.cos(RD.body);
     RD.step += ((fl === 0 && rdy ? clamp01(spd / 1.1) : 0) - RD.step) * 0.2;
-    if (fl === 0) RD.gait += spd * 0.02 * (fwd < -0.2 ? -1 : 1);
+    if (fl === 0) RD.gait += spd * 0.011 * (fwd < -0.2 ? -1 : 1);
     // wing beats: big and slow, a fast down-stroke and a longer up-stroke
     let flap = 0;
     if (fl === 1) {
       const t = p.dgFlT / FL.rise;
       if (t < 0.62) { flap = t < 0.42 ? -sst(t, 0.18, 0.42) : lerp(-1, 1, sst(t, 0.42, 0.62)); RD.beatU = 0.4; }
-      else { RD.beatU += 1 / 64; flap = beatF(fr(RD.beatU)); }
+      else { RD.beatU += 1 / 96; flap = beatF(fr(RD.beatU)); }
     } else if (fl === 2) {
-      const pu = fr(RD.beatU); RD.beatU += (1 / 64) * (1 + 0.25 * clamp01(spd / 2.4)); flap = beatF(fr(RD.beatU));
+      const pu = fr(RD.beatU); RD.beatU += (1 / 96) * (1 + 0.2 * clamp01(spd / 2.4)); flap = beatF(fr(RD.beatU));
       if (pu < 0.4 && fr(RD.beatU) >= 0.4) { dust(p.x, p.y + 4, 5, 2.8); scraps(p.x, p.y, 2, 3, [CREAM, CREAM_D]); }
-    } else if (fl === 3) flap = 0.55 + 0.25 * Math.sin(p.dgFlT * 0.8);
+    } else if (fl === 3) flap = 0.55 + 0.25 * Math.sin(p.dgFlT * 0.35);
     RD.flapV = flap - RD.flap; RD.flap = flap;
     RD.wingHold = fl > 0 ? 1 : Math.max(0, RD.wingHold - 1 / 16);
     const turn = wrap(p.hull - RD.prevHull); RD.prevHull = p.hull;
