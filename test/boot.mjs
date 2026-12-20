@@ -146,13 +146,15 @@ key('Escape'); must(menu().page === 'main', 'Esc from missions');
 // extensibility: 4 dummy menu items and 2 dummy How to Play sections, keyboard + mouse reachable, then removed
 {
   const fired = {};
-  for (const [id, order] of [['dx40', 40], ['dx50', 50], ['dx60', 60], ['dx70', 70]]) RY.Menu.register({ id, label: 'Dummy ' + order, sub: 'sub ' + order, order, enter: () => { fired[id] = (fired[id] || 0) + 1; }, badge: () => 'b' + order });
-  must(ids().join() === 'campaign,director,coop,dx40,dx50,dx60,dx70,missions,howto,sound', 'registry order wrong: ' + ids());
+  pick('howto'); const pages0 = RY.Main.rects().some((r) => r.id === 'next'); key('Escape'); menu().sel = 'campaign'; run(3);
+  const base = ids(), dummies = [['dx40', 40], ['dx50', 50], ['dx60', 60], ['dx70', 70]].slice(0, 10 - base.length), dids = dummies.map((d) => d[0]);
+  for (const [id, order] of dummies) RY.Menu.register({ id, label: 'Dummy ' + order, sub: 'sub ' + order, order, enter: () => { fired[id] = (fired[id] || 0) + 1; }, badge: () => 'b' + order });
+  must(ids().join() === RY.Menu.items().slice().sort((a, b) => a.order - b.order).map((q) => q.id).join() && dids.every((d) => ids().includes(d)) && ids().length === base.length + dids.length, 'registry order wrong: ' + ids());
   run(3);
   const rs = RY.Main.rects();
-  must(rs.length === 10 && rs.every((r, i) => r.y + r.h <= 568 && (i === 0 || r.y >= rs[i - 1].y + rs[i - 1].h)), 'main menu rows overflow or overlap');
+  must(rs.length === ids().length && rs.every((r, i) => r.y + r.h <= 568 && (i === 0 || r.y >= rs[i - 1].y + rs[i - 1].h)), 'main menu rows overflow or overlap');
   for (const id of ids()) { pick(id, false); must(menu().sel === id, 'keyboard cannot reach ' + id); }
-  for (const id of ['dx40', 'dx50', 'dx60', 'dx70']) { pick(id); must(fired[id] === 1, 'keyboard Enter did not fire ' + id); clickRect(id); must(fired[id] === 2, 'mouse click did not fire ' + id); }
+  for (const id of dids) { pick(id); must(fired[id] === 1, 'keyboard Enter did not fire ' + id); clickRect(id); must(fired[id] === 2, 'mouse click did not fire ' + id); }
   for (const id of ids()) { hover(id); must(menu().sel === id, 'hover did not select ' + id); }
   RY.HowTo.register({ id: 'dh1', title: 'Dummy 1', order: 45, draw(c, x, y) { RY.HowTo.heading(c, 'DUMMY ONE', x, y); return 300; } });
   RY.HowTo.register({ id: 'dh2', title: 'Dummy 2', order: 46, draw(c, x, y) { RY.HowTo.heading(c, 'DUMMY TWO', x, y); return 300; } });
@@ -161,10 +163,10 @@ key('Escape'); must(menu().page === 'main', 'Esc from missions');
   key('ArrowRight'); must(menu().hp === 1, 'Right did not turn the page'); key('ArrowRight'); must(menu().hp === 1, 'page ran past the last page');
   clickRect('prev'); must(menu().hp === 0, 'prev arrow did not turn back'); clickRect('next'); must(menu().hp === 1, 'next arrow did not turn the page');
   clickRect('back'); must(menu().page === 'main', 'Back from paged How to Play');
-  for (const id of ['dx40', 'dx50', 'dx60', 'dx70']) RY.Menu.unregister(id);
+  for (const id of dids) RY.Menu.unregister(id);
   RY.HowTo.unregister('dh1'); RY.HowTo.unregister('dh2'); menu().sel = 'campaign'; run(3);
-  must(ids().length === 6 && RY.Main.rects().length === 6, 'dummy menu items not removed');
-  pick('howto'); must(!RY.Main.rects().some((r) => r.id === 'next'), 'page arrows still shown after removing sections'); key('Escape'); menu().sel = 'campaign';
+  must(ids().length === base.length && RY.Main.rects().length === base.length, 'dummy menu items not removed');
+  pick('howto'); must(RY.Main.rects().some((r) => r.id === 'next') === pages0, 'page arrows differ from the baseline after removing sections'); key('Escape'); menu().sel = 'campaign';
 }
 // Campaign mission 1 via mouse, then quit to menu from the pause overlay
 clickRect('campaign');

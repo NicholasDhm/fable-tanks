@@ -54,7 +54,7 @@
 
   function create(mi, opts) {
     opts = opts || {};
-    const lv = RY.parseLevel(mi);
+    const lv = opts.level || RY.parseLevel(mi);
     const seed = opts.seed != null ? opts.seed : (Math.random() * 4294967296) >>> 0;
     const sim = {
       mission: mi, tick: 0, rng: mulberry32(seed), grid: lv.grid, district: lv.district,
@@ -66,6 +66,7 @@
     Object.assign(sim.player, { form: 'tank', xfT: 0, xf: 0, armor: DC.ARMOR, armorT: 0, cdMissile: 0, cdJump: 0, cdTele: 0, cdGrap: 0, jump: null, grap: null, teleT: 0 });
     if (RY.Lumen) RY.Lumen.init(sim, sim.player);
     sim.players = [sim.player];
+    if (opts.survival && RY.Survival) RY.Survival.init(sim, opts.survival);
     if (opts.players === 2) {
       const c = spawnBeside(lv), p2 = addTank(sim, 'player', (c.cx + 0.5) * CELL, (c.cy + 0.5) * CELL, 'p');
       p2.def = RY.TANKS.player2; p2.slot = 1;
@@ -177,7 +178,7 @@
   }
   function liveMines(sim, t) {
     let n = 0;
-    for (const m of sim.mines) if (m.alive && m.owner === t.id) n++;
+    for (const m of sim.mines) if (m.alive && m.owner === t.id && !m.mini) n++;
     return n;
   }
 
@@ -187,6 +188,7 @@
       ric: o.ric, bounces: 0, owner: o.owner, team: o.team, age: 0, alive: true, kind: o.kind || 'basic', deflected: 0
     };
     sim.shells.push(s);
+    if (sim.sv && o.team === 'p') RY.Survival.tagShell(sim, s);
     return s;
   }
 
@@ -221,7 +223,9 @@
   function layMine(sim, t) {
     if (liveMines(sim, t) >= (t.def.maxMines || 0)) return false;
     t.mineCool = 25;
-    sim.mines.push({ id: sim.nextId++, x: t.x, y: t.y, owner: t.id, team: t.team, age: 0, alive: true, nextBeep: C.MINE.arm });
+    const m = { id: sim.nextId++, x: t.x, y: t.y, owner: t.id, team: t.team, age: 0, alive: true, nextBeep: C.MINE.arm };
+    sim.mines.push(m);
+    if (sim.sv && t === sim.player) RY.Survival.tagMine(sim, m);
     sim.events.push({ type: 'mineLaid', x: t.x, y: t.y });
     return true;
   }
@@ -241,6 +245,7 @@
     if (!t.alive || t.iframes > 0) return;
     if (t.team === 'p') {
       if (sim.invulnerable || untouchable(t) || busy(t)) return;
+      if (sim.sv && RY.Survival.absorb(sim, t)) return;
       if (t.form === 'lumen' && RY.Lumen && RY.Lumen.absorb(sim, t, src)) return;
       if (active(sim, t)) {
         t.armor--; t.iframes = DC.HIT_IFRAMES;
@@ -256,6 +261,7 @@
     t.alive = false;
     if (t.team === 'e') sim.kills[t.type] = (sim.kills[t.type] || 0) + 1;
     sim.events.push({ type: 'tankDestroyed', id: t.id, tankType: t.type, team: t.team, x: t.x, y: t.y, boss: !!t.def.boss, color: t.def.color, by: sim.cause || 0 });
+    if (sim.sv && t.team === 'e') RY.Survival.onKill(sim, t);
     if (t.def.splits) spawnMites(sim, t);
   }
 
@@ -281,8 +287,9 @@
   function detonateMine(sim, m, immune) {
     if (!m.alive) return;
     m.alive = false;
-    sim.cause = m.owner;
-    explode(sim, m.x, m.y, C.MINE.blast, { dmg: 2, walls: true, immune });
+    sim.cause = m.owner; sim.via = { k: 'mine' };
+    explode(sim, m.x, m.y, m.blast || C.MINE.blast, { dmg: 2, walls: true, immune });
+    if (m.cluster) RY.Survival.cluster(sim, m);
   }
 
   function shieldCovers(t, x, y) {
@@ -297,7 +304,7 @@
       for (let i = 0; i < n && s.alive; i++) {
         const nx = s.x + s.vx * fk / n, ny = s.y + s.vy * fk / n;
         if (solidPx(sim, nx, ny)) {
-          if (s.ric <= 0) { s.alive = false; sim.events.push({ type: 'shellDie', x: s.x, y: s.y }); break; }
+          if (s.ric <= 0) { s.alive = false; sim.events.push({ type: 'shellDie', x: s.x, y: s.y }); if (s.burst) RY.Survival.burst(sim, s); break; }
           const sx = solidPx(sim, nx, s.y), sy = solidPx(sim, s.x, ny);
           if (sx && !sy) s.vx = -s.vx; else if (sy && !sx) s.vy = -s.vy; else { s.vx = -s.vx; s.vy = -s.vy; }
           s.ric--; s.bounces++;
@@ -308,6 +315,7 @@
         for (const t of sim.tanks) {
           if (!t.alive || (t === sim.player && (untouchable(t) || s.lum))) continue;
           if (t.id === s.owner && s.age < 8 && s.bounces === 0) continue;
+          if (s.skip && s.skip.has(t.id)) continue;
           const dx = s.x - t.x, dy = s.y - t.y, rr = t.r + 3;
           if (dx * dx + dy * dy >= rr * rr) continue;
           if (t.def.shield && s.bounces === 0 && shieldCovers(t, s.x, s.y)) {
@@ -320,10 +328,11 @@
             if (solidPx(sim, s.x, s.y) || s.deflected > 3) s.alive = false;
             break;
           }
-          s.alive = false;
           sim.events.push({ type: 'shellHit', x: s.x, y: s.y });
-          sim.cause = s.owner;
+          sim.cause = s.owner; sim.via = { k: 'shell', b: s.bounces };
           damageTank(sim, t, 1, 'shell');
+          if (s.pierce > 0) { s.pierce--; (s.skip ||= new Set()).add(t.id); continue; }
+          s.alive = false;
           break;
         }
         if (!s.alive) break;
@@ -355,7 +364,7 @@
       if ((m.t += (sim.foldK || 1)) >= m.dur) {
         m.alive = false;
         sim.events.push({ type: 'mortarLand', x: m.tx, y: m.ty });
-        sim.cause = m.owner;
+        sim.cause = m.owner; sim.via = null;
         explode(sim, m.tx, m.ty, C.MORTAR_BLAST, { dmg: 1, walls: false, small: true });
       }
     }
@@ -598,6 +607,7 @@
     sim.events.length = 0;
     sim.tick++;
     const p = sim.player;
+    if (sim.sv) RY.Survival.pre(sim);
     if (sim.mode === 'director') {
       directorTick(sim, p);
       if (RY.Lumen) RY.Lumen.tick(sim, p);
@@ -618,7 +628,7 @@
     updateMines(sim);
     if (sim.status === 'play') {
       if (!p.alive && !(p2 && p2.alive)) { sim.status = 'lost'; sim.endTick = sim.tick; }
-      else if (!sim.tanks.some((t) => t.team === 'e' && t.alive)) { sim.status = 'won'; sim.endTick = sim.tick; }
+      else if (!sim.sv && !sim.tanks.some((t) => t.team === 'e' && t.alive)) { sim.status = 'won'; sim.endTick = sim.tick; }
     }
   }
 
@@ -668,5 +678,5 @@
     wrap, turnToward, shieldCovers, nearestFree, busy, active, untouchable, liveShells, liveMines, mulberry32, damageTank, TAU, WPX, HPX,
     drive, resolveWalls, spawnBeside
   };
-  RY.Sim.x = { resolveWalls, settle, drive, detonateMine, solidCell, tickTimers };
+  RY.Sim.x = { resolveWalls, settle, drive, detonateMine, solidCell, tickTimers, explode };
 })();

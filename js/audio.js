@@ -280,7 +280,7 @@
         break;
       case 'pipLost': tone(B, 'triangle', 820, t, 0.2, 0.3, { slide: 220 }); noise(B, t, 0.12, 0.4, { freq: 2200, freqEnd: 300 }); break;
       case 'pipGain': tone(B, 'sine', 660, t, 0.08, 0.2); tone(B, 'sine', 990, t + 0.07, 0.14, 0.2); break;
-      default: if (A.lumenSfx && name.startsWith('lumen')) A.lumenSfx(name, o); break;
+      default: if (A.lumenSfx && name.startsWith('lumen')) A.lumenSfx(name, o); else if (A.svSfx && name.startsWith('sv')) A.svSfx(name, o); break;
     }
   };
 
