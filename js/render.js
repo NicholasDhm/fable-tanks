@@ -7,7 +7,7 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 
-  R.reset = function () { fx.parts.length = 0; fx.decals.length = 0; fx.marks.length = 0; fx.ghosts.length = 0; fx.shake = 0; fx.flash = 0; fx.last = {}; RY.Forms.reset(); if (RY.RenderE2) RY.RenderE2.reset(); };
+  R.reset = function () { fx.parts.length = 0; fx.decals.length = 0; fx.marks.length = 0; fx.ghosts.length = 0; fx.shake = 0; fx.flash = 0; fx.last = {}; RY.Forms.reset(); if (RY.RenderE2) RY.RenderE2.reset(); if (RY.RenderExp) RY.RenderExp.reset(); };
 
   function rr(ctx, x, y, w, h, r) {
     ctx.beginPath();
@@ -794,6 +794,7 @@
         default: break;
       }
     }
+    if (sim.exp && RY.RenderExp) RY.RenderExp.drawMask(ctx, sim);
     ctx.restore();
     RY.Forms.drawScreen(ctx, sim);
     if (fx.flash > 0.01) { ctx.fillStyle = `rgba(255,250,235,${Math.min(1, fx.flash)})`; ctx.fillRect(0, HUD, COLS * CELL, ROWS * CELL); }

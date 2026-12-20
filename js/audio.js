@@ -173,6 +173,7 @@
     }
     if (!title) for (const f of RY.Forms.musicLayers()) if (formId === f.id || t < (formUntil[f.id] || 0)) f.audio.music.step(layerOf(f), ch, i, t);
     if (!title && mode === 'boss' && A.bossStep) A.bossStep(layer.boss, ch, i, bar, t);
+    if (!title && A.expStep) A.expStep(ch, i, bar, t, mode);
     // counter-melody
     for (const [cs, ci, cl] of COUNTER) if (cs === i) tone(layer.counter, 'triangle', mtof(ch.stab[ci] + 12), t, cl * STEP, 0.16);
   }
@@ -361,5 +362,5 @@
   };
 
   A.dispose = function () { if (timer) clearInterval(timer); };
-  A.kit = { tone, noise, now, mtof, throttle, STEP, get ctx() { return ctx; }, get sfxBus() { return sfxBus; }, get noiseBuf() { return noiseBuf; } };
+  A.kit = { tone, noise, now, mtof, throttle, STEP, get ctx() { return ctx; }, get sfxBus() { return sfxBus; }, get musicBus() { return musicBus; }, get noiseBuf() { return noiseBuf; } };
 })();

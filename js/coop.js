@@ -4,8 +4,10 @@
   const S = () => RY.Sim;
 
   // host sends a snapshot every SNAP ticks (30 Hz); the guest renders DELAY ticks (100 ms) behind the newest one
-  const SNAP = 2, IDLE_SNAP = 15, DELAY = 6, PING_MS = 1000, TIMEOUT_MS = 8000, STALE_MS = 500, VERSION = 4;
+  const SNAP = 2, IDLE_SNAP = 15, DELAY = 6, PING_MS = 1000, TIMEOUT_MS = 8000, STALE_MS = 500, VERSION = 5;
   const TYPES = Object.keys(RY.TANKS), P2T = TYPES.indexOf('player2');
+  // tank types registered after this file (an expedition's boss tank) are appended, so indices already in use never move
+  const syncTypes = () => { if (TYPES.length !== Object.keys(RY.TANKS).length) for (const k of Object.keys(RY.TANKS)) if (!TYPES.includes(k)) TYPES.push(k); };
   const STATUS = ['play', 'won', 'lost'];
   const r1 = (v) => Math.round(v * 10), r2 = (v) => Math.round(v * 100);
   const lerp = (a, b, k) => a + (b - a) * k;
@@ -19,6 +21,7 @@
 
   // extra: mode-specific state (hazards, waves, shop) appended after the campaign fields, or null
   function encSnap(sim, epoch, ack, extra) {
+    syncTypes();
     const tk = [], sh = [], mi = [], mo = [], cl = [], lb = [], E2 = RY.Enemies2;
     for (const t of sim.tanks) if (t.alive) {
       const row = [t.id, t.def === RY.TANKS.player2 || t.slot === 1 ? P2T : TYPES.indexOf(t.type), r1(t.x), r1(t.y), r2(t.hull), r2(t.turret), t.hp, Math.round(t.recoil * 20), r1(t.vx), r1(t.vy), t.level || 1, Math.round((t.vis == null ? 1 : t.vis) * 100), E2 ? E2.auxOut(t) : 0];
@@ -262,6 +265,7 @@
       for (const [, , e] of list) {
         if (e.type === 'wallBreak' && this.mirror) this.mirror.grid[e.cy][e.cx] = C.TILE.FLOOR;
         else if (e.type === 'svRegrow' && this.mirror) this.mirror.grid[e.cy][e.cx] = C.TILE.BREAK;
+        else if (this.mirror && this.mirror.exp && e.type.startsWith('exp')) RY.Expedition.guestEvent(this.mirror, e);
         this.out.push(e); this.stats.events++;
       }
       if (this.log) for (const x of list) this.log.push(JSON.stringify(x));
@@ -353,6 +357,7 @@
         const src = b || a;
         let t = this.tobj.get(id);
         if (!t) {
+          syncTypes();
           const ty = TYPES[src.ti], p2 = src.ti === P2T, def = p2 ? RY.TANKS.player2 : RY.TANKS[ty];
           t = { id, type: p2 ? 'player' : ty, def, team: p2 || ty === 'player' ? 'p' : 'e', r: def.r, maxHp: def.hp, tread: 0, alive: true, xf: 0, z: 0, iframes: 0, x: src.x, y: src.y, level: 1, vis: 1 };
           this.tobj.set(id, t);

@@ -254,9 +254,14 @@
     lines.forEach((l, i) => R().text(ctx, l, x, y + i * (o.size + 6), o));
   }
 
+  const NUM = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
   // what the host's choice reads as in each mode: list length, headline, detail and the guest's one-line version
   function lobbyPick(mode, i) {
-    if (mode === 'exp') { const d = RY.Expedition.defs()[i] || RY.Expedition.defs()[0]; return { n: RY.Expedition.defs().length, title: `${i + 1}  ·  ${d.name}`, sub: `Five rooms and the Pulper ${RY.EX.BOSS.variants[d.variant].name}. Three shared lives.`, line: `Expedition ${i + 1}: ${d.name}` }; }
+    if (mode === 'exp') {
+      const d = RY.Expedition.defs()[i] || RY.Expedition.defs()[0], bt = RY.Expedition.bossTitle(d), n = d.rooms.length;
+      const boss = bt.name.replace(/^The /, 'the ') + (bt.sub ? ' ' + bt.sub : '');
+      return { n: RY.Expedition.defs().length, title: `${i + 1}  ·  ${d.name}`, sub: `${NUM[n] || n} rooms and ${boss}. Three shared lives.`, line: `Expedition ${i + 1}: ${d.name}` };
+    }
     if (mode === 'sv') { const a = RY.Survival.ARENAS[i] || RY.Survival.ARENAS[0], st = storeOf(), b = st ? RY.Survival.Board.best(st, a.index, true) : 0; return { n: RY.Survival.ARENAS.length, title: a.name, sub: a.blurb + (b ? `  ·  co-op best ${b}` : ''), line: `Survival, arena ${a.name}` }; }
     const lv = RY.LEVELS[i] || RY.LEVELS[0];
     return { n: TOTAL, title: `${i + 1}  ·  ${lv.name}`, sub: '', line: `mission ${i + 1}: ${lv.name}` };

@@ -123,6 +123,7 @@
 
   function applyBeam(sim, p) {
     const b = p.bhBeam, G = beamGeom(p, b.ang), HW = LC.half;
+    if (sim.exp) RY.Expedition.clipBeam(sim, G);
     Object.assign(b, G);
     const n = Math.max(1, Math.ceil(G.len / 8));
     const bx = p.x, by = p.y;  // tanks, shells and mines between the body and the mouth are caught too
@@ -219,12 +220,11 @@
     return moved;
   }
 
-  // submerged, only the outer ring and (in an Expedition's boss room) the boss face still block: every other wall,
-  // sliding wall, barrel, belt and ice is passed under. The ring holds the exits, shutters and the door that shuts behind you.
+  // submerged, only the outer ring and (in an Expedition) the boss body and cells a mod keeps solid below the floor still block:
+  // every other wall, sliding wall, barrel, belt and ice is passed under. The ring holds the exits, shutters and the door that shuts behind you.
   function subBlocked(sim, cx, cy) {
-    if (!X.solidCell(sim, cx, cy)) return false;
-    if (cx <= 0 || cy <= 0 || cx >= COLS - 1 || cy >= ROWS - 1) return true;
-    return !!(sim.exp && sim.exp.boss && cx * CELL >= RY.EX.BOSS.face);
+    if (cx <= 0 || cy <= 0 || cx >= COLS - 1 || cy >= ROWS - 1) return X.solidCell(sim, cx, cy);
+    return !!(sim.exp && RY.Expedition.under(sim, cx, cy));
   }
 
   function resolveSub(sim, p) {
@@ -248,21 +248,9 @@
     else { p.x = clamp(p.x, p.r, WPX - p.r); p.y = clamp(p.y, p.r, HPX - p.r); }
   }
 
-  // sliding walls cannot be broken: surfacing inside one pushes out the short way
+  // dynamic walls (sliders, mod walls) cannot be broken: surfacing inside one pushes out the short way
   function pushOutSliders(sim, p) {
-    if (!sim.exp || !sim.exp.sl.length) return;
-    const HZ = RY.Hazards;
-    for (const sl of sim.exp.sl) {
-      const r = HZ.slideRect(sl);
-      if (!HZ.circleRect(r, p.x, p.y, p.r)) continue;
-      const px = clamp(p.x, r.x0, r.x1), py = clamp(p.y, r.y0, r.y1), dx = p.x - px, dy = p.y - py, d = Math.hypot(dx, dy);
-      if (d > 1e-6) { p.x += dx / d * (p.r - d); p.y += dy / d * (p.r - d); }
-      else {
-        const l = p.x - r.x0, rr = r.x1 - p.x, u = p.y - r.y0, b = r.y1 - p.y, m = Math.min(l, rr, u, b);
-        if (m === l) p.x = r.x0 - p.r; else if (m === rr) p.x = r.x1 + p.r; else if (m === u) p.y = r.y0 - p.r; else p.y = r.y1 + p.r;
-      }
-      X.resolveWalls(sim, p);
-    }
+    if (sim.exp) RY.Expedition.eject(sim, p);
   }
 
   // ---------- Submerge and Breach ----------
@@ -298,7 +286,7 @@
         const v = sim.grid[cy][cx];
         if (v !== TT.WALL && v !== TT.BREAK) continue;
         if (Math.hypot(clamp(x, cx * CELL, cx * CELL + CELL) - x, clamp(y, cy * CELL, cy * CELL + CELL) - y) >= R) continue;
-        if (sim.exp && ((sim.exp.boss && cx * CELL >= RY.EX.BOSS.face) || sim.exp.proof[cy * COLS + cx])) continue;
+        if (sim.exp && (sim.exp.proof[cy * COLS + cx] || RY.Expedition.under(sim, cx, cy))) continue;
         sim.grid[cy][cx] = TT.FLOOR;
         ev(sim, 'wallBreak', { cx, cy });
         ev(sim, 'bhWallBreak', { x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, cx, cy, breakable: v === TT.BREAK });
@@ -379,6 +367,8 @@
     if (gone) sim.shells = sim.shells.filter((s) => s.alive);
     for (const m of sim.mines.slice()) if (m.alive && Math.hypot(m.x - w.x, m.y - w.y) <= r) X.detonateMine(sim, m, p);
     sim.mines = sim.mines.filter((m) => m.alive);
+    if (sim.exp && !w.boss && RY.Expedition.strikeAt(sim, w.x, w.y, r, 'stun')) w.boss = true;
+    if (sim.exp && !w.bossFx) { w.bossFx = true; RY.Expedition.bossAffect(sim, 'stun', { x: w.x, y: w.y, r: BL.r }); }
     for (let cy = 1; cy < ROWS - 1; cy++) for (let cx = 1; cx < COLS - 1; cx++) {
       if (sim.grid[cy][cx] !== TT.BREAK) continue;
       const d = Math.hypot((cx + 0.5) * CELL - w.x, (cy + 0.5) * CELL - w.y);
@@ -457,25 +447,16 @@
   // a clean world for a new Expedition room
   function room(sim) { sim.bhGlow = []; sim.bhWall = {}; }
 
-  // the beam reaches the Pulper's open vents; Lance Gates hit the Behemoth even under the surface
+  // the beam reaches the boss's open weak points; Lance Gates (and whatever else reaches below the floor) hit the Behemoth even under the surface
   function expPost(sim, p) {
-    const ex = sim.exp, b = ex.boss, HZ = RY.Hazards;
-    if (b && b.state === 'fight' && p.alive && p.bhBeam && ready(p) && ex.clock % 20 === 0) {
-      const B = RY.EX.BOSS;
-      for (const v of b.vents) {
-        if (v.state === 'open' && segDist(B.face, HZ.ventMid(v), p.bhBeam.x0, p.bhBeam.y0, p.bhBeam.x1, p.bhBeam.y1) < 24) HZ.hitVent(sim, v, B.mine);
-      }
-    }
+    const B = p.bhBeam;
+    if (p.alive && B && ready(p)) RY.Expedition.strike(sim, (pt) => segDist(pt.x, pt.y, B.x0, B.y0, B.x1, B.y1) < 18 + pt.r, 'beam', { hold: true });
     if (!(p.alive && ready(p) && p.bhSub && p.iframes <= 0 && !sim.invulnerable)) return;
-    for (const g of ex.gates.concat(ex.carry)) {
-      if (HZ.gateState(g, ex.clock).s !== 'fire') continue;
-      const shot = HZ.gateShot(g, ex.clock);
-      if (p.exShot === shot || !g.rects.some((r) => HZ.circleRect(r, p.x, p.y, p.r))) continue;
-      p.exShot = shot;
-      ev(sim, 'expBeamHit', { x: p.x, y: p.y });
-      hit(sim, p, 'blast');
-      return;
-    }
+    const shot = RY.Expedition.reach(sim, p.x, p.y, p.r, 'under', 0);
+    if (!shot || p.exShot === shot) return;
+    p.exShot = shot;
+    ev(sim, 'expBeamHit', { x: p.x, y: p.y });
+    hit(sim, p, 'blast');
   }
 
   RY.Behemoth = {
