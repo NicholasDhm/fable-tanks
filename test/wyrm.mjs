@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ctx = vm.createContext({ console, Math });
-for (const f of ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'enemies2', 'form_colossus', 'lumen', 'wyrm', 'form_lumen', 'form_wyrm']) {
+for (const f of ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'enemies2', 'fable', 'form_colossus', 'lumen', 'wyrm', 'form_lumen', 'form_wyrm']) {
   vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
 }
 const RY = ctx.RY, S = RY.Sim, WY = RY.WY, DC = RY.DC, W = RY.Wyrm, TT = RY.CFG.TILE;

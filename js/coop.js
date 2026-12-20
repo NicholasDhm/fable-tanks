@@ -4,7 +4,7 @@
   const S = () => RY.Sim;
 
   // host sends a snapshot every SNAP ticks (30 Hz); the guest renders DELAY ticks (100 ms) behind the newest one
-  const SNAP = 2, IDLE_SNAP = 15, DELAY = 6, PING_MS = 1000, TIMEOUT_MS = 8000, STALE_MS = 500, VERSION = 3;
+  const SNAP = 2, IDLE_SNAP = 15, DELAY = 6, PING_MS = 1000, TIMEOUT_MS = 8000, STALE_MS = 500, VERSION = 4;
   const TYPES = Object.keys(RY.TANKS), P2T = TYPES.indexOf('player2');
   const STATUS = ['play', 'won', 'lost'];
   const r1 = (v) => Math.round(v * 10), r2 = (v) => Math.round(v * 100);
@@ -27,7 +27,7 @@
     }
     for (const s of sim.shells) sh.push([s.id, r1(s.x), r1(s.y), r1(s.vx), r1(s.vy), s.team === 'p' ? 1 : 0].concat(E2 ? E2.shellOut(s) : [0, 0, 0]));
     for (const c of sim.clones || []) cl.push([c.id, c.owner, r1(c.x), r1(c.y), r2(c.hull), r2(c.turret), Math.round(c.recoil * 20)]);
-    for (const l of sim.lobs || []) lb.push([Math.round(l.x), Math.round(l.y), Math.round(l.tx), Math.round(l.ty), Math.round(l.t), l.dur]);
+    for (const l of sim.lobs || []) lb.push([Math.round(l.x), Math.round(l.y), Math.round(l.tx), Math.round(l.ty), Math.round(l.t), l.dur, l.bx != null ? Math.round(l.bx) : -1, l.bx != null ? Math.round(l.by) : -1, l.hop ? 1 : 0]);
     for (const m of sim.mines) mi.push([m.id, r1(m.x), r1(m.y), m.age]);
     for (const m of sim.mortars) mo.push([Math.round(m.x), Math.round(m.y), Math.round(m.tx), Math.round(m.ty), m.t, m.dur]);
     const out = ['s', epoch, sim.tick, ack, STATUS.indexOf(sim.status), tk, sh, mi, mo, cl, lb];
@@ -42,7 +42,7 @@
     const mines = m[7].map((a) => ({ id: a[0], x: a[1] / 10, y: a[2] / 10, age: a[3], alive: true }));
     const mortars = m[8].map((a) => ({ x: a[0], y: a[1], tx: a[2], ty: a[3], t: a[4], dur: a[5], alive: true }));
     const clones = (m[9] || []).map((a) => ({ id: a[0], owner: a[1], x: a[2] / 10, y: a[3] / 10, hull: a[4] / 100, turret: a[5] / 100, recoil: a[6] / 20 }));
-    const lobs = (m[10] || []).map((a) => ({ x: a[0], y: a[1], tx: a[2], ty: a[3], t: a[4], dur: a[5], alive: true }));
+    const lobs = (m[10] || []).map((a) => ({ x: a[0], y: a[1], tx: a[2], ty: a[3], t: a[4], dur: a[5], bx: a[6] >= 0 ? a[6] : null, by: a[6] >= 0 ? a[7] : null, hop: a[8] || 0, alive: true }));
     return { epoch: m[1], tick: m[2], ack: m[3], status: STATUS[m[4]] || 'play', tanks, shells, mines, mortars, clones, lobs, x: m[11] || null };
   }
 

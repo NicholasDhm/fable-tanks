@@ -3,11 +3,11 @@
   const C = RY.CFG, E = RY.E2, CELL = C.CELL, TAU = Math.PI * 2;
   const R = RY.Render, fx = R.fx, rr = R.rr;
   const RE = RY.RenderE2 = { crumples: [], ghosts: [], pops: [], T: 0 };
-  const NEW = new Set(['echo', 'phantom', 'rocketeer', 'rattler', 'janus', 'hound', 'skater', 'mirage', 'tosser', 'quartermaster']);
+  const NEW = new Set(['echo', 'phantom', 'rocketeer', 'rattler', 'janus', 'hound', 'skater', 'mirage', 'tosser', 'quartermaster', 'fable']);
   const lerp = (a, b, k) => a + (b - a) * k;
   const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
   const rnd = (a, b) => a + Math.random() * (b - a);
-  const BRASS = '#c9a24a', BRASS_D = '#7a5c1e', GOLD = '#ffd54a', GOLD_D = '#b5821a';
+  const BRASS = '#c9a24a', BRASS_D = '#7a5c1e', GOLD = '#ffd54a', GOLD_D = '#b5821a', FOIL = '#d9a62e', INK = '#24212e';
 
   RE.reset = function () { RE.crumples.length = 0; RE.ghosts.length = 0; RE.pops.length = 0; };
   RE.owns = (t) => NEW.has(t.type) || (t.level || 1) > 1;
@@ -37,7 +37,12 @@
       const a = L * 0.45, b = r * 0.66;
       c.beginPath(); c.moveTo(a, 0); c.lineTo(a * 0.45, -b); c.lineTo(-a * 0.55, -b); c.lineTo(-a, 0); c.lineTo(-a * 0.55, b); c.lineTo(a * 0.45, b); c.closePath();
     },
-    quartermaster(c, L, r) { rr(c, -L * 0.45, -r * 0.7, L * 0.9, r * 1.4, 2.5); }
+    quartermaster(c, L, r) { rr(c, -L * 0.45, -r * 0.7, L * 0.9, r * 1.4, 2.5); },
+    fable(c, L, r) {
+      const a = L * 0.43, b = r * 0.66;
+      c.beginPath(); c.moveTo(-a + 3, -b); c.lineTo(a - 2, -b); c.quadraticCurveTo(a + 3, -b * 0.5, a + 2, 0); c.quadraticCurveTo(a + 3, b * 0.5, a - 2, b);
+      c.lineTo(-a + 3, b); c.quadraticCurveTo(-a - 2, b, -a - 2, b - 4); c.lineTo(-a - 2, -b + 4); c.quadraticCurveTo(-a - 2, -b, -a + 3, -b); c.closePath();
+    }
   };
   function hullPath(c, t, L, r) { (HULL[t.type] || ((cc, l, q) => rr(cc, -l * 0.42, -q * 0.64, l * 0.84, q * 1.28, q * 0.38)))(c, L, r); }
 
@@ -98,6 +103,15 @@
       }
       c.strokeStyle = '#f3e8c9'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(L * 0.12, -r * 0.6); c.lineTo(L * 0.12, r * 0.6); c.stroke();
     },
+    fable(c, t, L, r) {
+      const a = L * 0.43, b = r * 0.66;
+      c.strokeStyle = 'rgba(120,96,60,0.55)'; c.lineWidth = 0.8;
+      for (let i = 1; i <= 3; i++) { c.beginPath(); c.moveTo(a - 1 - i * 2.2, -b + 2); c.quadraticCurveTo(a + 2 - i * 2.2, 0, a - 1 - i * 2.2, b - 2); c.stroke(); }
+      c.fillStyle = INK; rr(c, -a - 2, -b, 6, b * 2, 2); c.fill();
+      c.fillStyle = FOIL; c.fillRect(-a + 6, -1.6, L * 0.58, 3.2);
+      c.fillStyle = 'rgba(255,240,190,0.8)'; c.fillRect(-a + 6, -1.6, L * 0.58, 1);
+      c.fillStyle = FOIL; for (const y of [-b * 0.55, b * 0.55]) c.fillRect(-a + 1.4, y - 0.8, 2.4, 1.6);
+    },
     quartermaster(c, t, L, r) {
       c.fillStyle = '#b08a52'; rr(c, -L * 0.42, -r * 0.5, L * 0.38, r * 1.0, 1.5); c.fill();
       c.strokeStyle = '#6b4f26'; c.lineWidth = 1.2; c.stroke();
@@ -110,8 +124,8 @@
     const tw = r * 0.55;
     for (const s of [-1, 1]) {
       if (blade) { c.fillStyle = '#3b4252'; rr(c, -L * 0.34, s * r * 0.8 - tw * 0.3, L * 0.68, tw * 0.6, tw * 0.3); c.fill(); continue; }
-      c.fillStyle = '#20242f'; rr(c, -L / 2, s * r * 0.8 - tw / 2, L, tw, tw * 0.45); c.fill();
-      c.fillStyle = '#3b4252';
+      c.fillStyle = t.type === 'fable' ? '#15131c' : '#20242f'; rr(c, -L / 2, s * r * 0.8 - tw / 2, L, tw, tw * 0.45); c.fill();
+      c.fillStyle = t.type === 'fable' ? '#4a4458' : '#3b4252';
       const off = (t.tread || 0) % 6;
       for (let x = -L / 2 + 2 + off; x < L / 2 - 2; x += 6) c.fillRect(x, s * r * 0.8 - tw / 2 + 1.5, 2, tw - 3);
     }
@@ -157,6 +171,9 @@
     } else if (ty === 'quartermaster') {
       c.fillStyle = dark; rr(c, 0, -3, bl - rc, 6, 2); c.fill(); c.fillStyle = '#12151d'; c.fillRect(bl - rc - 2, -4, 3, 8);
       tr = r * 0.52;
+    } else if (ty === 'fable') {
+      c.fillStyle = INK; rr(c, 0, -bw / 2, bl - rc, bw, 2); c.fill(); c.fillStyle = FOIL; c.fillRect(bl - rc - 3, -bw / 2 - 1, 3, bw + 2);
+      tr = r * 0.56;
     } else {
       c.fillStyle = dark; rr(c, 0, -bw / 2, bl - rc, bw, 2); c.fill(); c.fillStyle = '#12151d'; c.fillRect(bl - rc - 2, -bw / 2 - 1, 3, bw + 2);
     }
@@ -176,6 +193,18 @@
     if (ty === 'skater') { c.fillStyle = '#fff'; c.beginPath(); c.arc(0, 0, tr * 0.3, 0, TAU); c.fill(); }
     if (ty === 'quartermaster') { c.fillStyle = BRASS; c.beginPath(); c.arc(0, 0, 2, 0, TAU); c.fill(); }
     if (ty === 'rocketeer') { c.fillStyle = '#f3e8c9'; c.beginPath(); c.arc(0, 0, tr * 0.32, 0, TAU); c.fill(); }
+    if (ty === 'fable') pennant(c, t, tr);
+  }
+
+  // a folded-page pennant on a thin mast at the back of the Fable Tank's turret
+  function pennant(c, t, tr) {
+    const sway = Math.sin(fx.time * 0.11 + (t.id || 0)) * 0.18, mx = -tr * 0.55, my = -tr * 0.35;
+    c.strokeStyle = INK; c.lineWidth = 1.1; c.beginPath(); c.moveTo(mx, my); c.lineTo(mx - 3, my - 9); c.stroke();
+    c.save(); c.translate(mx - 3, my - 9); c.rotate(-2.6 + sway);
+    c.fillStyle = '#fbf3dc'; c.beginPath(); c.moveTo(0, 0); c.lineTo(10, 2.2); c.lineTo(0, 5.4); c.closePath(); c.fill();
+    c.fillStyle = 'rgba(160,130,80,0.45)'; c.beginPath(); c.moveTo(0, 2.7); c.lineTo(10, 2.2); c.lineTo(0, 5.4); c.closePath(); c.fill();
+    c.strokeStyle = FOIL; c.lineWidth = 0.8; c.beginPath(); c.moveTo(0, 0); c.lineTo(10, 2.2); c.lineTo(0, 5.4); c.stroke();
+    c.restore();
   }
 
   // brass / gold trim and chevrons for levels 2 and 3 (hull frame)
@@ -255,11 +284,35 @@
     }
     for (const l of sim.lobs || []) {
       const k = l.t / l.dur, pulse = 0.5 + 0.5 * Math.sin(fx.time * 0.3);
+      if (l.bx != null) {
+        // the bounce: a dotted hop from the first spot to the second, and a fainter second marker
+        const dx = l.bx - l.tx, dy = l.by - l.ty;
+        c.strokeStyle = 'rgba(150,220,255,0.55)'; c.lineWidth = 1.4; c.setLineDash([2, 4]); c.beginPath();
+        for (let i = 0; i <= 10; i++) { const u = i / 10, x = l.tx + dx * u, y = l.ty + dy * u - Math.sin(u * Math.PI) * 14; if (i) c.lineTo(x, y); else c.moveTo(x, y); }
+        c.stroke(); c.setLineDash([]);
+        c.save(); c.translate(l.bx, l.by);
+        c.strokeStyle = `rgba(90,200,255,${0.3 + 0.15 * pulse})`; c.lineWidth = 1.6; c.setLineDash([3, 5]);
+        c.beginPath(); c.arc(0, 0, 17, 0, TAU); c.stroke(); c.setLineDash([]);
+        c.rotate(Math.atan2(dy, dx)); c.fillStyle = 'rgba(170,225,255,0.6)'; c.beginPath(); c.moveTo(-23, -4); c.lineTo(-17, 0); c.lineTo(-23, 4); c.closePath(); c.fill();
+        c.restore();
+      }
       c.save(); c.translate(l.tx, l.ty);
       c.strokeStyle = `rgba(90,200,255,${0.55 + 0.3 * pulse})`; c.lineWidth = 2; c.setLineDash([5, 4]);
       c.beginPath(); c.arc(0, 0, 21, 0, TAU); c.stroke(); c.setLineDash([]);
       c.fillStyle = `rgba(90,200,255,${0.08 + 0.2 * k})`; c.beginPath(); c.arc(0, 0, 21 * k, 0, TAU); c.fill();
       c.strokeStyle = 'rgba(230,248,255,0.85)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-8, 0); c.lineTo(8, 0); c.moveTo(0, -8); c.lineTo(0, 8); c.stroke();
+      c.restore();
+    }
+    for (const t of sim.tanks) {
+      if (!t.alive || t.type !== 'fable' || !t.read) continue;
+      const g = t.read, d = Math.hypot(g.x - t.x, g.y - t.y);
+      if (d < 6) continue;
+      c.save(); c.globalAlpha = 0.28;
+      c.strokeStyle = '#f4e6bf'; c.lineWidth = 1; c.setLineDash([1.5, 4.5]);
+      c.beginPath(); c.moveTo(t.x, t.y); c.lineTo(g.x, g.y); c.stroke(); c.setLineDash([]);
+      c.strokeStyle = g.safe ? '#f4e6bf' : '#e8a05a'; c.lineWidth = 1.2;
+      c.beginPath(); c.arc(g.x, g.y, t.r * 0.8, 0, TAU); c.stroke();
+      c.beginPath(); c.moveTo(g.x - 3, g.y); c.lineTo(g.x + 3, g.y); c.stroke();
       c.restore();
     }
     for (const q of RE.crumples) {
@@ -276,7 +329,7 @@
 
   RE.drawAbove = function (c, sim) {
     for (const l of sim.lobs || []) {
-      const k = l.t / l.dur, gx = l.x + (l.tx - l.x) * k, gy = l.y + (l.ty - l.y) * k, h = Math.sin(k * Math.PI) * 120;
+      const k = l.t / l.dur, gx = l.x + (l.tx - l.x) * k, gy = l.y + (l.ty - l.y) * k, h = Math.sin(k * Math.PI) * (l.hop ? E.TOSSER.hopH : 120);
       c.fillStyle = 'rgba(8,12,24,0.4)'; c.beginPath(); c.ellipse(gx, gy, 7, 4, 0, 0, TAU); c.fill();
       c.save(); c.translate(gx, gy - h); c.rotate(k * 9);
       c.fillStyle = '#2a2f3d'; c.beginPath(); c.arc(0, 0, 8, 0, TAU); c.fill();
@@ -380,6 +433,22 @@
         P.push({ kind: 'shock', x: e.x, y: e.y, size: 30, col: '120,210,255', life: 16, max: 16, delay: 0 });
         for (let i = 0; i < 8; i++) { const a = Math.random() * TAU; P.push({ kind: 'dot', x: e.x, y: e.y, vx: Math.cos(a) * 2, vy: Math.sin(a) * 2, life: 12, max: 12, size: 2, color: '#d6f2ff', drag: 0.9 }); }
         break;
+      case 'e2lobHop':
+        P.push({ kind: 'shock', x: e.x, y: e.y, size: 20, col: '150,220,255', life: 12, max: 12, delay: 0 });
+        for (let i = 0; i < 5; i++) { const a = Math.random() * TAU; P.push({ kind: 'dot', x: e.x, y: e.y, vx: Math.cos(a) * 1.4, vy: Math.sin(a) * 1.4, life: 10, max: 10, size: 1.6, color: '#d6f2ff', drag: 0.9 }); }
+        break;
+      case 'e2rocketBoom': {
+        const r = e.radius;
+        P.push({ kind: 'flash', x: e.x, y: e.y, life: 6, max: 6, size: r * 0.8 });
+        P.push({ kind: 'shock', x: e.x, y: e.y, size: r, col: '255,190,215', life: 16, max: 16, delay: 0 });
+        P.push({ kind: 'shock', x: e.x, y: e.y, size: r * 0.55, col: '255,244,214', life: 10, max: 10, delay: 2 });
+        for (let i = 0; i < 9; i++) { const a = Math.random() * TAU, v = rnd(1, 3.4); P.push({ kind: 'rect', x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rnd(22, 40), max: 40, size: rnd(2.5, 4.5), rot: Math.random() * TAU, vr: rnd(-0.35, 0.35), color: i % 3 ? '#f3e8c9' : '#d4467e', drag: 0.9 }); }
+        for (let i = 0; i < 3; i++) P.push({ kind: 'smoke', x: e.x + rnd(-4, 4), y: e.y + rnd(-4, 4), vx: rnd(-0.3, 0.3), vy: rnd(-0.4, 0.1), life: rnd(24, 36), max: 36, size: 6, drag: 0.95 });
+        fx.decals.push({ kind: 'scorch', x: e.x, y: e.y, r: r * 0.55, rot: Math.random() * TAU });
+        if (fx.decals.length > 140) fx.decals.shift();
+        fx.shake = Math.max(fx.shake, 4);
+        break;
+      }
       case 'e2charge': for (let i = 0; i < 5; i++) { const a = Math.random() * TAU; P.push({ kind: 'dot', x: e.x, y: e.y, vx: Math.cos(a) * 1.4, vy: Math.sin(a) * 1.4, life: 12, max: 12, size: 1.6, color: '#fff6a8', drag: 0.9 }); } break;
       default: break;
     }
@@ -407,27 +476,30 @@
   const INFO = [
     ['echo', 'Echo', 'Its shells ricochet forever; only a tank or another shell stops them.'],
     ['phantom', 'Phantom', 'Invisible. Watch its tread marks; it shows when it fires.'],
-    ['rocketeer', 'Rocketeer', 'Big fast rockets, no ricochet, slow reload.'],
+    ['rocketeer', 'Rocketeer', 'Fast rocket with a small blast where it hits; no ricochet.'],
     ['rattler', 'Rattler', 'Spins up, then sprays a short burst of small bullets.'],
     ['janus', 'Janus', 'Two barrels: every shot also fires out the back.'],
     ['hound', 'Hound', 'Homing missile with a limited turn; shoot it or out-turn it.'],
     ['skater', 'Skater', 'Dashes away from your shells; two charges, one back per 4 s.'],
     ['mirage', 'Mirage', 'Splits into two decoys that fire harmless shells. Find the real one.'],
-    ['tosser', 'Tosser', 'Lobs mines that land near your path and arm after 1 s.'],
-    ['quartermaster', 'Quartermaster', 'Shoots and lays mines at chokepoints, never over its own.']
+    ['tosser', 'Tosser', 'Lobs mines onto your path; at higher levels they bounce.'],
+    ['quartermaster', 'Quartermaster', 'Shoots and lays mines at chokepoints, never over its own.'],
+    ['fable', 'Fable Tank', 'Reads every shell and slips between them; corner it.']
   ];
+  // one column of the How to Play page holds 458 px below the heading (main.js HT.top 120 to HT.bottom 604)
+  const STEP = Math.min(44, Math.floor(458 / INFO.length));
   function dummy(tp, lv) { const def = RY.TANKS[tp]; return { x: 0, y: 0, r: Math.min(def.r, 14) * 0.95, hull: 0, turret: -0.35, def, type: tp, recoil: 0, tread: 0, hp: def.hp, maxHp: def.hp, alive: true, level: lv || 1, vis: 1 }; }
   if (RY.HowTo) {
     const HT = RY.HowTo, P = RY.PALETTE;
     HT.register({ id: 'hostiles2', title: 'More hostiles', order: 91, draw(c, x, y) {
       HT.heading(c, 'MORE HOSTILES', x, y);
       INFO.forEach(([tp, nm, ds], i) => {
-        const ry = y + 26 + i * 44, t = dummy(tp); t.x = x + 28; t.y = ry + 14;
+        const ry = y + 26 + i * STEP, t = dummy(tp); t.x = x + 28; t.y = ry + 14;
         R.drawTank(c, t, true);
         R.text(c, nm, x + 64, ry + 12, { size: 16, color: P.ink });
         R.text(c, ds, x + 64, ry + 31, { size: 12, weight: 'normal', color: 'rgba(20,27,43,0.62)' });
       });
-      return 26 + INFO.length * 44;
+      return 26 + INFO.length * STEP;
     } });
     HT.register({ id: 'levels', title: 'Tank levels', order: 92, draw(c, x, y) {
       HT.heading(c, 'TANK LEVELS', x, y);
