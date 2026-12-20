@@ -23,6 +23,8 @@ const px = (c) => (c + 0.5) * CELL;
 
 // ---------------------------------------------------------------- 1. registration
 section('1. registration');
+// expeditions added to index.html after the three built-ins are set aside: this test counts and pages from the built-ins plus the fixture
+for (const d of EXPS.slice()) if (!['freight', 'detour', 'spire'].includes(d.id)) RY.Rooms.remove(d.id);
 const before = EXPS.map((d) => d.id);
 load('exp_ref.js'); load('exp_ref_render.js'); load('exp_ref_audio.js');
 const REF = M.get('ref'), BOSS = M.bossDef('ref'), ei = () => EXPS.findIndex((d) => d.id === 'ref');
