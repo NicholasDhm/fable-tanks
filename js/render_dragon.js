@@ -52,11 +52,11 @@
   function scorchCapsule(x0, y0, x1, y1, hw, a) {
     const cv = layer('scorchCv'); if (!cv) return;
     const c = cv.getContext('2d');
-    c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
-    c.shadowColor = `rgba(6,4,8,${0.5 * a})`; c.shadowBlur = 10;
-    c.strokeStyle = `rgba(8,6,10,${0.38 * a})`; c.lineWidth = hw * 1.5;
-    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1 + 0.01, y1); c.stroke();
-    c.shadowBlur = 0; c.strokeStyle = `rgba(6,4,8,${0.3 * a})`; c.lineWidth = hw * 0.7;
+    c.save(); c.lineCap = 'butt';
+    const dx = x1 - x0, dy = y1 - y0, d = Math.hypot(dx, dy) || 1, ex = dx / d * 0.8, ey = dy / d * 0.8;
+    c.strokeStyle = `rgba(8,6,10,${0.3 * a})`; c.lineWidth = hw * 1.6;
+    c.beginPath(); c.moveTo(x0 - ex, y0 - ey); c.lineTo(x1 + ex + 0.01, y1 + ey); c.stroke();
+    c.strokeStyle = `rgba(6,4,8,${0.3 * a})`; c.lineWidth = hw * 0.7;
     c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1 + 0.01, y1); c.stroke();
     c.restore();
   }
@@ -90,6 +90,16 @@
       SPR.push(cv);
     }
     return SPR;
+  }
+  const SOFT = {};
+  function soft(ctx, rgb, x, y, r, a) {
+    let cv = SOFT[rgb];
+    if (cv === undefined) {
+      cv = SOFT[rgb] = mkCanvas(64, 64);
+      if (cv) { const c = cv.getContext('2d'), g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, `rgba(${rgb},1)`); g.addColorStop(0.55, `rgba(${rgb},0.55)`); g.addColorStop(1, `rgba(${rgb},0)`); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }
+    }
+    if (!cv) return;
+    ctx.globalAlpha = a; ctx.drawImage(cv, x - r, y - r, r * 2, r * 2); ctx.globalAlpha = 1;
   }
   // a flame puff of size r (px radius) at heat h in 0..3 (0 white-hot, 3 dying red)
   function puff(ctx, x, y, r, h, a) {
@@ -688,7 +698,8 @@
     const poly = [];
     for (const L of layers) {
       const pts = breathPoly(c, T, L.sl, L.ss, L.wob, poly), g = ctx.createLinearGradient(c.ox, c.oy, gx, gy);
-      for (const [o, col] of L.st) g.addColorStop(o, col);
+      g.addColorStop(0, L.op === 'lighter' ? 'rgba(255,230,160,0.12)' : 'rgba(255,170,60,0.18)');
+      for (const [o, col] of L.st) g.addColorStop(0.045 + o * 0.955, col);
       ctx.globalCompositeOperation = L.op; ctx.fillStyle = g; polyPath(ctx, pts); ctx.fill();
     }
     // ragged edges and licking tongues along both sides of the stream
@@ -711,9 +722,6 @@
       const r = rayAt(c, i), x = r.sx + r.ca * c.len[i], y = r.sy + r.sa * c.len[i];
       puff(ctx, x + c.nx[i] * 3, y + c.ny[i] * 3, 15 + 4 * Math.sin(T * 0.7 + i), 0.5, 0.5);
     }
-    // the mouth
-    const fl = 0.9 + 0.1 * Math.sin(T * 0.8);
-    puff(ctx, c.ox, c.oy, 30 * fl, 0, 0.9); puff(ctx, c.ox, c.oy, 56, 1, 0.38);
     ctx.restore(); ctx.globalAlpha = 1;
     // heat shimmer: a wavering copy of what is already drawn, clipped to the flame
     const cv = ctx.canvas;
@@ -727,6 +735,11 @@
         ctx.restore();
       }
     }
+    // the mouth, over the cut end of the stream
+    const fl = 0.9 + 0.1 * Math.sin(T * 0.8);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    puff(ctx, c.ox + c.c * 6, c.oy + c.s * 6, 40 * fl, 0.1, 1); puff(ctx, c.ox - c.c * 8, c.oy - c.s * 8, 26, 0, 0.9); puff(ctx, c.ox + c.c * 16, c.oy + c.s * 16, 34, 0.6, 0.6); puff(ctx, c.ox, c.oy, 62, 1, 0.4);
+    ctx.restore();
   }
 
   function drawBreathFloor(ctx, sim, p) {
@@ -756,7 +769,7 @@
       ctx.closePath(); ctx.fill();
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'lighter';
-    puff(ctx, bx, by, 70 * a + 10, 0.2, 0.8 * a); puff(ctx, bx, by - H * 0.5, 50 * a + 6, 0.8, 0.45 * a); puff(ctx, bx, by - H, 70 * a + 8, 1.4, 0.5 * a);
+    puff(ctx, bx, by, 46 * a + 8, 0.4, 0.55 * a); puff(ctx, bx, by - H * 0.5, 50 * a + 6, 0.8, 0.45 * a); puff(ctx, bx, by - H, 70 * a + 8, 1.4, 0.5 * a);
     ctx.restore(); ctx.globalAlpha = 1;
   }
 
@@ -798,17 +811,17 @@
           ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x - q.vx * 2.4, q.y - q.vy * 2.4); ctx.stroke(); ctx.restore(); break;
         case 'ember': {
           const h = clamp01(q.heat + (1 - a) * 0.5);
-          ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, a * 2);
-          ctx.fillStyle = h > 0.6 ? '#ff8a2a' : '#ffcf5a'; ctx.beginPath(); ctx.arc(q.x, q.y - q.z, q.size * (0.6 + a * 0.5), 0, TAU); ctx.fill();
-          ctx.globalAlpha *= 0.3; ctx.beginPath(); ctx.arc(q.x, q.y - q.z, q.size * 2.8, 0, TAU); ctx.fill(); ctx.restore(); break;
+          ctx.save(); ctx.globalCompositeOperation = 'lighter';
+          puff(ctx, q.x, q.y - q.z, q.size * 3, 0.9 + (1 - h) * 0.8, 0.5 * Math.min(1, a * 2));
+          ctx.globalAlpha = Math.min(1, a * 2); ctx.fillStyle = h > 0.6 ? '#ff9a3a' : '#ffd86a'; ctx.beginPath(); ctx.arc(q.x, q.y - q.z, q.size * (0.5 + a * 0.4), 0, TAU); ctx.fill(); ctx.restore(); break;
         }
         case 'scrap':
           ctx.fillStyle = 'rgba(8,12,24,0.25)'; ctx.beginPath(); ctx.arc(q.x + 1, q.y + 2, q.size * 0.4, 0, TAU); ctx.fill();
           ctx.save(); ctx.globalAlpha = Math.min(1, a * 2); ctx.translate(q.x, q.y - q.z); ctx.rotate(q.rot); ctx.fillStyle = q.color;
           ctx.beginPath(); ctx.moveTo(-q.size * 0.6, -q.size * 0.4); ctx.lineTo(q.size * 0.7, 0); ctx.lineTo(-q.size * 0.2, q.size * 0.5); ctx.closePath(); ctx.fill();
           ctx.strokeStyle = 'rgba(20,6,6,0.5)'; ctx.lineWidth = 0.7; ctx.stroke(); ctx.restore(); break;
-        case 'smoke': ctx.fillStyle = `rgba(70,62,74,${0.3 * a})`; ctx.beginPath(); ctx.arc(q.x, q.y, q.size * (1 + (1 - a) * 1.5), 0, TAU); ctx.fill(); break;
-        case 'dust': ctx.fillStyle = `rgba(214,200,170,${0.32 * a})`; ctx.beginPath(); ctx.arc(q.x, q.y, q.size * (1 + (1 - a) * 1.3), 0, TAU); ctx.fill(); break;
+        case 'smoke': soft(ctx, '58,50,64', q.x, q.y, q.size * (1.2 + (1 - a) * 1.8), 0.4 * a); break;
+        case 'dust': soft(ctx, '214,200,170', q.x, q.y, q.size * (1.2 + (1 - a) * 1.5), 0.4 * a); break;
         case 'puff': {
           const k = 1 - a, r = q.size * (0.7 + k * (q.growK != null ? q.growK : 0.6));
           ctx.save(); ctx.globalCompositeOperation = q.heat0 > 2 ? 'source-over' : 'lighter'; puff(ctx, q.x, q.y - (q.z || 0), r, q.heat0 + k * (q.cool != null ? q.cool : 2), Math.min(1, a * 1.8) * (q.alpha != null ? q.alpha : 0.8)); ctx.restore(); break;
@@ -956,9 +969,9 @@
     if (RD.sootCv) { ctx.save(); ctx.globalAlpha = 0.9; ctx.drawImage(RD.sootCv, 0, 0); ctx.restore(); }
     if (RD.floorGlow > 0.01 && RD.floorAt) {
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = `rgba(255,110,30,${0.16 * RD.floorGlow})`; ctx.fillRect(0, 0, WPX, HPX);
+      ctx.fillStyle = `rgba(255,100,20,${0.06 * RD.floorGlow})`; ctx.fillRect(0, 0, WPX, HPX);
       const g = ctx.createRadialGradient(RD.floorAt.x, RD.floorAt.y, 0, RD.floorAt.x, RD.floorAt.y, 340);
-      g.addColorStop(0, `rgba(255,190,90,${0.7 * RD.floorGlow})`); g.addColorStop(0.4, `rgba(255,110,30,${0.34 * RD.floorGlow})`); g.addColorStop(1, 'rgba(255,80,20,0)');
+      g.addColorStop(0, `rgba(255,140,40,${0.6 * RD.floorGlow})`); g.addColorStop(0.4, `rgba(255,80,10,${0.4 * RD.floorGlow})`); g.addColorStop(1, 'rgba(255,80,20,0)');
       ctx.fillStyle = g; ctx.fillRect(0, 0, WPX, HPX); ctx.restore();
     }
     dropMarks(ctx, sim);
@@ -1024,7 +1037,7 @@
 
   function howtoArt(ctx) {
     const o = { T: RD.T, hull: -0.25, headAbs: -0.25, headRel: 0, walk: 0, gait: 0.5, tuck: 0, wing: 0.9, wrapK: 0, flap: 0.1, neck: 1, tailCurl: 0, sway: 0.5, fuse: null, jaw: 0.25, mouthGlow: 0, angry: 0, blink: 0, eyeX: 1, eyeY: 0, headScale: 1, scale: 0.6, alpha: 1, wingShade: 0 };
-    ctx.rotate(-0.25); ctx.scale(0.62, 0.62); drawFigure(ctx, o);
+    ctx.rotate(-0.25); ctx.scale(0.3, 0.3); drawFigure(ctx, o);
   }
 
   // ---------- events ----------
@@ -1044,10 +1057,10 @@
         const hx = e.x + Math.cos(p ? p.hull : 0) * 4, hy = e.y;
         RD.flameT = 0; RD.flameAt = { x: hx, y: hy - 22 * 0.68 }; RD.floorGlow = 1; RD.floorAt = { x: e.x, y: e.y };
         for (let i = 0; i < 4; i++) shimmerRing(e.x, e.y - 20, 24, 190, 44, i * 6);
-        ring(e.x, e.y, 120, '255,140,50', 30, 0, 8); bloom(e.x, e.y, 150, 22, '255,150,50'); bloom(e.x, e.y - 60, 120, 26, '255,190,80', 3);
+        ring(e.x, e.y, 120, '255,140,50', 30, 0, 8); bloom(e.x, e.y, 110, 20, '255,140,40'); bloom(e.x, e.y - 60, 80, 24, '255,170,70', 3);
         embers(e.x, e.y - 20, 60, 5.5, 90, 3.2); sparks(e.x, e.y - 20, 40, 7, '255,210,120', 26);
         scorchBlob(e.x, e.y, 54, 1); scorchBlob(e.x + 10, e.y + 8, 36, 0.8);
-        fx.shake = Math.max(fx.shake, 15); fx.flash = Math.max(fx.flash, 0.45);
+        fx.shake = Math.max(fx.shake, 15); fx.flash = Math.max(fx.flash, 0.2);
         break;
       }
       case 'dragonRing': {
@@ -1213,8 +1226,7 @@
       const f = RD.flameAt, a = 1 - sst(RD.flameT, 40, 60);
       for (let j = 0; j < 7; j++) add({ kind: 'puff', x: f.x + rnd(-10, 10), y: f.y, vx: rnd(-1.2, 1.2), vy: -rnd(5, 12) * a - 1, life: rnd(22, 40), max: 40, size: rnd(14, 24), heat0: 0.1, cool: 2.6, drag: 0.985, alpha: 0.7, growK: 0.9 });
       for (let j = 0; j < 3; j++) embers(f.x + rnd(-14, 14), f.y, 1, 3.2, 90, rnd(3, 6));
-      for (let j = 0; j < 2; j++) { const an = Math.random() * TAU, rr = Math.sqrt(Math.random()) * 190; add({ kind: 'ember', x: f.x + Math.cos(an) * rr, y: f.y + Math.sin(an) * rr * 0.8, z: rnd(120, 260), vx: rnd(-0.4, 0.4), vy: 0, vz: -rnd(1.1, 2.2), g: 0, life: 150, max: 90, size: rnd(1.4, 2.8), heat: rnd(0, 1), drag: 1 }); }
-      if (RD.flameT % 3 === 0) smokes(f.x + rnd(-14, 14), f.y - rnd(60, 260), 1, 14, 0.9);
+      for (let j = 0; j < 1; j++) { const an = Math.random() * TAU, rr = Math.sqrt(Math.random()) * 190; add({ kind: 'ember', x: f.x + Math.cos(an) * rr, y: f.y + Math.sin(an) * rr * 0.8, z: rnd(120, 260), vx: rnd(-0.4, 0.4), vy: 0, vz: -rnd(1.1, 2.2), g: 0, life: 150, max: 90, size: rnd(1.4, 2.8), heat: rnd(0, 1), drag: 1 }); }
     }
     if (!p) return;
     // transformation: gilt sparks racing along the folds, paper shards from the cracking shell

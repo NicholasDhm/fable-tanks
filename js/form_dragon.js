@@ -31,13 +31,13 @@
     howto: {
       title: "DIRECTOR'S CUT  -  J: the Dragon", artX: 62, artY: 58, minHeight: 190,
       lines: [
-        ['Click', 'Fire Shot: a fireball that sets its path and the wall it hits ablaze'],
-        ['Hold right-click', 'Fire Breath: a long flame that walls block and shape'],
-        ['Space', 'Take off / land: fly over walls and pits, landing slam'],
-        ['Hold Shift / E', 'Wing Guard: bats shells away, blasts do nothing'],
-        ['', 'Embers: 4 hearts; a shell or blast costs one, one regrows every 5 s.'],
-        ['', 'Fire lasts 3 s on the floor and wall faces and burns whatever touches it. Fire never breaks walls.'],
-        ['', 'Flying: click drops a fire bomb on the cursor; breath strafes below. Lance Gate beams still hit you.']
+        ['Click', 'Fire Shot: fireball, burning trail'],
+        ['Hold right-click', 'Fire Breath: a flame walls shape'],
+        ['Space', 'Take off / land, slam on landing'],
+        ['Hold Shift / E', 'Wing Guard: bats shells away'],
+        ['', 'Embers: 4 hearts, one regrows every 5 s.'],
+        ['', 'Fire burns 3 s and never breaks walls.'],
+        ['', 'Flying: click drops a bomb, breath strafes.']
       ]
     }
   });
