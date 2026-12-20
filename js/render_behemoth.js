@@ -393,7 +393,7 @@
     g.addColorStop(0, '#2f4a6e'); g.addColorStop(0.6, '#24395c'); g.addColorStop(1, '#1b2c4c');
     ctx.save(); ctx.translate(-4, 0); ctx.scale(0.9, 0.9); ctx.translate(4, 0); poly(ctx, SHELL_PTS); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = 'rgba(159,214,196,0.55)'; ctx.lineWidth = 1; ctx.stroke(); ctx.restore();
     // side plates
-    for (let i = 0; i < 5; i++) for (const sg of [-1, 1]) plate(ctx, SPINE[i] - 2, sg * (SPW[i] + 8.5), 14, 9.5 + (i % 2), o, ['#2a4a68', '#3a6384'], 0);
+    for (let i = 0; i < 5; i++) for (const sg of [-1, 1]) plate(ctx, SPINE[i] - 2, sg * (SPW[i] + 8.5), 14, 9.5 + (i % 2), o, ['#1f3556', '#2f4d74'], 0);
     // spine plates (the five that are health), tail first so the front ones overlap
     for (let i = 4; i >= 0; i--) {
       const present = i < o.plates, pop = o.pop[i];
@@ -406,7 +406,7 @@
         continue;
       }
       ctx.save(); ctx.translate(SPINE[i], 0); ctx.scale(k, k); ctx.translate(-SPINE[i], 0);
-      plate(ctx, SPINE[i], 0, 17 - i * 0.6, SPW[i] * 2 - 2, o, ['#3b7f95', '#56a3b3'], charge);
+      plate(ctx, SPINE[i], 0, 17 - i * 0.6, SPW[i] * 2 - 2, o, ['#2a5d77', '#3f8399'], charge);
       if (o.hitFlash > 0.05) { ctx.fillStyle = `rgba(255,255,255,${0.5 * o.hitFlash})`; ctx.fillRect(SPINE[i] - 8, -SPW[i], 16, SPW[i] * 2); }
       ctx.restore();
     }
@@ -510,11 +510,14 @@
     } else beastA = 1;
     if (RB.subK > 0.02) beastA *= 1 - 0.9 * sst(RB.subK, 0.3, 1);
     const hullA = p.hull;
+    if (waterA > 0.01) tissueDisc(ctx, p.x, p.y, waterR, waterA * 0.82, T, spread);
     // tank, sinking into the paper water
     if (ta > 0.01 && !mo) {
       const bob = Math.sin(u * 0.33) * 2.4 * (1 - sst(u, 0, 28)), sinkY = fold ? 0 : 12 * sst(u, 8, 34), sc = fold ? 1 : 1 - 0.22 * sst(u, 10, 34);
       const prox = Object.create(p); prox.y = p.y + bob + sinkY; prox.z = 0;
       ctx.save(); ctx.globalAlpha = ta * ta * (fold ? 1 : 1); ctx.translate(prox.x, prox.y); ctx.scale(sc, sc); ctx.translate(-prox.x, -prox.y); R.drawTank(ctx, prox); ctx.restore();
+      const veil = fold ? 0 : sst(u, 10, 34) * 0.62;
+      if (veil > 0.01) { ctx.save(); ctx.globalAlpha = veil * ta; ctx.fillStyle = 'rgb(96,158,224)'; ctx.beginPath(); ctx.ellipse(p.x, prox.y + 2, 30 * sc, 24 * sc, 0, 0, TAU); ctx.fill(); ctx.restore(); }
     }
     // the dark shape circling beneath, and the lantern glow rising toward it
     if (shA > 0.01 && !fold) {
@@ -524,7 +527,6 @@
       const gk = sst(u, 26, 62), gd = 100 * (1 - gk), gx = lerp(sx, p.x, 0.0) + Math.cos(ang) * (60 * sz), gy = sy + Math.sin(ang) * (60 * sz) * 0.8;
       glowBloom(ctx, gx, gy, 18 + 44 * gk, (0.2 + 0.7 * gk) * shA, '255,190,80', '255,130,40'); void gd;
     }
-    if (waterA > 0.01) tissueDisc(ctx, p.x, p.y, waterR, waterA * 0.82, T, spread);
     // ---- the beast ----
     if (beastA > 0.01 && (u > 56 || rd || fold)) {
       const bodyDrop = fold ? sinkOut * 26 : (1 - rise) * 34, sc = fold ? lerp(1, 0.62, sinkOut) : lerp(0.58, 1, clamp(rise, 0, 1.12));
@@ -704,13 +706,13 @@
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const g = (c, a0, a1) => { const gr = ctx.createLinearGradient(b.x0, b.y0, b.x1, b.y1); gr.addColorStop(0, `rgba(${c},${a0 * k})`); gr.addColorStop(1, `rgba(${c},${a1 * k})`); return gr; };
     strokePts(ctx, pts, 78 * fl, g('40,200,190', 0.09, 0.05)); strokePts(ctx, pts, 58 * fl, g('70,225,205', 0.16, 0.11)); strokePts(ctx, pts, 42 * fl, g('120,240,215', 0.26, 0.2));
-    strokePts(ctx, pts, 30 * fl, g('255,190,80', 0.5, 0.42)); strokePts(ctx, pts, 20 * fl, g('255,215,130', 0.8, 0.66));
+    strokePts(ctx, pts, 30 * fl, g('255,190,80', 0.5, 0.42)); strokePts(ctx, pts, 20 * fl, g('255,200,100', 0.55, 0.45));
     // slow rotating lens bands: stripes that glide across the width
     for (let j = 0; j < 6; j++) {
       const ph = T * 0.045 + j * TAU / 6, lat = Math.sin(ph) * 11 * fl, a = 0.18 + 0.42 * Math.max(0, Math.cos(ph)), q = pts.map((pt, i) => [pt[0] + nx * lat * Math.min(1, i / 2), pt[1] + ny * lat * Math.min(1, i / 2)]);
-      strokePts(ctx, q, 3.4, `rgba(255,248,215,${a * k})`);
+      strokePts(ctx, q, 3.4, `rgba(255,222,150,${a * 0.8 * k})`);
     }
-    strokePts(ctx, pts, 8.5 * fl, `rgba(255,252,236,${Math.min(1, k * 1.1)})`);
+    strokePts(ctx, pts, 5.5 * fl, `rgba(255,250,228,${Math.min(1, k * 1.1)})`);
     // pale seafoam edges
     for (const sg of [-1, 1]) strokePts(ctx, pts.map((pt, i) => [pt[0] + nx * sg * 18 * Math.min(1, i / 2), pt[1] + ny * sg * 18 * Math.min(1, i / 2)]), 1.4, `rgba(190,255,235,${0.6 * k})`);
     ctx.restore();
