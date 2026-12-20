@@ -450,7 +450,7 @@ if (want('e2e')) {
     r.onHost = () => {
       if (host.phase !== 'play' || host.paused) return;
       const b = ex.boss;
-      if (b && b.state === 'fight' && sim.tick % 15 === 0) for (const v of b.vents) if (v.state === 'open' && v.taken < RY.EX.BOSS.cap) { HZ.hitVent(sim, v, 1); break; }
+      if (b && b.vents && b.state === 'fight' && sim.tick % 15 === 0) for (const v of b.vents) if (v.state === 'open' && v.taken < RY.EX.BOSS.cap) { HZ.hitVent(sim, v, 1); break; }
       if (ex.ri !== lastRi) { lastRi = ex.ri; lastTick = sim.tick; rooms.push(ex.ri); }
       // the bots are not smart: after a long time in one room, push them along like a patient human would
       if (sim.tick - lastTick > 1800 && !ex.boss) {
