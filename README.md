@@ -317,7 +317,7 @@ Co-op works without extra code when the mod `pack`s what the guest must draw, `u
 5. `test/exp_<id>.mjs`: the rules, every hook it uses, restart and room-change state, each form against its boss, the win, a co-op round trip (copy `test/exp_mods.mjs`).
 6. `test/boot_exp_<id>.mjs`: menu, select page, room 1 to 2, a death, the boss, the end card (copy `test/boot_expedition.mjs`).
 7. Screenshots with the harness; no red error line.
-8. A boss tank type added to `RY.TANKS` shows in the Tank Showcase, whose test wants an entry for it.
+8. A boss tank type added to `RY.TANKS` sets `expBoss: true` (kept out of the Tank Showcase and off the hit pips).
 
 ### Screenshot harness
 
