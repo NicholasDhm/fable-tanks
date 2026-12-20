@@ -669,6 +669,7 @@
     ctx.globalAlpha = 1;
     if (RY.RenderLumen) RY.RenderLumen.drawFloor(ctx, sim);
     if (RY.RenderWyrm) RY.RenderWyrm.drawFloor(ctx, sim);
+    if (sim.sv) RY.SurvivalUI.drawFloor(ctx, sim, D);
 
     for (const m of sim.mortars) {
       const k = m.t / m.dur;
@@ -689,7 +690,7 @@
       if (t === sim.player && RY.RenderLumen && RY.RenderLumen.owns(t)) { plL = t; continue; }
       if (t === sim.player && RY.RenderWyrm && RY.RenderWyrm.owns(t)) { plW = t; continue; }
       if (t === sim.player && t.xf > 0) { pl = t; continue; }
-      drawTank(ctx, t);
+      if (t.rise < 1) RY.SurvivalArt.drawRising(ctx, t, drawTank); else drawTank(ctx, t);
     }
 
     for (const s of sim.shells) {
@@ -710,6 +711,7 @@
 
     if (RY.RenderLumen) RY.RenderLumen.drawAbove(ctx, sim);
     if (RY.RenderWyrm) RY.RenderWyrm.drawAbove(ctx, sim);
+    if (sim.sv) RY.SurvivalUI.drawAbove(ctx, sim);
     for (const p of fx.parts) {
       if (p.delay > 0 || p.kind === 'cb') continue;
       const a = Math.max(0, p.life / p.max);

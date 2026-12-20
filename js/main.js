@@ -197,7 +197,7 @@
   }
 
   function update() {
-    A.syncTrack(((state === 'play' && !paused) || (state === 'coop' && RY.Coop.inPlay())) && !trans);
+    A.syncTrack(((state === 'play' && !paused) || (state === 'coop' && RY.Coop.inPlay()) || (state === 'survival' && RY.SurvivalUI.inPlay())) && !trans);
     if (notice && --notice.t <= 0) notice = null;
     const confirm = I.take('confirm');
     if (I.take('mute')) A.toggleMute();
@@ -229,6 +229,7 @@
         break;
       case 'play': updatePlay(); break;
       case 'coop': RY.Coop.update(); break;
+      case 'survival': RY.SurvivalUI.update(); break;
       case 'clear':
         R.update(sim);
         if (stateT === 70 && clearInfo && clearInfo.extra) A.jingle('extraLife');
@@ -256,7 +257,7 @@
   const Menu = RY.Menu, HowTo = RY.HowTo;
   const best = (m) => () => (bests[m] ? `best ${bests[m]} / ${TOTAL}` : '');
   Menu.register({ id: 'campaign', label: 'Campaign', sub: 'The full yard, 24 missions', order: 10, enter: () => startRun('campaign', 0), badge: best('campaign') });
-  Menu.register({ id: 'director', label: "Director's Cut", sub: 'Same yard, with the paper Colossus', order: 20, enter: () => startRun('director', 0), badge: best('director') });
+  Menu.register({ id: 'director', label: "Director's Cut", sub: 'Same yard, three paper forms', order: 20, enter: () => startRun('director', 0), badge: best('director') });
   Menu.register({ id: 'coop', label: 'Co-op Online', sub: 'Campaign for two, on two computers', order: 30, enter: () => { A.init(); A.sfx('ui'); go('fade', () => { setState('coop'); RY.Coop.open(); }); } });
   Menu.register({ id: 'missions', label: 'Mission Select', sub: 'Replay any mission you have reached', order: 80, enter: () => { A.sfx('ui'); setPage('missions'); } });
   Menu.register({ id: 'howto', label: 'How to Play', sub: 'Controls and hostiles', order: 90, enter: () => { A.sfx('ui'); setPage('howto'); } });
@@ -699,6 +700,7 @@
       case 'intro': drawIntro(); break;
       case 'play': drawPlay(); break;
       case 'coop': RY.Coop.draw(ctx); break;
+      case 'survival': RY.SurvivalUI.draw(ctx); break;
       case 'clear': drawClear(); break;
       case 'gameover': drawEndScreen('GAME OVER', P.coralDark, 'The yard claims another tank.'); break;
       case 'victory': drawEndScreen('VICTORY', P.gold, `All ${TOTAL} missions cleared.`); break;
@@ -706,7 +708,7 @@
     }
     drawTrans();
     if (notice) R.text(ctx, notice.text, LW / 2, LH - 24, { size: 18, align: 'center', color: P.coral, shadow: 'rgba(8,12,24,0.8)', sd: 2 });
-    canvas.style.cursor = (state === 'play' && !paused) || (state === 'coop' && RY.Coop.hideCursor()) ? 'none' : 'default';
+    canvas.style.cursor = (state === 'play' && !paused) || (state === 'coop' && RY.Coop.hideCursor()) || (state === 'survival' && RY.SurvivalUI.hideCursor()) ? 'none' : 'default';
   }
 
   function frame(ts) {
@@ -742,7 +744,7 @@
   }
 
   const coopApi = {
-    go, enterMenu, card, dim, ease, lifeIcons, drawTally, playAudio, updateDemo,
+    go, setState, enterMenu, card, dim, ease, lifeIcons, drawTally, playAudio, updateDemo,
     notify(text) { notice = { text, t: 300 }; }, get demo() { return demo; }, get bests() { return bests; }
   };
   RY.Main = { start, coopApi, rects: menuRects, get menu() { return menu; }, get bests() { return bests; }, get state() { return state; }, get game() { return game; }, get paused() { return paused; }, get sim() { return sim; } };
