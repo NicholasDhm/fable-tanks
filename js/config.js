@@ -33,6 +33,27 @@
     STAR: { n: 8, cost: 30, cd: 240, blast: 30 }
   };
 
+  // Expeditions: ticks at 60/s, distances in px
+  RY.EX = {
+    LIVES: 3, ROOMS: 5, SLIDE: 30, DEATH: 90, KEY: 'ry_expeditions',
+    GATE: { cycle: 300, charge: 120, fire: 48, danger: 70 },
+    BARREL: { r: 12, blast: 74, chain: 5 },
+    ICE: 0.045, BELT: 0.85,
+    SLIDER: { dwell: 0.1, speed: 2.4 },
+    PICK: { dur: 720, r: 15, speed: 1.4, ric: 2 },
+    UNSEEN: { glint: 22 },
+    BOSS: {
+      face: 800, drum: { x: 800, y: 360, r: 50 }, cap: 2, shot: 1, mine: 2,
+      vents: [{ id: 0, y0: 80, y1: 160 }, { id: 1, y0: 200, y1: 280 }, { id: 2, y0: 440, y1: 520 }],
+      ring: { r0: 70, speed: 2.3, gap: 0.8, band: 7 },
+      variants: [
+        { id: 'salvo', name: 'Mk I', hp: 14, tag: 'five-shell salvos' },
+        { id: 'roof', name: 'Mk II', hp: 18, tag: 'third emitter on the roof' },
+        { id: 'drum', name: 'Mk III', hp: 22, tag: 'fast drum' }
+      ]
+    }
+  };
+
   RY.LW = RY.CFG.COLS * RY.CFG.CELL;
   RY.LH = RY.CFG.ROWS * RY.CFG.CELL + RY.CFG.HUD;
 

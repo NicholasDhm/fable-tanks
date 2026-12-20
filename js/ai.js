@@ -6,8 +6,9 @@
   const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
 
   function minePenalty(sim) {
-    if (!sim.mines.length) return null;
+    if (!sim.mines.length && !sim.exp) return null;
     const pen = new Float32Array(COLS * ROWS);
+    if (sim.exp) RY.Expedition.addPenalty(sim, pen);
     for (const m of sim.mines) {
       if (!m.alive) continue;
       for (let cy = 0; cy < ROWS; cy++) for (let cx = 0; cx < COLS; cx++) {
@@ -39,7 +40,7 @@
       if (hh < bestH) { bestH = hh; best = cur; }
       for (const [dx, dy, w] of DIRS) {
         const nc = cc + dx, nr = cr + dy;
-        if (S().blockCell(sim, nc, nr)) continue;
+        if (nc < 1 || nr < 1 || nc >= COLS - 1 || nr >= ROWS - 1 || S().blockCell(sim, nc, nr)) continue;
         if (dx && dy && (S().blockCell(sim, cc + dx, cr) || S().blockCell(sim, cc, cr + dy))) continue;
         const ni = nr * COLS + nc;
         if (closed[ni]) continue;
@@ -247,6 +248,7 @@
         if (l < 4) { ax = -Math.cos(t.hull); ay = -Math.sin(t.hull); l = 1; }
         cmd.mx = ax / l; cmd.my = ay / l; cmd.speed = 1;
       }
+      if (sim.exp) RY.Expedition.aiAdjust(sim, t, cmd);
     }
     return cmd;
   }
