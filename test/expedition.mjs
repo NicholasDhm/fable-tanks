@@ -497,5 +497,255 @@ section('5. floor and object hazards');
   }
 }
 
-console.log(`\nchecks ${checks}, failures ${failures}`);
-if (process.argv.includes('--part')) process.exit(failures ? 1 : 0);
+// ---------------------------------------------------------------- 6. AI
+section('6. AI');
+{
+  // a skilled tank leaves a charging line, a low-skill one stays and is caught
+  const run = (type, pin) => {
+    const sim = clearRoom(arena(0, 0)); sim.invulnerable = true;
+    const g = HZ.makeGate({ w: 'L', at: 8, th: 1, ph: 0 }, 77, () => false, false);
+    sim.exp.gates = [g]; setClock(sim, g, 175);
+    const t = S.addTank(sim, type, 10 * CELL, 8.5 * CELL, 'e'); t.grace = 0;
+    sim.player.x = 3 * CELL; sim.player.y = 3 * CELL;
+    let hit = false, esc = 0;
+    for (let i = 0; i < 130; i++) {
+      if (pin) { t.x = 10 * CELL; t.y = 8.5 * CELL; }
+      E.update(sim, {}); if (!t.alive) { hit = true; break; }
+      if (t.ai && t.ai.lineEsc) esc++;
+    }
+    return { hit, esc };
+  };
+  const warden = run('warden'), mite = run('mite'), pinned = run('mite', true);
+  ok(!warden.hit && warden.esc > 5, `a Warden decides to leave the firing line and survives the beam (${warden.esc} ticks fleeing)`);
+  ok(mite.esc === 0, 'a Mite never tries to leave the line');
+  ok(pinned.hit, 'so a Mite left standing in the line is destroyed');
+}
+{
+  // pathfinding and movement among sliders, ice and belts never throw or stall
+  let threw = 0, stalled = 0;
+  for (const [ei, ri] of [[1, 0], [1, 1], [1, 2], [2, 0], [2, 2]]) {
+    const sim = arena(ei, ri); sim.invulnerable = true; sim.player.x = 3 * CELL; sim.player.y = 3 * CELL;
+    const ts = sim.tanks.filter((t) => t.team === 'e' && !t.frozen);
+    const start = ts.map((t) => [t.x, t.y]);
+    try { step(sim, 600); } catch (e) { threw++; console.log(e.stack); }
+    const moved = ts.filter((t, i) => t.alive && Math.hypot(t.x - start[i][0], t.y - start[i][1]) > 4).length;
+    const mobile = ts.filter((t) => t.alive && t.def.speed > 0).length;
+    if (mobile && !moved) stalled++;
+  }
+  ok(threw === 0, 'AI planning copes with sliders, ice and belts without errors');
+  ok(stalled === 0, 'mobile enemies keep moving on those floors');
+}
+
+// ---------------------------------------------------------------- 7. the Pulper
+section('7. the Pulper');
+const FACE = EX.BOSS.face;
+const bossSim = (variant, o) => {
+  const sim = E.create(variant, Object.assign({ seed: 9 }, o || {}));
+  E.loadRoom(sim, 4, 'restart');
+  const b = sim.exp.boss;
+  sim.tanks = [sim.player]; sim.shells = []; sim.mortars = [];
+  b.state = 'fight';
+  for (const k of ['ventT', 'mortarT', 'beamT', 'miteT', 'bandT', 'roofT', 'ringT', 'barrelT']) b[k] = 1e9;
+  sim.player.x = 300; sim.player.y = 320;
+  return sim;
+};
+const openVent = (b, i) => { const v = b.vents[i]; v.state = 'open'; v.k = 1; v.t = 0; v.taken = 0; return v; };
+const shotAt = (sim, i, ang = 0) => { const v = sim.exp.boss.vents[i]; S.spawnShell(sim, { x: FACE - 60, y: HZ.ventMid(v), ang, speed: 4.8, ric: 0, owner: sim.player.id, team: 'p' }); };
+{
+  ok([14, 18, 22].every((hp, i) => bossSim(i).exp.boss.hp === hp) && EX.BOSS.variants.map((v) => v.id).join() === 'salvo,roof,drum', 'each expedition has more Pulper HP: 14 / 18 / 22');
+  const sim = bossSim(0), b = sim.exp.boss;
+  ok(b.vents.length === 3, 'three vents');
+  shotAt(sim, 0); step(sim, 30);
+  ok(b.hp === 14, 'a closed vent takes no damage');
+  openVent(b, 0); shotAt(sim, 0); step(sim, 30);
+  ok(b.hp === 13, 'an open vent takes 1 from a shell');
+  shotAt(sim, 0); step(sim, 30);
+  ok(b.hp === 12, 'and a second');
+  shotAt(sim, 0); step(sim, 30);
+  ok(b.hp === 12, 'but at most 2 per opening');
+  const v1 = openVent(b, 1); HZ.blastVent(sim, FACE - 20, HZ.ventMid(v1), 40, EX.BOSS.mine);
+  ok(b.hp === 10, 'a mine or powered hit does 2');
+  HZ.blastVent(sim, FACE - 20, HZ.ventMid(v1), 40, 2); ok(b.hp === 10, 'also capped');
+  // vents open one at a time, around 3 s
+  const sim2 = bossSim(0), b2 = sim2.exp.boss; b2.ventT = 1; b2.stagger = 0;
+  let maxOpen = 0, openTicks = [], cur = 0;
+  for (let i = 0; i < 1500; i++) { E.update(sim2, {}); const n = b2.vents.filter((v) => v.state !== 'closed').length; maxOpen = Math.max(maxOpen, n); if (b2.vents.some((v) => v.state === 'open')) cur++; else if (cur) { openTicks.push(cur); cur = 0; } }
+  ok(maxOpen === 1 && openTicks.length >= 3, `vents open one at a time (${openTicks.length} openings)`);
+  ok(openTicks.every((n) => n >= 150 && n <= 200), `each stays open about 3 s (${openTicks.join(',')} ticks)`);
+}
+{
+  // phases
+  const sim = bossSim(0), b = sim.exp.boss, ex = sim.exp;
+  ok(b.phase === 1 && !ex.beltOn && !b.beltOn, 'phase 1 has no belts');
+  b.hp = 9; let evs = []; for (let i = 0; i < 5; i++) { E.update(sim, {}); evs.push(...sim.events.map((e) => e.type)); }
+  ok(b.phase === 2 && ex.beltOn && evs.includes('expPhase') && b.stagger > 0, 'at 2/3 HP phase 2 begins with a stagger and the conveyors start');
+  b.hp = 4; step(sim, 5);
+  ok(b.phase === 3, 'at 1/3 HP phase 3 begins');
+  // phase 1 beam sweeps
+  const s1 = bossSim(0), b1 = s1.exp.boss; b1.beamT = 1; step(s1, 3);
+  ok(b1.shots.length === 1 && b1.shots[0].kind === 'sweep', 'phase 1: a sweeping horizontal beam');
+  const sh = b1.shots[0], ys = []; for (let i = 0; i < 200; i++) { E.update(s1, {}); const bm = HZ.shotBeams(sh)[0]; if (bm && bm.s === 'fire') ys.push(bm.ey); }
+  ok(ys.length > 40 && Math.abs(ys[ys.length - 1] - ys[0]) > 100, `the sweep travels while firing (${ys[0] | 0} -> ${ys[ys.length - 1] | 0})`);
+  // phase 2: twin beams alternate, with safe lane
+  const s2 = bossSim(0), b2 = s2.exp.boss; b2.hp = 9; step(s2, 3); b2.stagger = 0; b2.bandT = 1; step(s2, 3);
+  const band = b2.shots[0]; ok(band && band.kind === 'band', 'phase 2: twin beams');
+  const bm0 = HZ.shotBeams(band); ok(bm0.length === 2, 'two beams');
+  const gapPx = bm0[1].rect.y0 - bm0[0].rect.y1; ok(gapPx >= 120, `with a safe lane (${gapPx | 0} px)`);
+  let order = []; for (let i = 0; i < 400; i++) { E.update(s2, {}); for (const bm of HZ.shotBeams(band)) if (bm.s === 'fire' && !order.includes(bm.id)) order.push(bm.id); }
+  ok(order.length === 2, 'they fire in alternation, not together');
+  // a player inside the lane survives, one under a beam does not
+  const mkp = (y) => { const q = bossSim(0); q.exp.boss.hp = 9; step(q, 3); q.exp.boss.stagger = 0; q.exp.boss.bandT = 1; q.exp.boss.mortarT = q.exp.boss.miteT = q.exp.boss.roofT = 1e9; q.player.x = 300; q.player.y = y; step(q, 3); return q; };
+  const q1 = mkp(320); const c = q1.exp.boss.shots[0].c; for (let i = 0; i < 330; i++) { q1.player.x = 300; q1.player.y = c; q1.player.vx = q1.player.vy = 0; E.update(q1, {}); }
+  ok(q1.exp.deaths === 0 && q1.player.alive, 'standing in the lane is safe');
+  const q2 = mkp(320); const c2 = q2.exp.boss.shots[0].c; for (let i = 0; i < 330; i++) { q2.player.x = 300; q2.player.y = c2 - 120; E.update(q2, {}); }
+  ok(q2.exp.deaths > 0, 'standing in a beam is not');
+  // suction
+  const sp = bossSim(0); sp.exp.boss.hp = 9; step(sp, 130); sp.player.x = 300; sp.player.y = 200; sp.player.vx = sp.player.vy = 0;
+  const d0 = Math.hypot(sp.player.x - 800, sp.player.y - 360); sp.invulnerable = true; step(sp, 40);
+  ok(Math.hypot(sp.player.x - 800, sp.player.y - 360) < d0 - 6, 'phase 2 suction drags the player toward the drum');
+  const sc = bossSim(0); sc.exp.boss.hp = 9; step(sc, 130);
+  const shell = S.spawnShell(sc, { x: 300, y: 150, ang: 0, speed: 4.8, ric: 0, owner: 99, team: 'e' }); step(sc, 40);
+  ok(shell.vy > 0.3, `and curves shells toward it (vy ${shell.vy.toFixed(2)})`);
+  const s0 = bossSim(0); const shell0 = S.spawnShell(s0, { x: 300, y: 150, ang: 0, speed: 4.8, ric: 0, owner: 99, team: 'e' }); step(s0, 40);
+  ok(Math.abs(shell0.vy) < 0.01, 'phase 1 has no suction');
+  // drum contact
+  const dk = bossSim(0); dk.exp.boss.hp = 9; step(dk, 130); dk.player.x = 760; dk.player.y = 360; step(dk, 3);
+  ok(!dk.player.alive, 'touching the drum destroys the tank');
+  const dk2 = bossSim(0); dk2.exp.boss.hp = 9; step(dk2, 130); dk2.invulnerable = true; dk2.player.x = 760; dk2.player.y = 360; step(dk2, 3);
+  ok(dk2.player.alive, 'unless invulnerable');
+  // rings
+  const rg = bossSim(0); rg.exp.boss.hp = 4; step(rg, 130); rg.exp.boss.ringT = 1; let rings = 0;
+  for (let i = 0; i < 400; i++) { E.update(rg, {}); for (const e of rg.events) if (e.type === 'expRing') rings++; }
+  ok(rings >= 2, `phase 3 sends shrapnel rings (${rings})`);
+  ok(EX.BOSS.ring.gap * EX.BOSS.ring.r0 > 2 * 17 + 10, 'each gap is wider than a tank even at the start');
+  const rr = bossSim(0); rr.exp.boss.hp = 4; step(rr, 130); rr.exp.boss.rings = [{ r: 97.7, gaps: [2.3, -2.3], hit: false, id: 1 }];
+  rr.player.x = 800 + 100 * Math.cos(2.3); rr.player.y = 360 + 100 * Math.sin(2.3); step(rr, 6);
+  ok(rr.player.alive, 'a tank in the gap passes the ring');
+  const rh = bossSim(0); rh.exp.boss.hp = 4; step(rh, 130); rh.exp.boss.rings = [{ r: 97.7, gaps: [2.3, -2.3], hit: false, id: 1 }];
+  rh.player.x = 700; rh.player.y = 360; step(rh, 6);
+  ok(!rh.player.alive, 'a tank on the ring is hit');
+  const bd = bossSim(0); bd.exp.boss.hp = 4; step(bd, 130); bd.exp.boss.barrelT = 1; let drops = 0;
+  for (let i = 0; i < 100; i++) { E.update(bd, {}); for (const e of bd.events) if (e.type === 'expBarrelDrop') drops++; }
+  ok(drops >= 1 && bd.exp.barrels.length >= 1, 'phase 3 drops barrels');
+  const fv = (v) => { const q = bossSim(v); q.exp.boss.hp = 4; step(q, 130); q.exp.boss.ventT = 1; q.exp.boss.stagger = 0; const t0 = q.exp.boss.vents; return { open: () => q.exp.boss.vents.find((x) => x.state !== 'closed') }; };
+  const cyc = (hp) => { const q = bossSim(0); q.invulnerable = true; q.exp.boss.hp = hp; step(q, 130); q.exp.boss.ventT = 1; q.exp.boss.stagger = 0; let n = 0, was = false; for (let i = 0; i < 1800; i++) { E.update(q, {}); const o = q.exp.boss.vents.some((v) => v.state === 'open'); if (o && !was) n++; was = o; } return n; };
+  ok(cyc(4) > cyc(13), `the vent cycle is faster in phase 3 (${cyc(4)} vs ${cyc(13)} openings per 30 s)`);
+}
+{
+  // variants
+  const mortars = (v) => { const q = bossSim(v); q.exp.boss.mortarT = 1; step(q, 3); return q.mortars.filter((m) => m.owner === HZ.BOSS_OWNER).length; };
+  ok(mortars(0) === 5 && mortars(1) === 3 && mortars(2) === 3, `Mk I fires five-shell salvos (${mortars(0)} vs ${mortars(1)})`);
+  const roof = (v) => { const q = bossSim(v); q.exp.boss.hp = Math.floor(q.exp.boss.max * 0.6); step(q, 3); q.exp.boss.stagger = 0; q.exp.boss.roofT = 1; step(q, 3); return q.exp.boss.shots.some((s) => s.kind === 'col'); };
+  ok(roof(1) && !roof(0) && !roof(2), 'Mk II adds a column beam from the roof');
+  const suck = (v) => { const q = bossSim(v); q.exp.boss.hp = Math.floor(q.exp.boss.max * 0.6); step(q, 130); return q.exp.boss.suck; };
+  ok(suck(2) > suck(0) * 1.3, 'Mk III has a faster, stronger drum');
+  // mortar salvos show markers, and a spit spawns a Mite
+  const q = bossSim(0); q.exp.boss.mortarT = 1; q.exp.boss.miteT = 1; let marks = 0, spits = 0;
+  for (let i = 0; i < 5; i++) { E.update(q, {}); for (const e of q.events) { if (e.type === 'mortarLaunch') marks++; if (e.type === 'expSpit') spits++; } }
+  ok(marks === 5 && spits === 1 && q.tanks.some((t) => t.type === 'mite'), 'mortars are launched with marker events and a Mite is spat');
+  // defeat
+  const d = bossSim(0), b = d.exp.boss; b.hp = 1; step(d, 130); openVent(b, 0); shotAt(d, 0); step(d, 30);
+  ok(b.state === 'dying' && d.status !== 'won', 'the last hit starts the staged destruction');
+  let seen = new Set(); for (let i = 0; i < 700; i++) { E.update(d, {}); for (const e of d.events) seen.add(e.type); }
+  ok(['expVentBlow', 'expTear', 'expCollapse', 'expComplete'].every((k) => seen.has(k)), 'vents blow, plates tear, the machine collapses');
+  ok(d.exp.state === 'complete' && d.status === 'won', 'then the expedition is complete');
+}
+
+// ---------------------------------------------------------------- 8. scripted players
+section('8. scripted players');
+const DIRV = { R: [1, 0], L: [-1, 0], B: [0, 1], T: [0, -1] };
+function makeBot() {
+  const m = { path: [], pt: 0, goal: null, stuck: 0, lx: 0, ly: 0 };
+  return function bot(sim) {
+    const ex = sim.exp, p = sim.player, inp = { mx: 0, my: 0 };
+    if (m.ri !== ex.ri) { m.ri = ex.ri; m.through = false; m.goal = null; m.path = []; }
+    if (ex.slide || !p.alive || ex.state !== 'play') return inp;
+    const foes = sim.tanks.filter((t) => t.alive && t.team === 'e');
+    const b = ex.boss, room = ex.room;
+    let goal = null, aimAt = null, shoot = false;
+    if (b && b.state === 'fight') {
+      const ov = b.vents.find((v) => v.state === 'open' && v.taken < 2) || b.vents.find((v) => v.state === 'opening');
+      if (ov) {
+        const my = HZ.ventMid(ov);
+        goal = [b.phase >= 2 ? 6 : 14, Math.max(2, Math.min(13, Math.floor(my / CELL)))];
+        // search an aim that lands in the vent, allowing for suction
+        let best = null;
+        for (let k = 0; k <= 40; k++) for (const sg of k ? [-1, 1] : [1]) {
+          const ang = Math.atan2(my - p.y, FACE - p.x) + sg * k * 0.015;
+          let x = p.x + Math.cos(ang) * 25, y = p.y + Math.sin(ang) * 25, vx = Math.cos(ang) * p.def.shellSpeed, vy = Math.sin(ang) * p.def.shellSpeed, ok2 = false;
+          for (let i = 0; i < 260; i++) {
+            if (b.phase >= 2) { const sk = (b.v.id === 'drum' ? 1.5 : 1) * (0.78 + 0.22 * Math.sin((b.t + i) * 0.031)); const dx = 800 - x, dy = 360 - y, dd = Math.hypot(dx, dy) || 1; const a = 0.11 * sk * (0.5 + Math.max(0, Math.min(1, 1 - dd / 700))); vx += dx / dd * a; vy += dy / dd * a; const v = Math.hypot(vx, vy) || 1; vx *= p.def.shellSpeed / v; vy *= p.def.shellSpeed / v; }
+            x += vx; y += vy;
+            if (x >= FACE) { ok2 = y > ov.y0 + 6 && y < ov.y1 - 6; break; }
+            if (S.solidPx(sim, x, y)) break;
+          }
+          if (ok2) { best = ang; break; }
+          if (best !== null) break;
+        }
+        if (best !== null) { aimAt = [p.x + Math.cos(best) * 200, p.y + Math.sin(best) * 200]; shoot = true; }
+      }
+      if (!goal) { const col = Math.floor(p.x / CELL), row = Math.floor(p.y / CELL); goal = [col, row]; }
+    }
+    if (!aimAt && foes.length) {
+      foes.sort((a, c) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(c.x - p.x, c.y - p.y));
+      const f = foes[0], d = Math.hypot(f.x - p.x, f.y - p.y);
+      if (!goal && (ex.shut || b)) {
+        if (!(S.lineClear(sim, p.x, p.y, f.x, f.y) && d < 420)) goal = [Math.min(COLS - 2, Math.max(1, Math.floor(f.x / CELL))), Math.min(ROWS - 2, Math.max(1, Math.floor(f.y / CELL)))];
+      }
+      if (d < 520) { aimAt = [f.x, f.y]; shoot = true; }
+    }
+    if (!goal && room.exit) {
+      const cs = E.openingCells(room.exit.side, room.exit.at, room.exit.n), c = cs[cs.length >> 1], dv = DIRV[room.exit.side];
+      goal = [Math.min(COLS - 2, Math.max(1, c[0] - (c[0] === COLS - 1 ? 1 : 0) + (c[0] === 0 ? 1 : 0))), Math.min(ROWS - 2, Math.max(1, c[1] - (c[1] === ROWS - 1 ? 1 : 0) + (c[1] === 0 ? 1 : 0)))];
+      const gx = (goal[0] + 0.5) * CELL, gy = (goal[1] + 0.5) * CELL;
+      if (Math.hypot(p.x - gx, p.y - gy) < 30 || m.through) { m.through = true; inp.mx = dv[0]; inp.my = dv[1]; }
+      if (m.through) { if (aimAt) { inp.ax = aimAt[0]; inp.ay = aimAt[1]; inp.fire = shoot; } return inp; }
+    } else m.through = false;
+    if (goal) {
+      if (!m.goal || m.goal[0] !== goal[0] || m.goal[1] !== goal[1] || ex.ticks % 12 === 0) {
+        m.goal = goal; m.path = RY.AI.astar(sim, Math.floor(p.x / CELL), Math.floor(p.y / CELL), goal[0], goal[1]);
+      }
+      while (m.path.length > 1 && Math.hypot(m.path[0].x - p.x, m.path[0].y - p.y) < 16) m.path.shift();
+      const w = m.path[0];
+      if (w && Math.hypot(w.x - p.x, w.y - p.y) > 6) { const dx = w.x - p.x, dy = w.y - p.y, l = Math.hypot(dx, dy); inp.mx = dx / l; inp.my = dy / l; }
+    }
+    if (aimAt) { inp.ax = aimAt[0]; inp.ay = aimAt[1]; inp.fire = shoot; }
+    return inp;
+  };
+}
+const FULL = !process.argv.includes('--part');
+if (FULL) {
+  for (let ei = 0; ei < 3; ei++) {
+    const sim = E.create(ei, { seed: 31 + ei }); sim.invulnerable = true;
+    const bot = makeBot(); const rooms = []; let lastRi = 0, rt = 0, t = 0, fail = '';
+    while (sim.exp.state === 'play' && sim.status !== 'won' && t < 70000) {
+      E.update(sim, bot(sim)); t++; rt++;
+      if (sim.exp.ri !== lastRi) { rooms.push(rt); lastRi = sim.exp.ri; rt = 0; }
+      if (rt > (sim.exp.ri === 4 ? 30000 : 4000)) { fail = `stuck in room ${sim.exp.ri + 1}`; break; }
+    }
+    console.log(`  ${E.defs()[ei].name}: ${fail || "complete"} room ticks ${rooms.join("/")} boss ${rt}`); ok(!fail && sim.exp.state === 'complete' && sim.status === 'won', `${E.defs()[ei].name}: scripted invulnerable player completes all 5 rooms ${fail} (room ticks ${rooms.join('/')}, boss ${rt})`);
+  }
+  // vulnerable players for 60 s in every room
+  let bad = 0, total = 0, deaths = 0;
+  for (let ei = 0; ei < 3; ei++) for (let ri = 0; ri < 5; ri++) {
+    const sim = E.create(ei, { seed: 77 + ei * 5 + ri }); if (ri) E.loadRoom(sim, ri, 'restart');
+    const bot = makeBot(); let msg = '';
+    for (let t = 0; t < 3600 && !msg; t++) {
+      if (sim.exp.state === 'failed') { sim.exp.lives = 3; sim.exp.state = 'play'; E.loadRoom(sim, sim.exp.ri, 'restart'); }
+      if (sim.exp.state === 'complete') break;
+      E.update(sim, bot(sim));
+      const p = sim.player;
+      if (!fin(p.x) || !fin(p.y) || !fin(p.vx) || !fin(p.vy)) msg = 'player not finite';
+      for (const q of sim.tanks) if (!fin(q.x) || !fin(q.y)) msg = 'tank not finite';
+      for (const q of sim.shells) if (!fin(q.x) || !fin(q.y)) msg = 'shell not finite';
+      if (p.alive && !sim.exp.slide) { const cx = Math.floor(p.x / CELL), cy = Math.floor(p.y / CELL); const tl = cx < 0 || cy < 0 || cx >= COLS || cy >= ROWS ? TT.FLOOR : sim.grid[cy][cx]; if (tl === TT.WALL || tl === TT.PIT) msg = `player inside tile ${tl} at ${cx},${cy}`; }
+      if (sim.exp.ri !== ri) { /* crossed into the next room; keep going */ }
+    }
+    total++; if (msg) { bad++; console.log(`  FAIL: ${E.defs()[ei].id}#${ri + 1}: ${msg}`); }
+    deaths += sim.exp.deaths || 0;
+  }
+  ok(bad === 0, `15 rooms x 60 s with a vulnerable player: finite state, player always on valid floor (${total - bad}/${total} clean)`);
+}
+
+console.log(failures ? `\nEXPEDITION FAILED (${failures} of ${checks} checks)` : `\nEXPEDITION PASSED (${checks} checks)`);
+process.exit(failures ? 1 : 0);
