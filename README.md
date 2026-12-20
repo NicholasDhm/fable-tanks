@@ -67,7 +67,7 @@ The body is 8 segments that follow the head's path. A hit destroys the last segm
 | Input (Wyrm) | Ability |
 | --- | --- |
 | Passive | Constrict: crossing your own body closes a loop that destroys every tank, shell, mine and breakable wall inside (the Warden takes 2), then a 1 s pass-through window. A faint ember line hints at a possible closing point |
-| Hold Space | Burrow: untouchable, passes under walls, pits, tanks and mines, 40% faster. The breath gauge lasts 4 s and refills in 3 s. Surfacing lands on the nearest floor and erupts (about 1.8 cells: kills tanks, detonates mines, breaks walls) |
+| Space | Burrow: tap to burrow, tap again to surface (holding does nothing more). Untouchable, passes under walls, pits, tanks and mines, 40% faster. The breath gauge lasts 4 s and refills in 3 s. Surfacing lands on the nearest floor and erupts (about 1.8 cells: kills tanks, detonates mines, breaks walls) |
 | Left click | Tail Whip: a 0.35 s 360 degree sweep within about 3 cells. Kills tanks, clears shells, the Warden takes 1, mines are flung and detonate 0.5 s later. 3 s cooldown |
 | Right click | Sinkhole at the cursor: 3 s, radius about 2.5 cells, drags and swallows tanks, shells and mines. The Warden is dragged, not swallowed, and takes 1 per second. 8 s cooldown |
 

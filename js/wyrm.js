@@ -12,7 +12,7 @@
 
   function init(sim, p) {
     sim.holes = [];
-    Object.assign(p, { wxT: 0, wx: 0, seg: WY.SEGS, regT: 0, breath: BR.breath, bur: false, digLatch: false, cdBur: 0, cdWhip: 0, cdHole: 0, pass: 0, whip: null, wlock: 0, path: [], plen: 0, segs: [], px: p.x, py: p.y });
+    Object.assign(p, { wxT: 0, wx: 0, seg: WY.SEGS, regT: 0, breath: BR.breath, bur: false, cdBur: 0, cdWhip: 0, cdHole: 0, pass: 0, whip: null, wlock: 0, path: [], plen: 0, segs: [], px: p.x, py: p.y });
   }
 
   // ---------- body: follow-the-leader along the head's own path ----------
@@ -79,7 +79,7 @@
 
   function enter(sim, p, from) {
     settleIfNeeded(sim, p);
-    Object.assign(p, { seg: WY.SEGS, regT: 0, breath: BR.breath, bur: false, digLatch: true, pass: 0, whip: null, px: p.x, py: p.y });
+    Object.assign(p, { seg: WY.SEGS, regT: 0, breath: BR.breath, bur: false, pass: 0, whip: null, px: p.x, py: p.y });
     p.vx = p.vy = 0;
     layTail(sim, p);
     if (from === 'tank') { p.wxT = 1; ev(sim, 'wyrmXf', { dir: 1, x: p.x, y: p.y }); }
@@ -88,6 +88,7 @@
   }
 
   function exit(sim, p, to) {
+    if (p.bur) settleIfNeeded(sim, p);
     p.bur = false; p.whip = null;
     if (to === 'tank') { p.wxT = WY.XF_DUR - 1; p.wx = p.wxT / WY.XF_DUR; ev(sim, 'wyrmXf', { dir: -1, x: p.x, y: p.y }); }
     else { p.wxT = 0; p.wx = 0; }
@@ -230,7 +231,6 @@
 
   function surface(sim, p, why) {
     p.bur = false; p.cdBur = BR.redive; p.vx *= 0.3; p.vy *= 0.3;
-    if (why === 'breath') p.digLatch = true;
     X.settle(sim, p);
     p.px = p.x; p.py = p.y;
     pathAdd(p); layout(p);
@@ -414,16 +414,15 @@
       return;
     }
     if (!p.bur && inp.formKey && RY.Forms.switchTo(sim, p, inp.formKey)) return;
-    if (!inp.spaceHeld) p.digLatch = false;
     if (p.bur) {
       driveFree(p, dx, dy, WY.SPEED * BR.speed);
-      if (!inp.spaceHeld) surface(sim, p, 'release');
+      if (inp.space) surface(sim, p, 'release');
       else if (p.breath <= 0) surface(sim, p, 'breath');
       else { pathAdd(p); layout(p); }
       return;
     }
     X.drive(sim, p, dx, dy, WY.SPEED);
-    if (inp.spaceHeld && !p.digLatch && p.breath >= BR.min && p.cdBur <= 0) { dive(sim, p); pathAdd(p); layout(p); return; }
+    if (inp.space && p.breath >= BR.min && p.cdBur <= 0) { dive(sim, p); pathAdd(p); layout(p); return; }
     const lp = p.pass <= 0 ? findLoop(p) : null;
     pathAdd(p); layout(p);
     if (lp) constrict(sim, p, lp);
