@@ -130,6 +130,7 @@
       case 'dragonBurnHit':
         if (throttle('dgbh', 60)) { noise(B, t, 0.14, 0.35, { type: 'bandpass', freq: 3000, freqEnd: 900 }); tone(B, 'sine', 160, t, 0.12, 0.3, { slide: 70 }); }
         break;
+      case 'dragonIgnite':
       case 'dragonSizzle':
         if (throttle('dgsz', 90)) for (let i = 0; i < 4; i++) noise(B, t + i * 0.02 + rnd(0, 0.02), 0.04, 0.3, { type: 'highpass', freq: rnd(4500, 8000) });
         break;

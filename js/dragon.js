@@ -7,9 +7,9 @@
   const DG = RY.DG = {
     XF_DUR: 84, XF_SLOW: 30, XF_FLAME: 50, XF_RING: 54, XF_BACK: 3, XF_FROM: 36, SPEED: 1.15,
     EMBERS: 4, HIT_IFRAMES: 42, REGROW: 300, LOCK: 360, IFRAMES: 90,
-    BURN: 180, BURN_TICK: 30, FADE: 24, STRIPS: 8,
+    BURN: 180, BURN_TICK: 30, FADE: 24, STRIPS: 8, IGNITE: 60,
     SHOT: { cd: 36, speed: 7, hw: 16, patch: 20, piece: 22, lag: 30, mouth: 50, range: 1400, boss: 2 },
-    BREATH: { max: 240, refill: 180, min: 0.15, rays: 41, h0: 20, flare: 0.1, len: 1250, turn: (140 * Math.PI / 180) / 60, slow: 0.6, mouth: 50, step: 4, tick: 15, scorch: 6 },
+    BREATH: { max: 240, refill: 180, min: 0.15, rays: 41, h0: 20, flare: 0.1, len: 1250, turn: (140 * Math.PI / 180) / 60, slow: 0.6, mouth: 50, step: 4, scorch: 6 },
     FLY: { rise: 24, land: 18, fast: 1.5, stam: 360, refill: 240, min: 0.2, gust: 80, gustPush: 36, drop: 24, dropR: 56, dropHit: 24, hover: 38 },
     SLAM: { r: 64, dmg: 2 },
     GUARD: { max: 120, cd: 300, slow: 0.3, r: 36 }
@@ -135,6 +135,26 @@
     t.iframes = 0; sim.cause = p.id;
     S.damageTank(sim, t, dmg);
     ev(sim, 'dragonBurnHit', { x: t.x, y: t.y });
+  }
+
+  // ---------- ignition: the breath sets a tank alight; the burn runs to the end, then costs 1 hit ----------
+  function ignite(sim, t) {
+    t.burnT = 0; t.heat = 0.001;
+    ev(sim, 'dragonIgnite', { id: t.id, x: t.x, y: t.y });
+  }
+
+  function stepBurns(sim, p) {
+    for (const t of sim.tanks) {
+      if (!(t.heat > 0)) { if (t.heat !== undefined) delete t.heat; continue; }
+      if (!t.alive) { delete t.heat; delete t.burnT; continue; }
+      if (++t.burnT < DG.IGNITE) { t.heat = t.burnT / DG.IGNITE; continue; }
+      t.heat = 1;
+      burn(sim, p, t, 1);
+      ev(sim, 'dragonBurnDone', { id: t.id, x: t.x, y: t.y, dead: !t.alive });
+      if (t.alive && p.dgBrOn && t.dgFlameT === sim.tick - 1) ignite(sim, t);
+      else if (t.alive) { delete t.heat; delete t.burnT; }
+      else delete t.burnT;
+    }
   }
 
   // ---------- Fire Shot ----------
@@ -304,10 +324,9 @@
     const air = p.dgFl > 0, m = mouth(sim, p, p.dgBrAng, air);
     const cone = p.dgCone = castCone(sim, m.x, m.y, p.dgBrAng, air, p.dgCone);
     for (const t of foes(sim)) {
-      if (!inCone(cone, t.x, t.y, t.r)) { t.dgBrCd = 0; continue; }
-      if ((t.dgBrCd || 0) > 0 && --t.dgBrCd > 0) continue;
-      t.dgBrCd = BR.tick;
-      burn(sim, p, t, 1);
+      if (!inCone(cone, t.x, t.y, t.r)) continue;
+      t.dgFlameT = sim.tick;
+      if (!(t.heat > 0)) ignite(sim, t);
     }
     let any = false;
     for (const s of sim.shells) if (s.alive && inCone(cone, s.x, s.y, 3)) { s.alive = false; any = true; ev(sim, 'shellDie', { x: s.x, y: s.y }); ev(sim, 'dragonSizzle', { x: s.x, y: s.y }); }
@@ -446,6 +465,7 @@
     if (sim.dgBalls.length) stepBalls(sim, p);
     if (sim.dgDrops.length) stepDrops(sim, p);
     stepFires(sim, p);
+    stepBurns(sim, p);
   }
 
   // the Dragon's player update; replaces the tank/Colossus branch of updatePlayer

@@ -236,11 +236,33 @@
     if (sim.exp && RY.RenderExp) RY.RenderExp.update(sim);
   };
 
-  function drawTank(ctx, t) { if (RY.RenderE2 && RY.RenderE2.owns(t)) RY.RenderE2.draw(ctx, t, drawTank0); else drawTank0(ctx, t); }
+  // a tank with heat > 0 (any effect may set it, 0..1) is drawn tinted toward hot red; only its own pixels are tinted
+  const HOT = 192; let hotC = null, hotK = 0;
+  function drawHot(ctx, t) {
+    const k = ctx.getTransform ? ctx.getTransform().a : 1;
+    if (!hotC || hotK !== k) {
+      hotC = typeof document !== 'undefined' && document.createElement ? document.createElement('canvas') : null; hotK = k;
+      if (!hotC || !hotC.getContext) { hotC = null; return false; }
+      hotC.width = hotC.height = Math.ceil(HOT * k);
+    }
+    const c = hotC.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, hotC.width, hotC.height); c.setTransform(k, 0, 0, k, 0, 0);
+    drawTank(c, Object.assign({}, t, { x: HOT / 2, y: HOT / 2, heat: 0, noShadow: true }));
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-atop';
+    c.fillStyle = `rgba(255,45,18,${Math.min(0.9, 0.35 + 0.5 * Math.min(1, t.heat) + Math.sin(Date.now() / 55 + t.id) * 0.04)})`;
+    c.fillRect(0, 0, hotC.width, hotC.height); c.globalCompositeOperation = 'source-over';
+    tankShadow(ctx, t);
+    ctx.drawImage(hotC, t.x - HOT / 2, t.y - HOT / 2, HOT, HOT);
+    return true;
+  }
+  function drawTank(ctx, t) { if (t.heat > 0 && drawHot(ctx, t)) return; if (RY.RenderE2 && RY.RenderE2.owns(t)) RY.RenderE2.draw(ctx, t, drawTank0); else drawTank0(ctx, t); }
+  function tankShadow(ctx, t) {
+    ctx.fillStyle = RY.PALETTE.shadow;
+    ctx.beginPath(); ctx.ellipse(t.x + 4, t.y + 6, t.r * 1.3, t.r * 1.05, t.hull, 0, TAU); ctx.fill();
+  }
   function drawTank0(ctx, t) {
     const d = t.def, r = t.r, L = r * 1.9, col = d.color, dark = d.dark;
-    ctx.fillStyle = RY.PALETTE.shadow;
-    ctx.beginPath(); ctx.ellipse(t.x + 4, t.y + 6, r * 1.3, r * 1.05, t.hull, 0, TAU); ctx.fill();
+    if (!t.noShadow) tankShadow(ctx, t);
 
     ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(t.hull);
     const tw = r * 0.55;
