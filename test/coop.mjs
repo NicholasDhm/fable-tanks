@@ -7,7 +7,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 // virtual clock for timers used by the session layer (link close after 'bye')
 const vt = { now: 0, timers: [] };
 const ctx = vm.createContext({ console, Math, JSON, Date, setTimeout: (fn, ms) => { vt.timers.push({ at: vt.now + (ms || 0), fn }); return vt.timers.length; } });
-for (const f of ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'enemies2', 'fable', 'form_colossus', 'net', 'coop']) vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
+for (const f of ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'enemies2', 'fable', 'enemies3', 'form_colossus', 'net', 'coop']) vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
 const RY = ctx.RY, S = RY.Sim, C = RY.CFG, N = RY.Net, CN = RY.CoopNet, CELL = C.CELL;
 let failures = 0;
 const ok = (c, m) => { if (!c) { failures++; console.log('  FAIL: ' + m); } return !!c; };

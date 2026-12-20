@@ -111,7 +111,7 @@
         case 'explosion': A.sfx('explosion', { small: e.small }); break;
         case 'tankDestroyed':
           A.sfx('tankDestroyed');
-          if (e.team === 'e') game.kills[e.tankType] = (game.kills[e.tankType] || 0) + 1;
+          if (e.team === 'e' && !e.again) game.kills[e.tankType] = (game.kills[e.tankType] || 0) + 1;
           break;
         case 'mineLaid': A.sfx('mineLaid'); break;
         case 'mineBeep': A.sfx('mineBeep', { urgency: e.urgency }); break;

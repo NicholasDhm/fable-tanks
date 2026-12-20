@@ -115,9 +115,9 @@
   }
 
   // ---------- waves ----------
-  const COST = { sentry: 2, drifter: 3, twin: 5, sapper: 5, lobber: 6, mirror: 7, bulwark: 8, charger: 7, splitter: 8, echo: 8, phantom: 8, rocketeer: 7, rattler: 8, janus: 9, hound: 9, skater: 8, mirage: 10, tosser: 8, quartermaster: 9, fable: 11, warden: WARDEN_COST };
-  const UNLOCK = { sentry: 1, drifter: 1, twin: 4, sapper: 5, lobber: 6, mirror: 8, bulwark: 9, charger: 10, splitter: 12, echo: 13, phantom: 14, rocketeer: 15, rattler: 16, janus: 17, hound: 18, skater: 19, mirage: 20, tosser: 21, quartermaster: 22, fable: 24 };
-  const SCRAP = { sentry: 10, drifter: 15, twin: 25, sapper: 25, lobber: 30, mirror: 35, bulwark: 40, charger: 35, splitter: 30, mite: 5, echo: 45, phantom: 40, rocketeer: 40, rattler: 40, janus: 45, hound: 45, skater: 40, mirage: 55, tosser: 40, quartermaster: 45, fable: 60, warden: 150 };
+  const COST = { sentry: 2, drifter: 3, twin: 5, sapper: 5, lobber: 6, mirror: 7, bulwark: 8, charger: 7, splitter: 8, echo: 8, phantom: 8, rocketeer: 7, rattler: 8, janus: 9, hound: 9, skater: 8, mirage: 10, tosser: 8, quartermaster: 9, fable: 11, needle: 9, mason: 8, mole: 9, twine: 10, binder: 7, warden: WARDEN_COST };
+  const UNLOCK = { sentry: 1, drifter: 1, twin: 4, sapper: 5, lobber: 6, mirror: 8, bulwark: 9, charger: 10, splitter: 12, echo: 13, phantom: 14, rocketeer: 15, rattler: 16, janus: 17, hound: 18, skater: 19, mirage: 20, tosser: 21, quartermaster: 22, fable: 24, needle: 25, mason: 26, mole: 27, twine: 28, binder: 29 };
+  const SCRAP = { sentry: 10, drifter: 15, twin: 25, sapper: 25, lobber: 30, mirror: 35, bulwark: 40, charger: 35, splitter: 30, mite: 5, echo: 45, phantom: 40, rocketeer: 40, rattler: 40, janus: 45, hound: 45, skater: 40, mirage: 55, tosser: 40, quartermaster: 45, fable: 60, needle: 45, mason: 40, mole: 45, twine: 30, binder: 40, warden: 150 };
   const TINY = ['sentry', 'drifter'];
 
   const budget = (w) => Math.round(6 + 4 * w + 0.2 * w * w);
