@@ -23,7 +23,7 @@
   const RB = {
     parts: [], floor: [], wet: [], cuts: [], cracks: [], scars: [], waves: [], warps: [], after: [], wake: [], on: false, o: null,
     aimA: 0, ign: 0, flare: 0, warn: 0, flash: 0, hitFlash: 0, subK: 0, roar: 0, heave: 0, flinch: 0, mv: 0, rock: 0, neck: 0, tail: 0, lastHull: 0, recoil: 0,
-    reefK: [1, 1, 1, 1, 1], plates: 5, charge: 0, fire: 0, wave: 0, drips: 0
+    reefK: [1, 1, 1, 1, 1], seen: new WeakSet(), plates: 5, charge: 0, fire: 0, wave: 0, drips: 0
   };
 
   function reset() {
@@ -78,8 +78,8 @@
     const top = e.breakable ? D.brkTop || '#f4937c' : D.wallTop || '#f8ead0', side = e.breakable ? D.brkSide || '#a8432f' : D.wallSide || '#bda47e', mid = e.breakable ? D.brk || '#e5705a' : D.wall || '#e2cfae';
     const base = p ? Math.atan2(e.y - p.y, e.x - p.x) : rnd(0, TAU);
     for (let i = 0; i < 8; i++) {
-      const a = base + rnd(-1, 1) + (i % 3 === 0 ? rnd(-2, 2) : 0), v = rnd(1.6, 5), cx = e.x + rnd(-14, 14), cy = e.y + rnd(-14, 14);
-      add({ kind: 'chunk', x: cx, y: cy, z: rnd(6, 16), vz: rnd(3, 7.5), g: 0.38, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rnd(70, 110), max: 100, size: rnd(4, 9), rot: rnd(0, TAU), vr: rnd(-0.3, 0.3), drag: 0.97, top, side, mid });
+      const a = base + rnd(-1, 1) + (i % 3 === 0 ? rnd(-2, 2) : 0), v = rnd(2.4, 6.5), cx = e.x + rnd(-14, 14), cy = e.y + rnd(-14, 14);
+      add({ kind: 'chunk', x: cx, y: cy, z: rnd(6, 16), vz: rnd(4, 9), g: 0.38, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rnd(90, 140), max: 120, size: rnd(7, 13), rot: rnd(0, TAU), vr: rnd(-0.3, 0.3), drag: 0.97, top, side, mid });
     }
     dust(e.x, e.y, 6, 1.8); dust(e.x, e.y, 3, 0.8);
     RB.scars.push({ cx: e.cx, cy: e.cy, t: 0, seed: Math.random() * 50, mid, side }); if (RB.scars.length > 60) RB.scars.shift();
@@ -111,13 +111,13 @@
     const hwAt = (s) => { for (let i = 0; i < BODY.length - 1; i++) if (s <= BODY[i][0] && s >= BODY[i + 1][0]) { const k = (BODY[i][0] - s) / (BODY[i][0] - BODY[i + 1][0]); return BODY[i][1] + (BODY[i + 1][1] - BODY[i][1]) * k; } return 2; };
 
     function spine(o) {
-      const T = o.T || 0, tail = o.tail || 0, neck = o.neck || 0, rock = o.rock || 0, mv = o.mv || 0, yaw = rock * 0.06, step = 2;
+      const T = o.T || 0, tail = o.tail || 0, neck = o.neck || 0, rock = o.rock || 0, mv = o.mv || 0, yaw = rock * 0.1, step = 2;
       const F = [{ x: 0, y: 0, a: yaw }], B = [{ x: 0, y: 0, a: yaw }];
       let x = 0, y = 0;
       for (let s = step; s <= 80; s += step) { const a = yaw + neck * 0.6 * ss(NECK0, HEAD_S, s); x += Math.cos(a) * step; y += Math.sin(a) * step; F.push({ x, y, a }); }
       x = 0; y = 0;
       for (let s = -step; s >= TAIL_S - 30; s -= step) {
-        const u = clamp01((-s - TAIL0) / (-TAIL_S - TAIL0)), a = yaw - (tail * 1.05 * u + Math.sin(T * 0.06 - u * 4.2) * 0.16 * u * (1 + 0.5 * mv) + rock * 0.22 * u);
+        const u = clamp01((-s - TAIL0) / (-TAIL_S - TAIL0)), a = yaw - (tail * 1.05 * u + Math.sin(T * 0.06 - u * 4.2) * 0.16 * u * (1 + 0.5 * mv) + rock * 0.4 * u);
         x -= Math.cos(a) * step; y -= Math.sin(a) * step; B.push({ x, y, a });
       }
       return (s) => {
@@ -188,7 +188,7 @@
       return { dx: dx * mv, up: up * mv };
     }
     function limbGeo(sg, fore, g, U) {
-      const lx = U[0] * g.up * 13, ly = U[1] * g.up * 13, sc = 1 + g.up * 0.3;
+      const lx = U[0] * g.up * 18, ly = U[1] * g.up * 18, sc = 1 + g.up * 0.36;
       if (fore) {
         const pts = [[30, 32 * sg], [38, 54 * sg], [56 + g.dx + lx, 58 * sg + ly], [64 + g.dx + lx, 54 * sg + ly]];
         return { arm: rails(pts, [28, 22, 17, 15]), foot: pts[3], ground: [64 + g.dx, 54 * sg], ang: -0.25 * sg, r: 18, sc, up: g.up };
@@ -390,7 +390,9 @@
       if ((alpha >= 0.999 && !force) || typeof document === 'undefined' || !ctx.getTransform) { ctx.save(); ctx.globalAlpha *= alpha; fn(ctx); ctx.restore(); return; }
       const c = layered.c || (layered.c = document.createElement('canvas'));
       if (c.width !== ctx.canvas.width || c.height !== ctx.canvas.height) { c.width = ctx.canvas.width; c.height = ctx.canvas.height; }
-      const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); x.setTransform(ctx.getTransform()); fn(x);
+      const x = c.getContext && c.getContext('2d');
+      if (!x) { ctx.save(); ctx.globalAlpha *= alpha; fn(ctx); ctx.restore(); return; }
+      x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); x.setTransform(ctx.getTransform()); fn(x);
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha *= alpha; ctx.drawImage(c, 0, 0); ctx.restore();
     }
     function draw(ctx, o) {
@@ -418,6 +420,15 @@
         if (l > 0.05) { ctx.globalAlpha = 1; ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(255,190,80,${0.34 * l})`; ctx.beginPath(); ctx.arc(p[0], p[1], rr * 2.7, 0, TAU); ctx.fill(); ctx.restore(); }
       }
       ctx.globalAlpha = 1;
+      // a row of larger overlapping paper scale-plates down the spine, tail end first so the shoulder plates lap over
+      if (typeof window === 'undefined' || !window.__noScales) for (let s = -122; s <= 30; s += 10) {
+        const Q = P(s), hw = hwAt(s), w = hw * 0.46 + 2, ln = 15, lt = litAt(L, Q.a), c = Math.cos(Q.a), sn = Math.sin(Q.a), n = nrm(Q.a), tp = [Q.x + c * ln * 0.5, Q.y + sn * ln * 0.5];
+        const tl = [Q.x - c * ln * 0.5 + n[0] * w, Q.y - sn * ln * 0.5 + n[1] * w], tr = [Q.x - c * ln * 0.5 - n[0] * w, Q.y - sn * ln * 0.5 - n[1] * w], m = [Q.x - c * ln * 0.35, Q.y - sn * ln * 0.35];
+        const k = 0.5 - 0.14 * clamp01((-s - 30) / 100);
+        fillPoly(ctx, [tp, tl, m], SKIN(lt * 0.5 + k)); fillPoly(ctx, [tp, m, tr], SKIN((1 - lt) * 0.5 + k - 0.03));
+        ctx.strokeStyle = 'rgba(8,14,30,0.38)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(tl[0], tl[1]); ctx.lineTo(tp[0], tp[1]); ctx.lineTo(tr[0], tr[1]); ctx.stroke();
+        ctx.strokeStyle = 'rgba(159,242,220,0.5)'; ctx.beginPath(); ctx.moveTo(tl[0], tl[1]); ctx.lineTo(tp[0], tp[1]); ctx.stroke();
+      }
       lb.fore.forEach((f) => { webFoot(ctx, f, SKIN, 'edge'); webFoot(ctx, f, SKIN); edged(ctx, f.arm.out); shadeRails(ctx, f.arm, L, SKIN, 0.04); });
       if (glow > 0.01) {
         ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -595,7 +606,6 @@
       case 'behemothStun': for (let i = 0; i < 5; i++) add({ kind: 'star', x: e.x, y: e.y, z: 18, vz: rnd(1, 3), g: 0.12, vx: rnd(-1.6, 1.6), vy: rnd(-1.6, 1.6), life: 34, max: 34, size: rnd(2.5, 4.5), rot: Math.random() * TAU, vr: 0.2 }); break;
       case 'behemothShatter': shards(e.x, e.y, 5, 2.4, 3, 0); sparks(e.x, e.y, 5, 3, '190,230,255'); break;
       case 'behemothCrack': RB.cracks.push({ cx: e.cx, cy: e.cy, t: 0, seed: Math.random() * 50 }); if (RB.cracks.length > 40) RB.cracks.shift(); break;
-      case 'bhWallBreak': wallChunks(e, sim); break;
       case 'behemothEmpty': case 'behemothDeny': RB.warn = 26; break;
       default: break;
     }
@@ -604,6 +614,8 @@
   // ---------- per-frame state ----------
   function update(sim) {
     const T = fx.time, p = sim && sim.player;
+    // bhWallBreak does not carry the form id as a prefix, so the form's consume hook never sees it: read it from the tick's events
+    if (sim && sim.events) for (const e of sim.events) if (e.type === 'bhWallBreak' && !RB.seen.has(e)) { RB.seen.add(e); wallChunks(e, sim); }
     if (RB.flare > 0) RB.flare *= 0.94; if (RB.flare < 0.01) RB.flare = 0;
     if (RB.warn > 0) RB.warn--;
     RB.flash *= 0.9; RB.hitFlash *= 0.9; RB.ign *= 0.96; RB.recoil *= 0.9; RB.roar *= 0.965; RB.heave *= 0.9; RB.flinch *= 0.88;
@@ -784,8 +796,8 @@
       // paper water over the shadow: a pale sheet with a rippled lip, one layer
       RJ.layered(ctx, 0.5 * sst(sub, 0, 0.7), (g) => {
         g.lineCap = 'round'; g.lineJoin = 'round';
-        RJ.spinePath(g, o, -140, 64); g.strokeStyle = 'rgb(225,240,255)'; g.lineWidth = 112; g.stroke();
-        RJ.spinePath(g, o, -140, 64); g.strokeStyle = 'rgb(96,158,224)'; g.lineWidth = 104; g.stroke();
+        RJ.spinePath(g, o, -140, 80); g.strokeStyle = 'rgb(225,240,255)'; g.lineWidth = 112; g.stroke();
+        RJ.spinePath(g, o, -140, 80); g.strokeStyle = 'rgb(96,158,224)'; g.lineWidth = 104; g.stroke();
       });
       RJ.shadow(ctx, Object.assign({}, o, { sink: 0, shx: 0, shy: 0, shadowColor: `rgba(4,10,26,${0.55 * sst(sub, 0.2, 0.9)})` }));
       ctx.globalAlpha = sst(sub, 0.35, 1); RJ.tips(ctx, o); ctx.globalAlpha = 1;
@@ -1193,7 +1205,7 @@
 
   function howtoArt(ctx) {
     const o = Object.assign(RJ.base(-0.25, fx.time), { gt: 0.6, mv: 1, fan: 0.2, breath: 0, tail: 0.2 });
-    ctx.save(); ctx.rotate(-0.25); ctx.scale(0.3, 0.3); ctx.translate(-8, 0); RJ.shadow(ctx, o); RJ.draw(ctx, o); ctx.restore();
+    ctx.save(); ctx.translate(16, 0); ctx.rotate(-0.25); ctx.scale(0.21, 0.21); RJ.shadow(ctx, o); RJ.draw(ctx, o); ctx.restore();
   }
 
   RY.RenderBehemoth = { reset, consume, update, owns, drawPlayer, drawLeaving, drawFloor, drawAbove, drawScreen, reticle, gauges, slots, icon, tabIcon, howtoArt, noMarks: (t) => !!t && t.team === 'p' && t.bhT > 0, state: RB };

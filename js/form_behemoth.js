@@ -18,11 +18,11 @@
     howto: {
       title: "DIRECTOR'S CUT  -  B: the Reefjaw", artX: 70, artY: 62, minHeight: 170,
       lines: [
-        ['Hold click', 'Tide Beam: charge from tail to jaws, then sweep the beam'],
+        ['Hold click', 'Tide Beam: charge tail to jaws, then sweep'],
         ['Space', 'Dive / surface: swim 4x faster, untouchable, then Breach (breaks walls above)'],
         ['Right-click', 'Bellow: stuns every tank within 5 cells (land only)'],
         ['', 'Health is 5 coral trees: a hit knocks one off, one regrows every 6 s.'],
-        ['', 'No plates left folds you back to the tank (6 s lockout). Land speed is slow on purpose.'],
+        ['', 'No coral left folds you back to the tank (6 s lockout). Land speed is slow on purpose.'],
         ['', 'Underwater you pass under tanks, mines, pits and walls (not the border). Surfacing breaks the walls above you. Breath lasts 5 s.']
       ]
     }
