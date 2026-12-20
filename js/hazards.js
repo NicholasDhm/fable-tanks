@@ -508,7 +508,7 @@
       for (const [i, at] of [[0, 60], [1, 140], [2, 220]]) if (d === at) ev(sim, 'expVentBlow', { x: FACE, y: ventMid(b.vents[i]), i });
       if (d === 300 || d === 380) ev(sim, 'expTear', { n: d === 300 ? 1 : 2 });
       if (d === 470) ev(sim, 'expCollapse', { x: FACE + 100, y: 320 });
-      if (d >= 620) { b.state = 'dead'; ex.state = 'complete'; sim.status = 'won'; sim.endTick = sim.tick; ev(sim, 'expComplete', {}); }
+      if (d >= 620) b.state = 'dead';
       return;
     }
     b.drum += 0.06 * (b.phase >= 2 ? (b.v.id === 'drum' ? 2.2 : 1.4) : 0.5);
@@ -576,6 +576,101 @@
     b.shots = b.shots.filter((sh) => sh.t < shotEnd(sh));
   }
 
+  // sliding walls run on the expedition-mod API: rooms list them in `sliders`, the state lives in sim.exp.sl
+  const r1 = (v) => Math.round(v * 10);
+  RY.ExpMods.register({
+    id: 'sliders', always: true, key: 'sl', label: 'Sliding walls',
+    parse(room, cells, err) {
+      const list = room.sliders || [];
+      list.forEach((d, i) => {
+        if (!(d.cx >= 1 && d.cy >= 1 && d.cx < COLS - 1 && d.cy < ROWS - 1)) err(`slider ${i} starts outside the room`);
+        if (d.ax && d.ax !== 'x' && d.ax !== 'y') err(`slider ${i} axis ${d.ax}`);
+        if (!(d.len >= 0)) err(`slider ${i} len ${d.len}`);
+      });
+      return list;
+    },
+    room: (sim, list) => list.map((d) => makeSlider(d, sim.exp.clock)),
+    idle: (sim, sl) => sl.length === 0,
+    pre: (sim) => stepSliders(sim),
+    solid: (sim, sl, x, y) => sl.length > 0 && slideSolid(sim, x, y),
+    overlap: (sim, sl, x, y, r) => sl.some((q) => circleRect(slideRect(q), x, y, r)),
+    eject(sim, sl, p) {
+      for (const q of sl) {
+        const r = slideRect(q);
+        if (!circleRect(r, p.x, p.y, p.r)) continue;
+        const px = clamp(p.x, r.x0, r.x1), py = clamp(p.y, r.y0, r.y1), dx = p.x - px, dy = p.y - py, d = Math.hypot(dx, dy);
+        if (d > 1e-6) { p.x += dx / d * (p.r - d); p.y += dy / d * (p.r - d); }
+        else {
+          const l = p.x - r.x0, rr = r.x1 - p.x, u = p.y - r.y0, b = r.y1 - p.y, m = Math.min(l, rr, u, b);
+          if (m === l) p.x = r.x0 - p.r; else if (m === rr) p.x = r.x1 + p.r; else if (m === u) p.y = r.y0 - p.r; else p.y = r.y1 + p.r;
+        }
+        X().resolveWalls(sim, p);
+      }
+    },
+    penalty(sim, sls, pen) {
+      for (const sl of sls) {
+        const far = sl.ax === 'x' ? [sl.cx + sl.len, sl.cy] : [sl.cx, sl.cy + sl.len];
+        for (let cy = Math.min(sl.cy, far[1]); cy <= Math.max(sl.cy, far[1]); cy++) for (let cx = Math.min(sl.cx, far[0]); cx <= Math.max(sl.cx, far[0]); cx++) pen[cy * COLS + cx] += 5;
+        const r = slideRect(sl);
+        for (let cy = Math.floor(r.y0 / CELL); cy <= Math.floor((r.y1 - 1) / CELL); cy++) for (let cx = Math.floor(r.x0 / CELL); cx <= Math.floor((r.x1 - 1) / CELL); cx++) pen[cy * COLS + cx] += 8;
+      }
+    },
+    pack: (sim, sl) => sl.map((q) => r1(q.pos)),
+    unpack(sim, sl, a, b, k, span) {
+      sl.forEach((q, i) => { const u = a[i], v = b && b[i] != null ? b[i] : u; q.pos = lerp(u, v, k) / 10; q.vel = (v - u) / 10 / span; });
+    }
+  });
+
+  // ---------- the Pulper behind the boss interface ----------
+  const BS = ['dormant', 'wake', 'fight', 'dying', 'dead'], VS = ['closed', 'opening', 'open', 'closing'], SK = ['sweep', 'band', 'col'];
+  const r2 = (v) => Math.round(v * 100);
+  function bossOut(b) {
+    return [BS.indexOf(b.state), b.t, b.hp, b.phase, b.hitT || 0, b.wakeT, b.dieT, r2(b.drum), Math.round(b.lane), r2(b.suck || 0), b.stagger,
+      b.vents.map((v) => [VS.indexOf(v.state), r2(v.k), v.t, v.taken]),
+      b.shots.map((q) => (q.kind === 'sweep' ? [q.id, 0, q.t, Math.round(q.y0), Math.round(q.y1)] : q.kind === 'band' ? [q.id, 1, q.t, Math.round(q.c), Math.round(q.c0)] : [q.id, 2, q.t, Math.round(q.x), 0])),
+      b.rings.map((g) => [r1(g.r), r2(g.gaps[0]), r2(g.gaps[1]), g.id, g.hit ? 1 : 0]), b.shotId];
+  }
+  function bossIn(b, a) {
+    Object.assign(b, { state: BS[a[0]], t: a[1], hp: a[2], phase: a[3], hitT: a[4], wakeT: a[5], dieT: a[6], drum: a[7] / 100, lane: a[8], suck: a[9] / 100, stagger: a[10], shotId: a[14] });
+    a[11].forEach((q, i) => { const v = b.vents[i]; v.state = VS[q[0]]; v.k = q[1] / 100; v.t = q[2]; v.taken = q[3]; });
+    b.shots = a[12].map((q) => Object.assign({ id: q[0], kind: SK[q[1]], t: q[2] }, q[1] === 0 ? { y0: q[3], y1: q[4] } : q[1] === 1 ? { c: q[3], c0: q[4] } : { x: q[3] }));
+    b.rings = a[13].map((q) => ({ r: q[0] / 10, gaps: [q[1] / 100, q[2] / 100], id: q[3], hit: !!q[4] }));
+  }
+  RY.ExpMods.register({
+    id: 'pulper',
+    boss: {
+      title: (cfg) => ({ name: 'The Pulper', sub: (BO.variants[cfg.variant] || BO.variants[0]).name }),
+      label: (b) => `THE PULPER  ${b.v.name}`,
+      init: (sim, cfg) => bossInit(cfg.variant),
+      at: { x: FACE, y: 320 }, bar: { x0: 40, x1: FACE }, marks: [1 / 3, 2 / 3],
+      step: (sim) => stepBoss(sim),
+      points: (sim, b) => b.vents.map((v) => ({ id: v.id, x: FACE, y: ventMid(v), r: 6, x0: FACE, y0: v.y0, x1: FACE, y1: v.y1, open: v.state === 'open', v })),
+      damage: (kind) => (kind === 'shell' ? BO.shot : kind === 'stun' ? 0 : BO.mine),
+      hurt: (sim, b, pt, dmg) => hitVent(sim, pt.v, dmg),
+      // shells hit a vent where they meet the face; the drum swallows them in flight
+      shellHit(sim, b, s, nx, ny, wall) {
+        if (wall) return shellVent(sim, s, nx, ny);
+        if (b.state !== 'dormant' && b.state !== 'dead' && Math.hypot(s.x - DR.x, s.y - DR.y) < DR.r) { s.alive = false; ev(sim, 'shellDie', { x: s.x, y: s.y }); return true; }
+        return false;
+      },
+      body: (sim, b, cx) => cx * CELL >= FACE,
+      reach(sim, b, x, y, r, layer) {
+        if (layer !== 'air' || !b.shots) return null;
+        for (const sh of b.shots) for (const bm of shotBeams(sh)) if (bm.s === 'fire' && circleRect(bm.rect, x, y, r)) return 'boss' + bm.id;
+        return null;
+      },
+      penalty(sim, b, pen) {
+        for (let cy = 0; cy < ROWS; cy++) for (let cx = 0; cx < COLS; cx++) if (Math.hypot((cx + 0.5) * CELL - DR.x, (cy + 0.5) * CELL - DR.y) < 110) pen[cy * COLS + cx] += 30;
+      },
+      loops(sim, b) {
+        let charge = 0, beam = 0;
+        for (const sh of b.shots) for (const bm of shotBeams(sh)) { if (bm.s === 'charge') charge = Math.max(charge, bm.k); else if (bm.s === 'fire') beam = 1; }
+        return { charge, beam, suck: b.state === 'fight' && b.suck > 0 ? Math.min(1, b.suck * 0.75) : 0 };
+      },
+      pack: bossOut, unpack: bossIn
+    }
+  });
+
   RY.Hazards = {
     BOSS_OWNER, gateState, gateShot, gateRects, rectCells, makeGate, beamHit, stepGates, inLine,
     addBarrel, boomBarrel, stepBarrels, shellBarrel, chainBarrels,
@@ -583,6 +678,6 @@
     slideTarget, slideRect, makeSlider, slideSolid, stepSliders, trySlide,
     KINDS, stepPickups, absorb, speedK, ricBonus, afterFire,
     bossInit, bossPhase, hitVent, shellVent, blastVent, stepBoss, shotBeams, shotEnd, ventMid, ventRect, bossDie, ventsOpenCount, bossAlive,
-    circleRect, inRect
+    circleRect, inRect, bossOut, bossIn
   };
 })();

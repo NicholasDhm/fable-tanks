@@ -3,8 +3,28 @@
   const A = RY.Audio, K = A.kit;
   const { tone, noise, mtof, throttle } = K;
 
-  // music: the existing progression, played darker for the Pulper (drone, tritone stabs, a driving low pulse)
+  // the expedition on screen: its mods' music layers and loops, and the boss whose arrangement plays (set every frame by the UI)
+  const scene = { mods: [], boss: null }, gains = {};
+  A.expScene = function (sim, on) {
+    const ex = sim && sim.exp, M = RY.ExpMods, mods = ex ? ex.mods : [];
+    for (const m of scene.mods) if (!mods.includes(m)) { const a = M.sound(m.id); if (a && a.loops) a.loops(null, null, false); }
+    scene.mods = mods; scene.boss = ex && ex.boss && (ex.boss.mod || 'pulper') !== 'pulper' ? ex.boss.mod : null;
+    for (const m of mods) { const a = M.sound(m.id); if (a && a.loops) a.loops(sim, ex[m.key], !!on); }
+    const ba = scene.boss && M.sound(scene.boss);
+    if (ba && ba.bossLoops) ba.bossLoops(sim, ex.boss, !!on);
+  };
+  function gainOf(id) {
+    if (!gains[id]) { gains[id] = K.ctx.createGain(); gains[id].gain.value = 1; gains[id].connect(K.musicBus); }
+    return gains[id];
+  }
+  A.expStep = function (ch, i, bar, t, mode) {
+    for (const m of scene.mods) { const a = RY.ExpMods.sound(m.id); if (a && a.music) a.music.step(gainOf(m.id), ch, i, bar, t, mode); }
+  };
+
+  // music: the existing progression, played darker for the Pulper (drone, tritone stabs, a driving low pulse); a mod boss brings its own
   A.bossStep = function (dest, ch, i, bar, t) {
+    const ba = scene.boss && RY.ExpMods.sound(scene.boss);
+    if (ba) { if (ba.bossStep) ba.bossStep(dest, ch, i, bar, t); return; }
     const S = K.STEP, r = ch.root - 12;
     if (i === 0) {
       tone(dest, 'sawtooth', mtof(r), t, S * 15, 0.09, { lp: 380, attack: 0.3 });
@@ -101,7 +121,7 @@
       case 'expRetry': tone(B, 'triangle', 330, t, 0.12, 0.14, { slide: 520 }); break;
       case 'expVentOpen': noise(B, t, 0.35, 0.35, { type: 'bandpass', freq: 3000, freqEnd: 900 }); tone(B, 'square', 140, t + 0.18, 0.1, 0.18, { lp: 800 }); break;
       case 'expVentClose': tone(B, 'square', 120, t, 0.12, 0.25, { slide: 60, lp: 800 }); noise(B, t, 0.08, 0.3, { freq: 700 }); break;
-      case 'expVentHit': tone(B, 'square', 900, t, 0.12, 0.25, { slide: 300, lp: 3200 }); noise(B, t, 0.18, 0.55, { freq: 2600, freqEnd: 300 }); tone(B, 'sine', 120, t, 0.25, 0.6, { slide: 40 }); break;
+      case 'expVentHit': case 'expBossHit': tone(B, 'square', 900, t, 0.12, 0.25, { slide: 300, lp: 3200 }); noise(B, t, 0.18, 0.55, { freq: 2600, freqEnd: 300 }); tone(B, 'sine', 120, t, 0.25, 0.6, { slide: 40 }); break;
       case 'expClang': case 'expVentDeflect':
         if (!throttle('clang', 60)) return;
         tone(B, 'square', 1250, t, 0.16, 0.18, { slide: 1180, lp: 4500 }); tone(B, 'square', 1870, t, 0.1, 0.12, { slide: 1700, lp: 5000 }); noise(B, t, 0.05, 0.3, { type: 'highpass', freq: 3500 });
@@ -111,6 +131,12 @@
         tone(B, 'sawtooth', 40, t, 2.2, 0.25, { slide: 90, attack: 1.4, lp: 400 }); noise(B, t, 2.0, 0.35, { freq: 200, freqEnd: 900, attack: 1.5 });
         for (let i = 0; i < 5; i++) tone(B, 'square', 80 + i * 20, t + 0.3 + i * 0.28, 0.12, 0.14, { lp: 600 });
         break;
+      case 'expBossBreak': case 'expBossPhase': {
+        if (name === 'expBossBreak') { tone(B, 'sawtooth', 220, t, 0.8, 0.22, { slide: 55, lp: 1600 }); noise(B, t, 0.7, 0.5, { freq: 1800, freqEnd: 150 }); }
+        const ba = scene.boss && RY.ExpMods.sound(scene.boss);
+        if (ba && ba.sfx) ba.sfx(name, o);
+        break;
+      }
       case 'expBossCharge': tone(B, 'sawtooth', 70, t, 1.4, 0.2, { slide: 240, attack: 0.9, lp: 900 }); break;
       case 'expBossFire':
         noise(B, t, 0.7, 0.6, { type: 'bandpass', freq: 2600, freqEnd: 300 }); tone(B, 'sawtooth', 600, t, 0.6, 0.22, { slide: 50, lp: 3000 }); tone(B, 'sine', 70, t, 0.6, 0.8, { slide: 28 });
@@ -127,7 +153,7 @@
       case 'expTear': noise(B, t, 0.9, 0.55, { type: 'bandpass', freq: 3200, freqEnd: 400 }); tone(B, 'sawtooth', 300, t, 0.8, 0.2, { slide: 60, lp: 1500 }); break;
       case 'expCollapse': noise(B, t, 2.0, 0.9, { freq: 900, freqEnd: 60 }); tone(B, 'sine', 80, t, 1.8, 1.0, { slide: 22 }); break;
       case 'expComplete': break;
-      default: break;
+      default: RY.ExpMods.sfx(name, o); break;
     }
   };
 })();

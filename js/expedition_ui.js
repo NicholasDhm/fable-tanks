@@ -7,14 +7,14 @@
   const ink = () => P.ink, dimInk = 'rgba(20,27,43,0.6)';
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
-  const ui = { page: 'select', sel: 0, form: 'tank', t: 0, hl: {}, px: -1, py: -1, sim: null, paused: false, banner: null, endT: 0, result: null, dangerT: 0, treadT: 0, defs: null, progress: {} };
-  const defs = () => ui.defs || (ui.defs = E().defs());
+  const ui = { page: 'select', sel: 0, form: 'tank', t: 0, hl: {}, px: -1, py: -1, sim: null, paused: false, banner: null, endT: 0, result: null, dangerT: 0, treadT: 0, slide: null, progress: {} };
+  const defs = () => E().defs();
 
   // ---------- lifecycle ----------
   function open() {
-    ui.page = 'select'; ui.t = 0; ui.hl = {}; ui.px = I().mouse.x; ui.py = I().mouse.y; ui.sim = null; ui.paused = false; ui.banner = null; ui.result = null;
+    ui.page = 'select'; ui.t = 0; ui.hl = {}; ui.px = I().mouse.x; ui.py = I().mouse.y; ui.sim = null; ui.paused = false; ui.banner = null; ui.result = null; ui.slide = null;
     ui.progress = E().loadProgress();
-    ui.sel = Math.min(ui.sel, defs().length - 1);
+    ui.sel = Math.max(0, Math.min(ui.sel, defs().length - 1));
     I().clear();
   }
   function formAudio(sim) {
@@ -23,7 +23,7 @@
   }
   function toMenu() {
     ui.page = 'closing';
-    A().sfx('ui'); A().music(null); A().setTread(0); A().expLoop({}); RY.Forms.silence(A());
+    A().sfx('ui'); A().music(null); A().setTread(0); A().expLoop({}); A().expScene(null); RY.Forms.silence(A());
     api().go('fade', () => { ui.sim = null; api().enterMenu(); RY.Main.menu.sel = 'expeditions'; });
   }
   function start(ei) {
@@ -44,14 +44,34 @@
   }
 
   // ---------- select screen ----------
-  const CARD = { w: 296, h: 330, y: 140, gap: 22 };
-  const cardX = (i) => LW / 2 - (defs().length * CARD.w + (defs().length - 1) * CARD.gap) / 2 + i * (CARD.w + CARD.gap);
+  const CARD = { w: 296, h: 330, y: 140, gap: 22 }, PER = EX.PER_PAGE;
+  const pageOf = (i) => Math.floor(i / PER);
+  const pages = () => Math.ceil(defs().length / PER);
+  // the cards of page p, centred when the page is not full
+  function onPage(p) { const a = p * PER; return { a, b: Math.min(defs().length, a + PER) }; }
+  function cardX(i) {
+    const { a, b } = onPage(pageOf(i)), k = b - a;
+    return LW / 2 - (k * CARD.w + (k - 1) * CARD.gap) / 2 + (i - a) * (CARD.w + CARD.gap);
+  }
+  // move the selection to card i; crossing to another page slides that page in from side d
+  function choose(i, d) {
+    const p0 = pageOf(ui.sel);
+    ui.sel = i; A().sfx('tick');
+    if (pageOf(i) !== p0) ui.slide = { from: p0, dir: d, t: 0 };
+  }
+  // the < > buttons: the same slot on the next or previous page
+  function turn(d) {
+    const np = pages(), p = (pageOf(ui.sel) + d + np) % np;
+    choose(Math.min(defs().length - 1, p * PER + ui.sel % PER), d);
+  }
   function rects() {
     if (ui.page !== 'select') {
       if (ui.page === 'result') return [{ id: 'again', x: 300, y: 384, w: 440, h: 44 }, { id: 'pick', x: 300, y: 436, w: 440, h: 44 }, { id: 'menu', x: 300, y: 488, w: 440, h: 44 }];
       return [];
     }
-    const r = defs().map((d, i) => ({ id: 'c' + i, x: cardX(i), y: CARD.y, w: CARD.w, h: CARD.h }));
+    const { a, b } = onPage(pageOf(ui.sel)), r = [];
+    for (let i = a; i < b; i++) r.push({ id: 'c' + i, x: cardX(i), y: CARD.y, w: CARD.w, h: CARD.h });
+    if (pages() > 1) r.push({ id: 'prev', x: 10, y: CARD.y + CARD.h / 2 - 30, w: 36, h: 60 }, { id: 'next', x: LW - 46, y: CARD.y + CARD.h / 2 - 30, w: 36, h: 60 });
     r.push({ id: 'tank', x: 372, y: 494, w: 140, h: 40 }, { id: 'director', x: 524, y: 494, w: 170, h: 40 }, { id: 'go', x: 400, y: 552, w: 240, h: 50 }, { id: 'back', x: 60, y: 606, w: 120, h: 40 });
     return r;
   }
@@ -72,8 +92,9 @@
     const hit = pointer(), back = I().take('back');
     I().take('pause');
     const n = defs().length;
-    if (I().take('left')) { ui.sel = (ui.sel + n - 1) % n; A().sfx('tick'); }
-    if (I().take('right')) { ui.sel = (ui.sel + 1) % n; A().sfx('tick'); }
+    if (ui.slide && ++ui.slide.t >= EX.PAGE_SLIDE) ui.slide = null;
+    if (I().take('left')) choose((ui.sel + n - 1) % n, -1);
+    if (I().take('right')) choose((ui.sel + 1) % n, 1);
     if (I().take('up') || I().take('down')) { ui.form = ui.form === 'tank' ? 'director' : 'tank'; A().sfx('tick'); }
     const click = I().take('click'), enter = I().take('enter');
     if (back) { toMenu(); return; }
@@ -81,6 +102,7 @@
       if (hit.id === 'back') { toMenu(); return; }
       if (hit.id === 'tank' || hit.id === 'director') { ui.form = hit.id; A().sfx('tick'); return; }
       if (hit.id === 'go') { start(ui.sel); return; }
+      if (hit.id === 'prev' || hit.id === 'next') { turn(hit.id === 'prev' ? -1 : 1); return; }
       if (hit.id[0] === 'c') { const i = +hit.id.slice(1); if (i === ui.sel) start(i); else { ui.sel = i; A().sfx('tick'); } }
     } else if (enter) start(ui.sel);
   }
@@ -88,7 +110,7 @@
   // ---------- play ----------
   function dangerLevel(sim) {
     const b = sim.exp.boss;
-    if (b && b.state === 'fight') return Math.min(1, 0.55 + 0.2 * (b.phase - 1) + 0.1 * (1 - b.hp / b.max));
+    if (b && b.state === 'fight') return Math.min(1, 0.55 + 0.2 * ((b.phase || 1) - 1) + 0.1 * (1 - b.hp / b.max));
     let d = 0;
     for (const t of sim.tanks) if (t.team === 'e' && t.alive) d += C.DANGER[t.type] || 0.5;
     return Math.min(1, d / 3.2);
@@ -101,21 +123,23 @@
       const st = HZ().gateState(g, ex.clock);
       if (st.s === 'charge') charge = Math.max(charge, st.k); else if (st.s === 'fire') beam = 1;
     }
-    for (const sl of ex.sl) if (Math.abs(sl.vel) > 0.6) grind = 1;
+    for (const sl of ex.sl || []) if (Math.abs(sl.vel) > 0.6) grind = 1;
     let suck = 0;
-    if (b) {
-      for (const sh of b.shots) for (const bm of HZ().shotBeams(sh)) { if (bm.s === 'charge') charge = Math.max(charge, bm.k); else if (bm.s === 'fire') beam = 1; }
-      if (b.state === 'fight' && b.suck > 0) suck = Math.min(1, b.suck * 0.75);
+    const B = b && RY.ExpMods.bossOf(b);
+    if (B && B.loops) {
+      const o = B.loops(sim, b);
+      charge = Math.max(charge, o.charge || 0); if (o.beam) beam = 1; suck = o.suck || 0;
     }
     const alive = on != null ? on : sim.player.alive && ex.state === 'play' && !ui.paused;
     A().expLoop(alive ? { charge, beam, suck, grind } : {});
+    A().expScene(sim, alive);
   }
 
   function playUpdate() {
     const sim = ui.sim, ex = sim.exp;
     I().take('back');
     if (I().take('pause')) { ui.paused = !ui.paused; A().sfx('ui'); if (ui.paused) A().setTread(0); }
-    if (ui.paused) { A().expLoop({}); formAudio(sim); if (I().take('quit')) toMenu(); return; }
+    if (ui.paused) { A().expLoop({}); A().expScene(sim, false); formAudio(sim); if (I().take('quit')) toMenu(); return; }
     const input = I().playerInput();
     E().update(sim, ex.state === 'play' ? input : { mx: 0, my: 0 });
     for (const e of sim.events) {
@@ -138,7 +162,7 @@
     formAudio(sim);
     if (ex.state === 'complete' || ex.state === 'failed') {
       if (++ui.endT === 1) {
-        A().music(null); A().setTread(0); A().expLoop({}); RY.Forms.silence(A());
+        A().music(null); A().setTread(0); A().expLoop({}); A().expScene(sim, false); RY.Forms.silence(A());
         if (ex.state === 'complete') { A().jingle('victory'); save(true); } else { A().jingle('gameover'); save(false); }
       }
       if (ui.endT >= (ex.state === 'complete' ? 150 : 80)) {
@@ -180,17 +204,19 @@
   // ---------- drawing ----------
   const hint = (ctx, s, y) => R().text(ctx, s, LW / 2, y, { size: 14, align: 'center', color: 'rgba(243,232,201,0.65)', weight: 'normal' });
 
+  // an `always` mod's tag shows when a room fills its field; the mods an expedition lists always show theirs, first
+  const usesMod = (def, m) => (m.uses ? m.uses(def) : def.rooms.some((r) => { const v = r[m.field]; return Array.isArray(v) ? v.length > 0 : !!v; }));
   function tagsOf(def) {
-    const rows = def.rooms.map((r) => r.rows.join('')).join('');
-    const t = [];
+    const rows = def.rooms.map((r) => r.rows.join('')).join(''), mods = RY.ExpMods.of(def);
+    const t = mods.filter((m) => !m.always && m.label).map((m) => m.label);
     if (def.rooms.some((r) => r.gates && r.gates.length)) t.push('Lance Gates');
     if (rows.includes('i')) t.push('Ice');
     if (/[><v^]/.test(rows)) t.push('Conveyors');
-    if (def.rooms.some((r) => r.sliders && r.sliders.length)) t.push('Sliding walls');
+    for (const m of mods) if (m.always && m.label && usesMod(def, m)) t.push(m.label);
     if (rows.includes('o')) t.push('Barrels');
     if (rows.includes('s')) t.push('Unseen turrets');
     if (def.rooms.some((r) => r.sealed)) t.push('Sealed rooms');
-    return t;
+    return t.concat(def.tags || []);
   }
 
   function chain(ctx, x, y, n, cur, done, gap) {
@@ -203,6 +229,14 @@
     }
   }
 
+  // a chain of n rooms centred on mid; longer chains keep the width a five-room chain has at this gap
+  function chainMid(ctx, mid, y, n, cur, done, gap) {
+    const g = n > 5 ? gap * 4 / (n - 1) : gap;
+    chain(ctx, mid - (n - 1) * g / 2, y, n, cur, done, g);
+    return g;
+  }
+  const bossName = (def) => { const bt = E().bossTitle(def); return bt.sub ? `${bt.name.toUpperCase()}  ${bt.sub}` : bt.name.toUpperCase(); };
+
   function button(ctx, r, label, on, sub) {
     const h = ui.hl[r.id] || 0;
     ctx.fillStyle = P.paperDark; R().rr(ctx, r.x, r.y + 3, r.w, r.h, 8); ctx.fill();
@@ -213,16 +247,11 @@
     if (sub) R().text(ctx, sub, r.x + r.w / 2, r.y + r.h / 2 + 18, { size: 11, align: 'center', weight: 'normal', color: c ? 'rgba(255,250,240,0.85)' : dimInk });
   }
 
-  function drawSelect(ctx) {
-    R().drawWorld(ctx, api().demo);
-    api().dim(0.62);
-    R().text(ctx, 'EXPEDITIONS', LW / 2, 78, { size: 46, align: 'center', color: P.paper, shadow: 'rgba(8,12,24,0.7)', sd: 4 });
-    ctx.fillStyle = P.coral; R().rr(ctx, LW / 2 - 150, 90, 300, 7, 3); ctx.fill();
-    R().text(ctx, 'Five rooms, one machine at the end. Three lives per expedition.', LW / 2, 124, { size: 16, align: 'center', color: 'rgba(243,232,201,0.8)', weight: 'normal' });
-    const e = api().ease(ui.t / 16);
-    ctx.save(); ctx.globalAlpha = e; ctx.translate(0, (1 - e) * 24);
-    defs().forEach((d, i) => {
-      const x = cardX(i), y = CARD.y - 6 * (ui.hl['c' + i] || 0), pr = ui.progress[d.id] || { best: 0, cleared: false, time: 0 };
+  function cards(ctx, p, dx) {
+    const { a, b } = onPage(p);
+    for (let i = a; i < b; i++) {
+      const d = defs()[i];
+      const x = cardX(i) + dx, y = CARD.y - 6 * (ui.hl['c' + i] || 0), pr = ui.progress[d.id] || { best: 0, cleared: false, time: 0 };
       api().card(x, y, CARD.w, CARD.h);
       const mid = x + CARD.w / 2, sel = i === ui.sel;
       if (sel) { ctx.strokeStyle = P.coral; ctx.lineWidth = 4; R().rr(ctx, x - 3, y - 3, CARD.w + 6, CARD.h + 6, 16); ctx.stroke(); }
@@ -242,13 +271,37 @@
         ctx.fillStyle = 'rgba(20,27,43,0.1)'; R().rr(ctx, tx, ty, tw, 18, 9); ctx.fill();
         R().text(ctx, tg, tx + 7, ty + 13, { size: 11, color: ink() }); tx += tw + 6;
       }
-      R().text(ctx, `THE PULPER  ${RY.EX.BOSS.variants[d.variant].name}`, mid, y + 262, { size: 12, align: 'center', color: P.coralDark });
-      chain(ctx, mid - 4 * 17, y + 285, 5, pr.cleared ? -1 : Math.min(4, pr.best), pr.cleared ? 5 : Math.max(0, pr.best - 1), 34);
-      const st = pr.cleared ? `CLEARED  ${fmt(pr.time)}` : pr.best ? `best room ${Math.min(5, pr.best)} / 5` : 'not attempted';
+      R().text(ctx, bossName(d), mid, y + 262, { size: 12, align: 'center', color: P.coralDark });
+      const n = d.rooms.length;
+      chainMid(ctx, mid, y + 285, n, pr.cleared ? -1 : Math.min(n - 1, pr.best), pr.cleared ? n : Math.max(0, pr.best - 1), 34);
+      const st = pr.cleared ? `CLEARED  ${fmt(pr.time)}` : pr.best ? `best room ${Math.min(n, pr.best)} / ${n}` : 'not attempted';
       R().text(ctx, st, mid, y + 316, { size: 12, align: 'center', color: pr.cleared ? '#2c8a45' : dimInk });
-    });
+    }
+  }
+  function arrow(ctx, r, d) {
+    const h = ui.hl[r.id] || 0, cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    ctx.fillStyle = h > 0.5 ? P.coral : 'rgba(243,232,201,0.16)'; R().rr(ctx, r.x, r.y, r.w, r.h, 8); ctx.fill();
+    ctx.strokeStyle = P.paper; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(cx - 5 * d, cy - 12); ctx.lineTo(cx + 5 * d, cy); ctx.lineTo(cx - 5 * d, cy + 12); ctx.stroke();
+  }
+
+  function drawSelect(ctx) {
+    R().drawWorld(ctx, api().demo);
+    api().dim(0.62);
+    R().text(ctx, 'EXPEDITIONS', LW / 2, 78, { size: 46, align: 'center', color: P.paper, shadow: 'rgba(8,12,24,0.7)', sd: 4 });
+    ctx.fillStyle = P.coral; R().rr(ctx, LW / 2 - 150, 90, 300, 7, 3); ctx.fill();
+    const five = defs().every((d) => d.rooms.length === 5);
+    R().text(ctx, five ? 'Five rooms, one machine at the end. Three lives per expedition.' : 'A chain of rooms, a boss at the end. Three lives per expedition.', LW / 2, 124, { size: 16, align: 'center', color: 'rgba(243,232,201,0.8)', weight: 'normal' });
+    const e = api().ease(ui.t / 16), sl = ui.slide, k = sl ? api().ease(sl.t / EX.PAGE_SLIDE) : 1;
+    ctx.save(); ctx.globalAlpha = e; ctx.translate(0, (1 - e) * 24);
+    if (sl) cards(ctx, sl.from, -sl.dir * LW * k);
+    cards(ctx, pageOf(ui.sel), sl ? sl.dir * LW * (1 - k) : 0);
     ctx.restore();
     const rs = rects();
+    if (pages() > 1) {
+      arrow(ctx, rs.find((r) => r.id === 'prev'), -1); arrow(ctx, rs.find((r) => r.id === 'next'), 1);
+      R().text(ctx, `${ui.sel + 1} / ${defs().length}`, LW - 60, 486, { size: 13, align: 'right', color: 'rgba(243,232,201,0.75)' });
+    }
     button(ctx, rs.find((r) => r.id === 'tank'), 'Tank', ui.form === 'tank');
     button(ctx, rs.find((r) => r.id === 'director'), "Director's Cut", ui.form === 'director');
     R().text(ctx, 'MODE', 372, 486, { size: 11, color: 'rgba(243,232,201,0.6)' });
@@ -273,15 +326,16 @@
     ctx.fillStyle = 'rgba(243,232,201,0.14)'; ctx.fillRect(0, HUD - 2, W, 2);
     R().text(ctx, ex.def.name.toUpperCase(), 16, 30, { size: 14, color: P.paper });
     // chain strip
-    R().text(ctx, `ROOM ${ex.ri + 1}/5`, 410, 29, { size: 13, color: 'rgba(243,232,201,0.8)' });
-    const x0 = 500, gap = 26, y = 24;
-    ctx.strokeStyle = 'rgba(243,232,201,0.3)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + gap * 4, y); ctx.stroke();
+    const nr = ex.def.rooms.length, last = nr - 1;
+    R().text(ctx, `ROOM ${ex.ri + 1}/${nr}`, 410, 29, { size: 13, color: 'rgba(243,232,201,0.8)' });
+    const x0 = 500, gap = last > 4 ? 120 / last : 26, rr = Math.min(7, gap * 0.4), y = 24;
+    ctx.strokeStyle = 'rgba(243,232,201,0.3)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + gap * last, y); ctx.stroke();
     ctx.strokeStyle = P.gold; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + gap * ex.ri, y); ctx.stroke();
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < nr; i++) {
       const cx = x0 + i * gap, cur = i === ex.ri, done = i < ex.ri;
-      ctx.fillStyle = done ? P.gold : cur ? P.coral : '#1a2133'; ctx.beginPath(); ctx.arc(cx, y, i === 4 ? 9 : 7, 0, TAU); ctx.fill();
+      ctx.fillStyle = done ? P.gold : cur ? P.coral : '#1a2133'; ctx.beginPath(); ctx.arc(cx, y, i === last ? rr + 2 : rr, 0, TAU); ctx.fill();
       ctx.strokeStyle = cur ? '#fffaf0' : 'rgba(243,232,201,0.5)'; ctx.lineWidth = cur ? 2.2 : 1.4; ctx.stroke();
-      if (i === 4) { ctx.fillStyle = cur ? '#fffaf0' : 'rgba(243,232,201,0.6)'; for (let k = 0; k < 6; k++) { const a = k * TAU / 6 + T * 0.02; ctx.fillRect(cx + Math.cos(a) * 4.4 - 1, y + Math.sin(a) * 4.4 - 1, 2, 2); } }
+      if (i === last) { ctx.fillStyle = cur ? '#fffaf0' : 'rgba(243,232,201,0.6)'; for (let k = 0; k < 6; k++) { const a = k * TAU / 6 + T * 0.02; ctx.fillRect(cx + Math.cos(a) * 4.4 - 1, y + Math.sin(a) * 4.4 - 1, 2, 2); } }
     }
     R().text(ctx, 'LIVES', 640, 29, { size: 13, color: 'rgba(243,232,201,0.55)' });
     for (let i = 0; i < EX.LIVES; i++) {
@@ -293,12 +347,13 @@
       ctx.globalAlpha = 1;
     }
     R().text(ctx, 'HOSTILES', 782, 29, { size: 13, color: 'rgba(243,232,201,0.55)' });
-    let n = 0; for (const t of sim.tanks) if (t.team === 'e' && t.alive) n++;
+    let n = 0; for (const t of sim.tanks) if (t.team === 'e' && t.alive && !t.bossBody) n++;
     const b = ex.boss; if (b && b.state !== 'dead' && b.state !== 'dormant') n++;
     R().text(ctx, String(n), 862, 31, { size: 24, color: ex.shut && ex.shut.state === 'closed' ? P.coral : P.gold });
     const mu = A().isMuted();
     R().text(ctx, mu ? 'MUTED (M)' : 'SOUND (M)', W - 14, 29, { size: 12, align: 'right', color: mu ? '#e2674f' : 'rgba(243,232,201,0.55)' });
     if (ui.form === 'director') R().drawDirectorHud(ctx, sim.player);
+    RX().drawHud(ctx, sim);
   }
 
   function drawTimers(ctx, sim, p, x0) {
@@ -323,23 +378,41 @@
   function drawBossBar(ctx, sim) {
     const b = sim.exp.boss;
     if (!b || b.state === 'dormant') return;
-    const w = 520, x = 40 + (FACE_X - 40 - w) / 2, y = HUD + 6, hp = clamp(b.hp / b.max, 0, 1);
-    const vis = b.state === 'wake' ? clamp(b.wakeT / 40, 0, 1) : 1;
+    const B = RY.ExpMods.bossOf(b), bar = B.bar || { x0: 40, x1: W - 40 }, w = Math.min(520, bar.x1 - bar.x0 - 24);
+    const x = bar.x0 + (bar.x1 - bar.x0 - w) / 2, y = HUD + 6, hp = clamp(b.hp / b.max, 0, 1);
+    const vis = b.state === 'wake' && b.wakeT != null ? clamp(b.wakeT / 40, 0, 1) : 1;
+    const label = B.label ? B.label(b) : bossName(sim.exp.def);
+    ctx.font = 'bold 12px "Trebuchet MS", Verdana, sans-serif';
+    const lw = Math.max(150, ctx.measureText(label).width + 16);
     ctx.save(); ctx.globalAlpha = vis * (b.state === 'dead' ? 0.4 : 1);
     ctx.fillStyle = 'rgba(8,12,24,0.78)'; R().rr(ctx, x - 12, y - 4, w + 24, 44, 10); ctx.fill();
-    ctx.fillStyle = '#c9a15a'; R().rr(ctx, x - 12, y - 4, 150, 16, 6); ctx.fill();
-    R().text(ctx, `THE PULPER  ${b.v.name}`, x - 4, y + 9, { size: 12, color: '#1a1f33' });
-    R().text(ctx, `phase ${b.phase}`, x + w + 8, y + 9, { size: 11, align: 'right', color: 'rgba(243,232,201,0.7)' });
+    ctx.fillStyle = '#c9a15a'; R().rr(ctx, x - 12, y - 4, lw, 16, 6); ctx.fill();
+    R().text(ctx, label, x - 4, y + 9, { size: 12, color: '#1a1f33' });
+    if (b.phase != null) R().text(ctx, b.bars ? `barrier ${b.phase} / ${b.bars.length}` : `phase ${b.phase}`, x + w + 8, y + 9, { size: 11, align: 'right', color: 'rgba(243,232,201,0.7)' });
     ctx.fillStyle = '#2a1410'; R().rr(ctx, x, y + 16, w, 16, 5); ctx.fill();
     const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, '#d8431f'); g.addColorStop(1, '#ff9a3a');
-    ctx.fillStyle = g; R().rr(ctx, x, y + 16, Math.max(0, w * hp), 16, 5); ctx.fill();
-    if (b.hitT > 0) { ctx.fillStyle = `rgba(255,255,255,${b.hitT / 20})`; R().rr(ctx, x, y + 16, Math.max(0, w * hp), 16, 5); ctx.fill(); }
+    ctx.fillStyle = g;
+    if (b.bars) {
+      // one segment per barrier, sized by its hit points: broken ones empty, the current one draining, the rest full
+      const tot = b.bars.reduce((a, v) => a + v, 0);
+      let sx = x;
+      b.bars.forEach((v, i) => {
+        const sw = w * v / tot, f = i < b.phase - 1 ? 0 : i > b.phase - 1 ? 1 : hp;
+        if (f > 0) { ctx.fillStyle = g; R().rr(ctx, sx + 1, y + 16, Math.max(0, (sw - 2) * f), 16, 4); ctx.fill(); }
+        if (i === b.phase - 1 && b.hitT > 0) { ctx.fillStyle = `rgba(255,255,255,${b.hitT / 20})`; R().rr(ctx, sx + 1, y + 16, Math.max(0, (sw - 2) * f), 16, 4); ctx.fill(); }
+        if (i > 0) { ctx.fillStyle = 'rgba(243,232,201,0.8)'; ctx.fillRect(sx - 1, y + 14, 2, 20); }
+        sx += sw;
+      });
+      if (b.trans > 0) { ctx.fillStyle = `rgba(255,240,200,${0.25 + 0.2 * Math.sin(b.trans * 0.4)})`; R().rr(ctx, x, y + 16, w, 16, 5); ctx.fill(); }
+    } else {
+      R().rr(ctx, x, y + 16, Math.max(0, w * hp), 16, 5); ctx.fill();
+      if (b.hitT > 0) { ctx.fillStyle = `rgba(255,255,255,${b.hitT / 20})`; R().rr(ctx, x, y + 16, Math.max(0, w * hp), 16, 5); ctx.fill(); }
+    }
     ctx.strokeStyle = 'rgba(243,232,201,0.8)'; ctx.lineWidth = 2;
-    for (const f of [1 / 3, 2 / 3]) { ctx.beginPath(); ctx.moveTo(x + w * f, y + 14); ctx.lineTo(x + w * f, y + 34); ctx.stroke(); }
+    for (const f of B.marks || []) { ctx.beginPath(); ctx.moveTo(x + w * f, y + 14); ctx.lineTo(x + w * f, y + 34); ctx.stroke(); }
     ctx.strokeStyle = 'rgba(243,232,201,0.5)'; ctx.lineWidth = 1.5; R().rr(ctx, x, y + 16, w, 16, 5); ctx.stroke();
     ctx.restore();
   }
-  const FACE_X = EX.BOSS.face;
 
   function drawBanner(ctx, sim) {
     const bn = ui.banner;
@@ -349,7 +422,7 @@
     const y = HUD + 232 + (1 - Math.min(1, bn.t / 14)) * -16;
     ctx.fillStyle = 'rgba(8,12,24,0.7)'; ctx.fillRect(0, y - 52, W, 108);
     ctx.fillStyle = boss ? '#ff7a3a' : P.coral; ctx.fillRect(0, y - 52, W, 4); ctx.fillRect(0, y + 52, W, 4);
-    R().text(ctx, boss ? 'FINAL ROOM' : `ROOM ${bn.n} OF 5`, W / 2, y - 14, { size: 15, align: 'center', color: 'rgba(243,232,201,0.7)' });
+    R().text(ctx, boss ? 'FINAL ROOM' : `ROOM ${bn.n} OF ${ex.def.rooms.length}`, W / 2, y - 14, { size: 15, align: 'center', color: 'rgba(243,232,201,0.7)' });
     R().text(ctx, ex.room.name.toUpperCase(), W / 2, y + 30, { size: 44, align: 'center', color: P.paper, shadow: boss ? '#a8412e' : P.coralDark, sd: 3 });
     if (bn.how === 'restart') R().text(ctx, `${ex.lives} ${ex.lives === 1 ? 'life' : 'lives'} left`, W / 2, y + 48, { size: 14, align: 'center', color: P.gold });
     ctx.restore();
@@ -387,8 +460,8 @@
     R().text(ctx, `EXPEDITION ${ex.ei + 1}`, mid, cy + 46, { size: 15, align: 'center', color: dimInk });
     R().text(ctx, ex.def.name, mid, cy + 100, { size: 40, align: 'center', color: ink(), shadow: P.coral, sd: 3 });
     R().text(ctx, ex.def.blurb, mid, cy + 134, { size: 15, align: 'center', color: dimInk, weight: 'normal' });
-    chain(ctx, mid - 4 * 34, cy + 176, 5, 0, 0, 68);
-    ex.def.rooms.forEach((r, i) => R().text(ctx, r.name, mid - 4 * 34 + i * 68, cy + 206, { size: 9.5, align: 'center', color: i === 4 ? P.coralDark : dimInk }));
+    const nr = ex.def.rooms.length, g = chainMid(ctx, mid, cy + 176, nr, 0, 0, 68);
+    ex.def.rooms.forEach((r, i) => R().text(ctx, r.name, mid - (nr - 1) * g / 2 + i * g, cy + 206 + (nr > 5 ? (i % 2) * 12 : 0), { size: 9.5, align: 'center', color: i === nr - 1 ? P.coralDark : dimInk }));
     if (ui.form === 'director') R().text(ctx, "DIRECTOR'S CUT", mid, cy + 30, { size: 13, align: 'center', color: P.coralDark });
     R().text(ctx, 'LIVES', mid - 80, cy + 262, { size: 15, align: 'center', color: dimInk });
     api().lifeIcons(mid + 40, cy + 242, EX.LIVES);
@@ -396,20 +469,21 @@
 
   function drawResult(ctx, sim) {
     drawWorlds(ctx, sim); drawHud(ctx, sim); api().dim(0.66);
-    const r = ui.result, w = 600, h = 470, cx = LW / 2 - w / 2 + (1 - api().ease(ui.t / 22)) * 900, cy = 80, mid = cx + w / 2, ex = sim.exp;
+    const r = ui.result, w = 600, h = 470, cx = LW / 2 - w / 2 + (1 - api().ease(ui.t / 22)) * 900, cy = 80, mid = cx + w / 2, ex = sim.exp, nr = ex.def.rooms.length;
     api().card(cx, cy, w, h);
     if (r.won) {
       R().text(ctx, 'EXPEDITION COMPLETE', mid, cy + 74, { size: 42, align: 'center', color: ink(), shadow: P.gold, sd: 3 });
       R().text(ctx, ex.def.name, mid, cy + 106, { size: 18, align: 'center', color: dimInk, weight: 'normal' });
-      chain(ctx, mid - 4 * 34, cy + 146, 5, -1, 5, 68);
-      const rows = [['TIME', fmt(r.time)], ['TANKS LOST', String(r.deaths)], ['LIVES LEFT', String(r.lives)], ['THE PULPER', 'destroyed (' + RY.EX.BOSS.variants[ex.def.variant].name + ')']];
+      chainMid(ctx, mid, cy + 146, nr, -1, nr, 68);
+      const bt = E().bossTitle(ex.def);
+      const rows = [['TIME', fmt(r.time)], ['TANKS LOST', String(r.deaths)], ['LIVES LEFT', String(r.lives)], [bt.name.toUpperCase(), bt.sub ? 'destroyed (' + bt.sub + ')' : 'destroyed']];
       rows.forEach(([k, v], i) => { R().text(ctx, k, mid - 150, cy + 196 + i * 28, { size: 13, color: dimInk }); R().text(ctx, v, mid + 20, cy + 196 + i * 28, { size: 18, color: ink() }); });
       if (r.deaths === 0) { ctx.save(); ctx.translate(mid + 214, cy + 124); ctx.rotate(-0.16); ctx.strokeStyle = P.coral; ctx.lineWidth = 3; R().rr(ctx, -52, -22, 104, 44, 6); ctx.stroke(); R().text(ctx, 'NO LOSSES', 0, 6, { size: 16, align: 'center', color: P.coral }); ctx.restore(); }
     } else {
       R().text(ctx, 'EXPEDITION LOST', mid, cy + 74, { size: 44, align: 'center', color: ink(), shadow: P.coralDark, sd: 3 });
       R().text(ctx, ex.def.name, mid, cy + 106, { size: 18, align: 'center', color: dimInk, weight: 'normal' });
-      chain(ctx, mid - 4 * 34, cy + 146, 5, Math.min(4, r.ri - 1), Math.max(0, r.ri - 1), 68);
-      R().text(ctx, `Furthest room: ${Math.min(5, r.ri)} of 5`, mid, cy + 200, { size: 20, align: 'center', color: ink() });
+      chainMid(ctx, mid, cy + 146, nr, Math.min(nr - 1, r.ri - 1), Math.max(0, r.ri - 1), 68);
+      R().text(ctx, `Furthest room: ${Math.min(nr, r.ri)} of ${nr}`, mid, cy + 200, { size: 20, align: 'center', color: ink() });
       R().text(ctx, `Time ${fmt(r.time)}`, mid, cy + 228, { size: 16, align: 'center', color: dimInk, weight: 'normal' });
     }
     const rs = rects();
@@ -439,7 +513,7 @@
     blur() { if (ui.page === 'play') ui.paused = true; },
     get page() { return ui.page; }, get sim() { return ui.sim; }, get form() { return ui.form; }, get sel() { return ui.sel; }, get result() { return ui.result; },
     setForm(f) { ui.form = f; }, setSel(i) { ui.sel = i; }, start, ui,
-    drawHud, drawBossBar, drawBanner, drawWorlds, drawTimers, fmt, chain, dangerLevel, loops
+    drawHud, drawBossBar, drawBanner, drawWorlds, drawTimers, fmt, chain, chainMid, bossName, dangerLevel, loops
   };
 
   // ---------- menu entry and How to Play ----------
@@ -456,7 +530,7 @@
       ['Lance Gates', '2 s charge (ring + line), 0.8 s beam'], ['Beam-proof', 'only striped steel stops a beam'],
       ['Hazards', 'barrels chain; ice, belts, sliders'],
       ['Pickups', '12 s: triple, shield, speed, ricochet'], ['The Pulper', 'hurt it only through an open vent']
-    ];
+    ].concat(RY.ExpMods.list().filter((m) => m.howto).map((m) => m.howto));
     notes.forEach(([k, v], i) => RY.HowTo.line(c, k, v, x, y + 36 + i * 19));
     const kinds = ['triple', 'shield', 'speed', 'ric'], k0 = x + w - 4 * 40 - 8;
     kinds.forEach((k, i) => RX().drawPickupIcon(c, { x: k0 + i * 40 + 14, y: y + 6, kind: k }));

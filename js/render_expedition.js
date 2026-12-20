@@ -50,21 +50,37 @@
       case 'expSpit': dots(e.x, e.y, 8, '#e9d99a', 3, 14); smokes(e.x, e.y, 3, 8, 6); break;
       case 'expBossCharge': shake(2); break;
       case 'expBossFire': shake(5); break;
-      case 'expBossWake': shake(10); smokes(FACE + 40, 320, 10, 12, 80); break;
+      case 'expBossWake': shake(10); smokes(e.x + 40, e.y, 10, 12, 80); break;
+      case 'expBossHit': dots(e.x, e.y, 10, '#ffb347', 4, 18); chunks(e.x, e.y, 5, 3.5, PAPER); bloom(e.x, e.y, 70, 14); shake(5); break;
+      case 'expBossBreak': shake(14); R().fx.flash = Math.max(R().fx.flash, 0.3); shock(e.x, e.y, 200, '255,220,150', 26); chunks(e.x, e.y, 12, 6, PAPER); { const bv = bossView(sim); if (bv && bv.consume) bv.consume(e, sim); } break;
+      case 'expBossPhase': { const bv = bossView(sim); if (bv && bv.consume) bv.consume(e, sim); } break;
       case 'expDrum': dots(e.x, e.y, 14, '#f3e8c9', 4, 20); bloom(e.x, e.y, 60, 12); break;
       case 'expBossDying': shake(12); R().fx.flash = Math.max(R().fx.flash, 0.4); break;
       case 'expVentBlow': bloom(FACE, e.y, 150, 24); shock(FACE, e.y, 120, '255,170,80', 22); chunks(FACE, e.y, 14, 6, PAPER); embers(FACE, e.y, 14, 4); smokes(FACE, e.y, 8, 12, 18); shake(11); break;
       case 'expTear': for (let i = 0; i < 4; i++) { const y = 120 + i * 120 + e.n * 20; chunks(FACE + 60, y, 9, 6, PAPER); bloom(FACE + 60, y, 80, 16); } shake(13); break;
       case 'expCollapse': bloom(FACE + 100, 320, 260, 36); shock(FACE + 100, 320, 300, '255,200,120', 36); smokes(FACE + 100, 320, 24, 16, 120); chunks(FACE + 100, 320, 40, 7, PAPER); shake(18); R().fx.flash = Math.max(R().fx.flash, 0.5); break;
-      case 'expComplete': for (let i = 0; i < 6; i++) embers(FACE + rnd(40, 180), rnd(120, 520), 6, 3); break;
-      default: break;
+      case 'expComplete': if (pulper(sim)) for (let i = 0; i < 6; i++) embers(FACE + rnd(40, 180), rnd(120, 520), 6, 3); break;
+      default: M().consume(e, sim); break;
     }
+  }
+
+  // ---------- expedition mods: each mod's render half (RY.ExpMods.render(id, {...})) ----------
+  const M = () => RY.ExpMods;
+  const pulper = (sim) => { const b = sim.exp && sim.exp.boss; return !!b && (b.mod || 'pulper') === 'pulper'; };
+  // the mod boss's render half, or null for the Pulper (drawn here)
+  const bossView = (sim) => { const b = sim.exp.boss; return b && !pulper(sim) ? M().view(b.mod) || {} : null; };
+  function eachView(sim, fn) {
+    const ex = sim.exp;
+    for (const m of ex.mods || []) { const r = M().view(m.id); if (r) fn(r, ex[m.key], m); }
   }
 
   // ---------- per-tick effects ----------
   function update(sim) {
     const ex = sim.exp;
     if (!ex) return;
+    eachView(sim, (r, st) => r.update && r.update(sim, st));
+    const bv = bossView(sim);
+    if (bv) { if (bv.bossUpdate) bv.bossUpdate(sim, ex.boss); }
     const t = ex.clock;
     for (const g of ex.gates.concat(ex.carry)) {
       const st = HZ().gateState(g, t);
@@ -77,7 +93,7 @@
     for (const b of ex.barrels) if (b.alive && b.fuse > 0) dots(b.x, b.y - 10, 1, '#ffd36a', 2, 8);
     for (const sl of ex.sl) if (Math.abs(sl.vel) > 0.6 && t % 8 === 0) dots((sl.cx + 0.5) * CELL + (sl.ax === 'x' ? sl.pos : 0), (sl.cy + 0.5) * CELL + (sl.ax === 'y' ? sl.pos : 0) + 18, 1, '#f3e8c9', 1.2, 10);
     const b = ex.boss;
-    if (!b) return;
+    if (!b || bv) return;
     if (b.state === 'dying') {
       if (b.dieT % 4 === 0) smokes(FACE + rnd(-10, 160), rnd(100, 560), 1, 12, 8);
       if (b.dieT % 9 === 0) { const x = FACE + rnd(0, 150), y = rnd(80, 580); bloom(x, y, 60, 14); embers(x, y, 3, 3); }
@@ -140,6 +156,7 @@
       }
     }
     drawStrips(ctx, sim);
+    eachView(sim, (r, st) => r.drawFloor && r.drawFloor(ctx, sim, st));
   }
 
   // the next room, seen through each opening: four slices of its first cells, getting darker outward
@@ -813,15 +830,28 @@
       }
     }
     drawSliders(ctx, sim);
-    drawBoss(ctx, sim);
+    eachView(sim, (r, st) => r.drawWalls && r.drawWalls(ctx, sim, st));
+    const bv = bossView(sim);
+    if (bv) { if (bv.drawBoss) bv.drawBoss(ctx, sim, ex.boss); } else drawBoss(ctx, sim);
     for (const g of ex.gates.concat(ex.carry)) drawEmitter(ctx, g, ex.clock);
     for (const b of ex.barrels) if (b.alive) drawBarrel(ctx, b);
     for (const k of ex.pickups) if (!k.taken) drawPickup(ctx, k);
   }
   function drawAbove(ctx, sim) {
     drawGateBeams(ctx, sim);
-    drawBossAbove(ctx, sim);
+    const bv = bossView(sim);
+    if (bv) { if (bv.drawBossAbove) bv.drawBossAbove(ctx, sim, sim.exp.boss); } else drawBossAbove(ctx, sim);
+    eachView(sim, (r, st) => r.drawAbove && r.drawAbove(ctx, sim, st));
   }
+  // last world pass, over tanks, shells and particles: darkness, fog (sim.player is the local viewer, also on a co-op guest)
+  function drawMask(ctx, sim) { eachView(sim, (r, st) => r.drawMask && r.drawMask(ctx, sim, st)); }
+  // screen layer over the HUD strip, under banners
+  function drawHud(ctx, sim) {
+    eachView(sim, (r, st) => r.drawHud && r.drawHud(ctx, sim, st));
+    const bv = bossView(sim);
+    if (bv && bv.drawBossHud) bv.drawBossHud(ctx, sim, sim.exp.boss);
+  }
+  function reset() { for (const m of M().list()) { const r = M().view(m.id); if (r && r.reset) r.reset(); } }
 
   // timers for the HUD
   function timers(p) {
@@ -831,5 +861,5 @@
     return out;
   }
 
-  RY.RenderExp = { consume, update, drawFloor, drawWalls, drawAbove, timers, drawPickupIcon: drawPickup, PU, PU_NAME };
+  RY.RenderExp = { consume, update, drawFloor, drawWalls, drawAbove, drawMask, drawHud, reset, timers, drawPickupIcon: drawPickup, PU, PU_NAME, fx: { dots, smokes, bloom, shock, embers, chunks, flash, scorch, shake } };
 })();

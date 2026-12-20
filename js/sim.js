@@ -23,9 +23,9 @@
   // shells are stopped by walls and breakables only
   function solidPx(sim, x, y) {
     const t = tileAt(sim, Math.floor(x / CELL), Math.floor(y / CELL));
-    return t === TT.WALL || t === TT.BREAK || (sim.exp && sim.exp.sl.length > 0 && RY.Expedition.slideSolid(sim, x, y));
+    return t === TT.WALL || t === TT.BREAK || (sim.exp && sim.exp.solidOn && RY.Expedition.solidAt(sim, x, y));
   }
-  function blockCell(sim, cx, cy) { return tileAt(sim, cx, cy) !== TT.FLOOR; }
+  function blockCell(sim, cx, cy) { return tileAt(sim, cx, cy) !== TT.FLOOR || (sim.exp && (sim.exp.hk.block.length > 0 || sim.exp.bossHas > 0) && RY.Expedition.blockAt(sim, cx, cy)); }
   function solidCell(sim, cx, cy) { const v = tileAt(sim, cx, cy); return v === TT.WALL || v === TT.BREAK; }
 
   const busy = (p) => (p.xfT > 0 && p.xfT < DC.XF_DUR) || RY.Forms.busy(p);
@@ -138,12 +138,12 @@
         }
       }
     }
-    if (sim.exp) { RY.Expedition.clamp(sim, t); return; }
+    if (sim.exp) { if (sim.exp.hk.collide.length || sim.exp.bossHas) RY.Expedition.collide(sim, t); RY.Expedition.clamp(sim, t); return; }
     t.x = clamp(t.x, t.r, WPX - t.r); t.y = clamp(t.y, t.r, HPX - t.r);
   }
 
   function drive(sim, t, dx, dy, scale) {
-    const sp = t.def.speed * (scale == null ? 1 : scale) * (t.pu ? RY.Expedition.speedK(t) : 1);
+    const sp = t.def.speed * (scale == null ? 1 : scale) * (t.pu ? RY.Expedition.speedK(t) : 1) * (sim.exp && sim.exp.hk.speed.length ? RY.Expedition.slow(sim, t) : 1);
     if (t.def.speed === 0) return;
     const tr = sim.exp ? RY.Expedition.traction(sim, t) : 0.3;
     t.vx += (dx * sp - t.vx) * tr; t.vy += (dy * sp - t.vy) * tr;
@@ -272,6 +272,7 @@
     if (sim.sv && t.team === 'e') RY.Survival.onKill(sim, t);
     if (t.def.splits) spawnMites(sim, t);
     if (t.e2) RY.Enemies2.onDeath(sim, t);
+    if (sim.exp && sim.exp.hk.killed.length) RY.Expedition.onKill(sim, t);
   }
 
   function explode(sim, x, y, radius, o) {
@@ -529,8 +530,10 @@
   function startGrapple(sim, p, inp) {
     const G = DC.GRAPPLE, ang = Math.atan2(inp.ay - p.y, inp.ax - p.x), ux = Math.cos(ang), uy = Math.sin(ang);
     let len = G.range, hit = null, tank = null;
+    const pts = sim.exp ? RY.Expedition.bossPoints(sim) : [];
     for (let d = 4; d <= G.range; d += 4) {
       const x = p.x + ux * d, y = p.y + uy * d;
+      if (pts.length && pts.some((pt) => RY.ExpMods.ptDist(pt, x, y) < 4)) { len = d; hit = 'boss'; break; }
       if (solidPx(sim, x, y)) { len = d; hit = 'wall'; break; }
       for (const t of sim.tanks) if (t.alive && t.team === 'e' && Math.hypot(t.x - x, t.y - y) < t.r) { tank = t; break; }
       if (tank) { len = d; hit = 'tank'; break; }
@@ -547,7 +550,10 @@
       g.len = Math.min(g.hitLen, g.len + G.out);
       g.x = g.sx + Math.cos(g.ang) * g.len; g.y = g.sy + Math.sin(g.ang) * g.len;
       if (g.len < g.hitLen) return;
-      if (g.hit) { g.state = 'reel'; sim.events.push({ type: 'grappleAttach', x: g.x, y: g.y, kind: g.hit }); }
+      if (g.hit) {
+        g.state = 'reel'; sim.events.push({ type: 'grappleAttach', x: g.x, y: g.y, kind: g.hit === 'boss' ? 'wall' : g.hit });
+        if (g.hit === 'boss') { RY.Expedition.strikeAt(sim, g.x, g.y, 8, 'power'); RY.Expedition.bossAffect(sim, 'grapple', { x: g.x, y: g.y }); }
+      }
       else { g.state = 'retract'; sim.events.push({ type: 'grappleMiss', x: g.x, y: g.y }); }
     } else if (g.state === 'retract') {
       const dx = p.x - g.x, dy = p.y - g.y, d = Math.hypot(dx, dy);

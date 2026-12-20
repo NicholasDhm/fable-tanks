@@ -122,11 +122,11 @@ Rules: the host is Player 1 (coral tank), the guest Player 2 (sky blue). Same co
 
 **Co-op Survival.** Both players fight the waves of the chosen arena. Waves are 40% bigger (`RY.COOP.SV_SCALE` in `config.js`, one number, applied to the wave budget and the concurrent-enemy cap). Scraps and combo are per player and credited to whoever got the kill; the team score (wave bonuses included) is the sum. Between waves each player picks one upgrade from their own offer of three; the next wave starts when both have picked, or after a 25 s countdown (`RY.COOP.CARD_T`) shown to both, and a player who did not pick gets nothing that wave. A player who is down returns at the start of the next wave; the run ends when both are down in the same wave. Results go to a separate co-op top 5 per arena (`ry_svco_<arena>`, entries `{score, wave, date, p: [P1 score, P2 score]}`), written by each side to its own browser; the solo boards are untouched.
 
-How it connects: the browsers talk directly (WebRTC data channels, STUN `stun.l.google.com:19302`, no relay server). To find each other with only the short code, both briefly use the free public PeerJS signalling server (`0.peerjs.com`); only the room code and WebRTC connection data are sent, and the signalling socket is closed once the direct connection is open. Some strict networks (corporate, some campus or mobile carriers, symmetric NAT) block direct connections; if "Connection failed" appears, try another network, such as a phone hotspot. The host runs the game; the guest sends its controls and draws the host's state about 100 ms behind, with its own tank predicted locally. State snapshots (30 Hz) use the unreliable channel; events, room changes, the shop and phase changes use the reliable one. Every mission, room and run carries an epoch, and snapshots from an earlier one are dropped. The protocol is version 3: a host and guest on different versions refuse each other with a message asking both to reload.
+How it connects: the browsers talk directly (WebRTC data channels, STUN `stun.l.google.com:19302`, no relay server). To find each other with only the short code, both briefly use the free public PeerJS signalling server (`0.peerjs.com`); only the room code and WebRTC connection data are sent, and the signalling socket is closed once the direct connection is open. Some strict networks (corporate, some campus or mobile carriers, symmetric NAT) block direct connections; if "Connection failed" appears, try another network, such as a phone hotspot. The host runs the game; the guest sends its controls and draws the host's state about 100 ms behind, with its own tank predicted locally. State snapshots (30 Hz) use the unreliable channel; events, room changes, the shop and phase changes use the reliable one. Every mission, room and run carries an epoch, and snapshots from an earlier one are dropped. The protocol is version 4: a host and guest on different versions refuse each other with a message asking both to reload.
 
 ## Expeditions
 
-Single player, three expeditions of five rooms (26x16 each). Pick an expedition and Tank or Director's Cut on the select screen (Left/Right, Up/Down, Enter). Three lives per expedition: dying restarts the current room (enemies reset) with one life fewer, no lives ends the expedition. The best room and a cleared flag (with the best time) are stored per expedition in `ry_expeditions`.
+Single player, three expeditions of five rooms (26x16 each). Pick an expedition and Tank or Director's Cut on the select screen (Left/Right, Up/Down, Enter; three cards per page, `<` `>` or Left/Right past the last card turn the page). Three lives per expedition: dying restarts the current room (enemies reset) with one life fewer, no lives ends the expedition. The best room and a cleared flag (with the best time) are stored per expedition in `ry_expeditions`.
 
 - **Rooms continue**: borders have 2-3 cell openings and a dim strip of the next room shows through. Driving through slides the view (about 0.5 s) and you arrive just inside the matching opening; shells leave the room, enemies never do, and the way back shuts. **Sealed** rooms keep a folded-paper shutter closed until every hostile is dead. Turrets in the next room can shoot through an opening; a muzzle glint is the only warning, and the same turrets are there when you arrive.
 - **Lance Gates**: a 300-tick cycle (2 s charge with an iris, motes, a warning line and a countdown ring, then a 0.8 s beam across the whole room, 1-2 cells thick, row or column emitters, each with its own phase). The beam destroys tanks (powered forms pay their normal damage cost), shells, mines, breakable walls and barrels. Only striped beam-proof blocks stop it. Beams can arrive from the next room through an opening. High-skill enemies leave a line that is about to fire; low-skill ones get caught.
@@ -134,7 +134,7 @@ Single player, three expeditions of five rooms (26x16 each). Pick an expedition 
 - **The Pulper** (room 5 of each expedition): a machine built into the far wall. Only an open vent takes damage (a shell 1, a mine or powered hit 2, at most 2 per opening). Phase 1: vents open one at a time, mortar salvos with markers, a sweeping beam, Mite spits. At 2/3 HP: twin beams in alternation around a moving safe lane, drum suction that curves shells and drags tanks, conveyors switch on. At 1/3 HP: shrapnel rings with gaps, a faster vent cycle, dropped barrels. Touching the drum destroys a tank. Each expedition has more HP and one extra attack: Mk I (14 HP) fires five-shell salvos, Mk II (18) adds a column beam from the roof, Mk III (22) has a faster, stronger drum. The boss plays a darker arrangement of the music.
 - **Expeditions**: Staple Row Freight (Loading Dock, Three Gates, Barrel Hall, The Long Sweep, The Pulper), Glue Canyon Detour (Slick Entry, Belt Line, Crusher Run, Glue Stairs, The Pulper) and Compass Spire (Glass Floor, Staggered Lines, Mill Floor, Gauntlet of Light, The Pulper).
 
-Pause with P / Esc, Q quits to the menu. Code: `rooms.js` (data), `hazards.js` (gates, barrels, floors, sliders, pickups, the Pulper), `expedition.js` (rooms, transitions, lives, unseen shooters), `render_expedition.js`, `audio_expedition.js`, `expedition_ui.js`; `sim.js` / `ai.js` only call into them when `sim.exp` is set.
+Pause with P / Esc, Q quits to the menu. Code: `exp_mods.js` (the mod and boss registry), `rooms.js` (data), `hazards.js` (gates, barrels, floors, sliders and the Pulper as mods, pickups), `expedition.js` (rooms, transitions, lives, unseen shooters), `render_expedition.js`, `audio_expedition.js`, `expedition_ui.js`; `sim.js` / `ai.js` only call into them when `sim.exp` is set.
 
 ## Enemies
 
@@ -194,6 +194,7 @@ node test/boot_dragon.mjs  # stubbed boot flow: Director's Cut, J, every Dragon 
 node test/forms.mjs   # the form registry with a runtime fixture form (test/fixture_form.js): transforms for every pair, lockouts, input, routing, audio dispatch, HUD layout, mode gating
 node test/expedition.mjs  # Expeditions rules: all 15 rooms validated with the tightest gate window per room, transitions, unseen shooters, gates, hazards, AI, every Pulper phase and variation, scripted full runs and 60 s per-room stress
 node test/boot_expedition.mjs  # stubbed boot flow: Expeditions menu, room 1 to 2, death and retry, the Pulper, completion card, Director's Cut start
+node test/exp_mods.mjs  # the expedition and mod registries with the reference expedition in test/fixtures: parse errors, state, every hook, a three-barrier boss against every form, select paging, a co-op round trip
 node test/enemies2.mjs  # new enemy types and tank levels: every behaviour, 50 mission validation, clearing 25-50, Survival plans, loopback co-op on new missions
 node test/boot_enemies2.mjs  # stubbed boot flow: Mission Select with 50 missions, starting 25 and 50, clear, victory, How to Play pages
 node test/showcase.mjs  # every unit has an entry and a demo (also for a fixture type and form), 3 loops per scenario at every level with its defining behaviour asserted, identical loops
@@ -224,3 +225,109 @@ A Director's Cut form is one `RY.Forms.register(def)` call in `js/form_<id>.js`,
 - `audio`: `music { step(dest, chord, i, t), tail, tc }` (a layer mixed in while the form is active), `sfx(name, o)` (names that start with the id are routed here), `loops(sim, p, on)` (called every frame while active, once with `on = false` afterwards), `persist(sim, p)`, `hitStop { eventType: ticks }`.
 - `hud.slots(p)` returns the ability slots (`key, name, icon, on, cd 0..1, active?, cost?`); the selector draws the tabs and the slot row for any number of forms. `howto { title, lines: [[key, text]] }` becomes a How to Play section (an empty key makes a note line).
 - Everything is optional apart from `id` and `key`. Forms only exist in Director's Cut (also inside Expeditions started in it); Campaign, Survival and co-op never call them.
+
+## Adding an expedition
+
+An expedition is new files only: its data and rules in `js/exp_<id>.js`, its drawing in `js/exp_<id>_render.js`, its sound in `js/exp_<id>_audio.js`, a rules test `test/exp_<id>.mjs` and a stubbed boot test `test/boot_exp_<id>.mjs`. Add the three script tags to `index.html` in that order, after `showcase_ui.js` and before `main.js`, and add the file to the loader lists of tests that load scripts by name. Nothing in `sim.js`, `expedition.js`, the forms, the UI or co-op needs editing. The worked example is the test-only reference expedition in `test/fixtures/exp_ref.js`, `exp_ref_render.js` and `exp_ref_audio.js` (pop-up walls, a fan, tar, a darkness mask and a three-barrier boss), driven through every hook by `test/exp_mods.mjs`.
+
+### The expedition
+
+`RY.Rooms.add(def)` registers it; `RY.Rooms.EXPEDITIONS` stays sorted by `order` (built-ins 10, 20, 30; use 40 and up), then id. Progress (`ry_expeditions`), the menu badge, the select screen (three cards per page, `<` `>` and Left/Right across pages, a `k / N` indicator) and the co-op picker work for any count.
+
+- `id` (lowercase letters and digits), `name`, `blurb` (one card line), `order`, `palette { floor floor2 line wall wallTop wallSide brk brkTop brkSide }`, `variant` (the Pulper's Mk when the boss is `true`), `mods: ['<id>']` (the mods it runs, besides the `always` ones), `tags` (extra card tags), `rooms`.
+- Rules checked by `add`: unique id, numeric order, the last room is a boss room, room 1 has a `P`, every other room has an `exit`. Row errors are reported by `RY.Expedition.parseRoom(def, i).errors` (test them: they should be empty).
+- Any number of rooms (the HUD, cards, banners and end cards size their chains to it); a boss room last.
+
+A room: `{ name, rows, exit, sealed, arrive, gates, sliders, boss, <mod field> }`.
+
+- The grid is 26 x 16 cells of 40 px, border included. `rows` holds the 14 interior rows of 24 characters each (spaces are ignored; three groups of 8 read best); `build()` adds the border.
+- `exit: { side: 'L'|'R'|'T'|'B', at, n }` opens `n` border cells starting at grid row/column `at` (border counted). The next room's entrance is the opposite side at the same cells; it shuts behind the player. `sealed: true` keeps the exit shut until every hostile is dead. `arrive: k` places the player at cell `k` along the entrance instead of the opening's middle.
+- Taken characters: `.` floor, `#` wall, `=` beam-proof wall, `b` breakable, `o` pit, `i` ice, `> < v ^` conveyors, `x` barrel, `1 2 3 4` pickups (triple, shield, speed, ricochet), `P` player start (room 1), `s` an unseen sentry (shoots through the opening from the next room), and every enemy letter: `S` sentry, `D` drifter, `T` twin, `K` sapper, `L` lobber, `M` mirror, `B` bulwark, `C` charger, `X` splitter, `W` warden, `E` echo, `F` phantom, `R` rocketeer, `G` rattler, `J` janus, `H` hound, `Z` skater, `I` mirage, `V` tosser, `Q` quartermaster. Anything else must be claimed by a mod's `symbols`.
+- `gates: [{ w: 'L'|'R'|'T'|'B', at, th, ph }]` Lance Gates (emitter wall, first row/column, thickness, phase in a 300-tick cycle); `sliders: [{ cx, cy, ax: 'x'|'y', len, per, ph }]` sliding walls.
+- `boss: true` is the Pulper; `boss: { mod: '<id>', ...config }` is a mod's boss (the config reaches `boss.parse/init/phases`).
+- Difficulty is expressed through the rows (which enemies and how many, cover, sealed rooms), the gates (count, thickness, phase spacing), hazard density and the boss config (barrier hit points, transition length, attack rates). Enemies spawn at level 1 with a short grace.
+
+### The mod
+
+`RY.ExpMods.register(mod)` in `js/exp_<id>.js`. The mod's state lives in `sim.exp[mod.key]` (per room, `key` defaults to the id) and `sim.exp.run[id]` (per run). Hooks are compiled per expedition, so an expedition that does not list a mod pays nothing for it. Every hook is optional and gets `(sim, st, ...)` where `st` is the room state.
+
+| field / hook | when | returns |
+|---|---|---|
+| `id`, `label` (card tag), `howto: [key, text]` (How to Play line), `always` (runs in every expedition; its tag shows when a room fills its field, or when `uses(def)` says so), `key`, `field` (room field, default the id) | | |
+| `symbols: { ch: 'floor'\|'wall'\|'break'\|'pit' }` | row parsing; the tile under the symbol | |
+| `parse(room, cells, err, pr)` | once per room (cached); `cells = [{ cx, cy, ch }]` in grid coordinates; `err(msg)` reports `<id>: msg` | the room config |
+| `room(sim, cfg, how)` | every room load: `how` is `'start'`, `'enter'` or `'restart'` | the room state |
+| `run(sim)` | run start; kept across rooms, restored to its room-entry value on a restart (keep it JSON) | the run state |
+| `idle(sim, st)` | room load and every tick | true when nothing of the mod is solid now (skips `solid` checks) |
+| `pre(sim, st)` | every tick, after the clock, before anything moves (not during a room slide) | |
+| `onShell(sim, st, s)` | every live shell, in `pre`: forces on shells (change `s.vx`, `s.vy`) | |
+| `post(sim, st)` | after tanks, shells, gates and pickups moved | |
+| `onTank(sim, st, t, cx, cy)` | every grounded tank (not hovering, flying, burrowed, submerged or mid-jump), in `post`: floor effects and forces (`RY.ExpMods.push(sim, t, dx, dy)`) | |
+| `shellStep(sim, st, s)` | every shell sub-step, after barrels and the boss | true if it took the shell |
+| `solid(sim, st, x, y)` | pixel solidity: shells, beams, rays, line of fire | bool |
+| `block(sim, st, cx, cy)` | cell blocks tanks and AI paths | bool |
+| `overlap(sim, st, x, y, r)` | co-op placement of the second tank | bool |
+| `collide(sim, st, t)` | after a tank was pushed out of walls | |
+| `eject(sim, st, body)` | a body landed, surfaced or appeared: push it out | |
+| `under(sim, st, cx, cy)` | cells the burrowed Wyrm and submerged Reefjaw can neither pass nor break | bool |
+| `speed(sim, st, t)` | drive speed multiplier (all multiply) | number |
+| `traction(sim, st, t)` | grip; first non-null wins, default 0.3, ice 0.045 | number or null |
+| `blast(sim, st, x, y, radius, o)` | every explosion and ability blast (`o.walls` for wall-breaking ones) | |
+| `killed(sim, st, t)` | any tank destroyed | |
+| `beamStop(sim, st, x0, y0, x1, y1)` | Lumen and Reefjaw beams | fraction 0..1 where the beam stops, or null |
+| `reach(sim, st, x, y, r, layer, ahead)` | what hurts a flying (`'air'`, the Dragon) or submerged (`'under'`, the Reefjaw) body, `ahead` ticks from now | a shot key (one hit per key) or null |
+| `penalty(sim, st, pen)` | AI path costs: add to `pen[cy * 26 + cx]` | |
+| `danger(sim, st, x, y, rad, soon)` | hurts now or within `soon` ticks (skilled enemies leave, the escape search avoids it) | bool |
+| `aiAdjust(sim, st, t, cmd)` | last word on an enemy's command (`mx my speed fire aim`) | |
+| `pack(sim, st)` | co-op host, every snapshot (30 Hz): keep it a short array of rounded numbers | array |
+| `unpack(sim, st, a, b, k, span, n)` | co-op guest mirror: snapshots `a`, `b`, `k` 0..1 between them, `n` the nearer one | |
+| `apply(sim, st, e)` | co-op guest: each host event with the mod's prefix (grid changes, one-off state) | |
+
+Helpers on `RY.ExpMods`: `grounded(t)`, `push(sim, t, dx, dy)`, `hurt(sim, t, { cause, shot, dmg })` (players lose one hit, once per `shot` key; enemies are destroyed or lose `dmg`), `bossTank(sim, b, type, x, y)`, `segDist`, `ptDist(pt, x, y)`.
+
+Events are `sim.events.push({ type, ... })` with a type starting with `exp` + the capitalised id (`expRef...` for `ref`); registration refuses a prefix that collides with a built-in or another mod. They reach the mod's `consume` and `sfx` and travel to the co-op guest.
+
+**Render half** (`RY.ExpMods.render(id, {...})`): `consume(e, sim)`, `update(sim, st)` every frame, `drawFloor(ctx, sim, st)` over the floor, `drawWalls` with the walls, `drawAbove` over tanks, `drawMask` last in the world (darkness, fog), `drawHud(ctx, sim, st)` in screen space over the HUD strip and under banners (a HUD element), `reset()`; for its boss `drawBoss(ctx, sim, b)`, `drawBossAbove`, `drawBossHud`, `bossUpdate(sim, b)`. World layers draw in world pixels; `RY.RenderExp.fx` has `dots smokes bloom shock embers chunks flash scorch shake`.
+
+**Audio half** (`RY.ExpMods.audio(id, {...})`): `sfx(name, o)` for its events, `loops(sim, st, on)` every frame (and once with `(null, null, false)` when the expedition leaves the screen), `music.step(dest, chord, i, bar, t, mode)` a layer on its own gain under the music; for its boss `bossLoops(sim, b, on)`, `bossStep(dest, chord, i, bar, t)` (replaces the Pulper's arrangement while the boss fights) and `sfx` also receives `expBossBreak` / `expBossPhase`. Use `RY.Audio.kit` (`tone noise mtof throttle now sfxBus`).
+
+### The boss
+
+A mod's `boss: {...}` object. The framework creates it on room load (`init`), sets `b.mod`, keeps it `'dormant'` for `wake` ticks (default 40), then sets `'wake'` and emits `expBossWake` at `at`; the boss's `step` moves it to `'fight'` and finally to `'dead'` (via `die`), which wins the run. Every damage source (shells, mines, barrels, the five forms' attacks) reaches it through `RY.Expedition.strike`, so there is no form-specific boss code.
+
+- Shown as: `title(cfg)` → `{ name, sub }` (cards, end cards, co-op), `label(b)` (bar text, default the name), `bar: { x0, x1 }` (span of the boss bar), `marks` (ticks on a single bar). The bar appears from `'wake'` (fading in over `b.wakeT` 0..40 if set) and shows `b.hp / b.max`.
+- `phases` (array or `(cfg) => array`) of barriers `{ hp, trans }`. The framework sets `b.bars`, `b.phase` (from 1), `b.hp`, `b.max`. Damage only lowers the current barrier, without carrying over. When it reaches 0 and it is not the last: `b.trans = trans` ticks (default `EX.BOSS_TRANS` 90) during which every strike is ignored and weak points are hidden, `expBossBreak { phase, n, x, y }` is emitted and `phaseEnd(sim, b, phase)` runs (react, return to a reset point, reshape the arena, call in tanks: `RY.Sim.addTank`). When the beat ends: `b.phase++`, a full `b.hp`, `expBossPhase { phase, n }`, `phaseStart(sim, b, phase)`. The last barrier calls `die`. The HUD draws one segment per barrier. `step` keeps running during the beat (`b.trans > 0`) so it can animate.
+- Weak points: `points(sim, b)` → `[{ id, x, y, r, open }]`, or capsules `{ x0, y0, x1, y1, r }`, or `{ rect: { x0, y0, x1, y1 } }`; computed every call, so they move with the body. Only `open` ones take damage. `damage(kind, n)` → hit points for `'shell' 'blast' 'beam' 'cone' 'power' 'stun' 'tank'` (default 1, stun 0). `hurt(sim, b, pt, dmg, kind)` (default `RY.Expedition.hurtBoss`, which keeps the barrier rules), `rate` ticks between hits of continuous attacks (default 20), `shellHit(sim, b, s, x, y, wall)` for shells on its body (true to take the shell).
+- Kinds of body: (a) a fixed installation: wall cells in the rows plus `body(sim, b, cx, cy)` for burrowed or submerged forms; (b) a moving body with `b.x`, `b.y`: `solid(sim, b, x, y)`, `block(sim, b, cx, cy)`, `collide(sim, b, t)` (push tanks out) and contact damage in `step` (`RY.ExpMods.hurt`), or a sim tank via `RY.ExpMods.bossTank(sim, b, type, x, y)`: every hit on that tank from any source becomes `damage('tank', lost)`, the tank never dies and leaves with the boss (put the type in `RY.TANKS`; drive it with the AI or freeze it and move it in `step`); (c) away from the surface (dive, burrow, flight): set `b.away = true` and it cannot be hit or targeted. Event positions use `b.x`, `b.y` when set.
+- The player's seekers: Starfall darts home on `targets(sim, b)` (default the open weak points; a dart follows a moving one by `id`). The Wyrm Sinkhole strikes points in reach (`'power'`, continuous) and calls `affect(sim, b, 'pull', { x, y, r })` every tick; the Reefjaw Bellow strikes `'stun'` and calls `affect(sim, b, 'stun', { x, y, r })` once; the Colossus grapple anchors on an open weak point, strikes `'power'` and calls `affect(sim, b, 'grapple', { x, y })`. By default `affect` does nothing. A boss tank gets what any hostile tank gets: darts, the pull (a swallow is a 99 hit: cap it in `damage`), the bellow stun, the grapple reel and Time Fold. Time Fold sets `sim.foldK` below 1; a mod boss scales its own `step` by it if it should slow. Enemy homing shells (the Hound) seek players only.
+- Also: `wake`, `at: { x, y }`, `parse(cfg, err)`, `reach(sim, b, x, y, r, layer, ahead)` (shots that hit flying or submerged forms), `penalty`, `danger`, `loops(sim, b)` → `{ charge, beam, suck }` for the built-in loops, `pack(b)` / `unpack(b, a)` for co-op (the framework adds phase and transition itself), `apply(sim, b, e)` on the guest for `expBoss*` and the mod's own events.
+- A boss whose rules live in another module (such as a standalone Boss Fight monster) needs only a thin adapter in `js/exp_<id>.js`: `init` builds that module's state for the room, `step` calls its tick and copies hit points and position onto `b` (`b.x`, `b.y`, `b.away`, `b.state`), `points` or `bossTank` map its targets, `phases` / `phaseEnd` / `phaseStart` map its stages (or one barrier if it keeps its own), `pack` / `unpack` wrap its snapshot functions, and the render and audio halves call its drawing and sound from `drawBoss` / `bossStep`. Its own module stays loaded before `exp_<id>.js`.
+
+### Co-op and AI
+
+Co-op works without extra code when the mod `pack`s what the guest must draw, `unpack`s it, and changes the grid only through an event the guest `apply`s. The host runs every hook; the guest mirror only unpacks and draws. The protocol version is 4. Enemies use `penalty`, `danger` and `aiAdjust`; pathing is on the grid only (an expedition cannot add path edges, such as between portals).
+
+### Checklist
+
+1. `js/exp_<id>.js`: `RY.ExpMods.register` (symbols, room field, hooks, boss) and `RY.Rooms.add` with a unique `order`.
+2. `js/exp_<id>_render.js` and `js/exp_<id>_audio.js`.
+3. Three script tags before `main.js`; the files in the name-based test loaders that need them.
+4. `parseRoom(def, i).errors` empty for every room; a route from each entrance to its exit; pickups and the player start on floor.
+5. `test/exp_<id>.mjs`: the rules, every hook it uses, restart and room-change state, each form against its boss, the win, a co-op round trip (copy `test/exp_mods.mjs`).
+6. `test/boot_exp_<id>.mjs`: menu, select page, room 1 to 2, a death, the boss, the end card (copy `test/boot_expedition.mjs`).
+7. Screenshots with the harness; no red error line.
+8. A boss tank type added to `RY.TANKS` shows in the Tank Showcase, whose test wants an entry for it.
+
+### Screenshot harness
+
+`/tmp/ry-wt/harness-exp.html` (generated from `index.html` by `/tmp/ry-wt/tools/gen-harness-exp.mjs`; `main.js` is loaded last with `document.write`). Hash parameters: `scene=select|exp|lobby|howto`; `page=k` (select page), `key=ArrowRight&keyAt=n` (press a key n frames before the shot); `dummies=N` (N copies of expedition 1, for paging); `ref=1` (load the reference expedition); `e=i&r=j` (expedition and room index); `form=tank|colossus|lumen|wyrm|behemoth|dragon`; `freeze=1|0` (enemies); `px=&py=` (player); `ticks=N` (frames after setup); `boss=open` (boss room, fighting, weak point open); `js=<code>` run with `(sim, p, RY)`; `sel=i` (co-op lobby pick). Chrome: `chrome-headless-shell --headless --no-sandbox --hide-scrollbars --window-size=1040,688 --virtual-time-budget=20000 --screenshot=<png> "file:///tmp/ry-wt/harness-exp.html#scene=exp&e=0&r=1"`.
+
+### The seven planned mechanics on these hooks
+
+- Darkness and lanterns: `drawMask` for the dark, a room field for lantern cells, run state for a carried lantern, `s` sentries for shots from the dark; enemy sight ignores darkness, so `aiAdjust` must hold their fire.
+- Magnets: `onShell` bends shells, `onTank` pulls tanks with `push`, `danger`/`penalty` near the poles, `pack` the polarity.
+- Wind: `onShell` and `onTank` forces (the fan in the reference mod), `speed` against the wind, `drawAbove` streaks, a `music` layer.
+- Clock hands and turntables: a moving wall is `solid` + `block` + `overlap` + `collide`/`eject` + `under` + `beamStop` + `danger` (as the pop-up walls); a turntable is `onTank` moving tanks along the circle and turning `t.hull`; `pack` the angle.
+- Portals: `onShell` and `onTank` move bodies (then `RY.Sim.resolveWalls`), `apply` nothing (positions sync); AI cannot path through them (only `aiAdjust`).
+- Pop-up walls: the reference mod.
+- Crumbling floor and saws: `onTank` counts time on a cell and turns it into a pit through an event the guest `apply`s; saws move in `pre`, hurt in `post` with `hurt`, `reach` for flying forms if they should, `danger`/`penalty`, `pack` their positions.

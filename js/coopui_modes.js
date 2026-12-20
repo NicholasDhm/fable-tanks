@@ -157,8 +157,8 @@
     T(ctx, `CO-OP EXPEDITION ${ex.ei + 1}`, mid, cy + 46, { size: 15, align: 'center', color: dim });
     T(ctx, ex.def.name, mid, cy + 100, { size: 40, align: 'center', color: P.ink, shadow: P.coral, sd: 3 });
     T(ctx, ex.def.blurb, mid, cy + 134, { size: 15, align: 'center', color: dim, weight: 'normal' });
-    EU().chain(ctx, mid - 4 * 34, cy + 176, 5, 0, 0, 68);
-    ex.def.rooms.forEach((r, i) => T(ctx, r.name, mid - 4 * 34 + i * 68, cy + 206, { size: 9.5, align: 'center', color: i === 4 ? P.coralDark : dim }));
+    const nr = ex.def.rooms.length, g = EU().chainMid(ctx, mid, cy + 176, nr, 0, 0, 68);
+    ex.def.rooms.forEach((r, i) => T(ctx, r.name, mid - (nr - 1) * g / 2 + i * g, cy + 206 + (nr > 5 ? (i % 2) * 12 : 0), { size: 9.5, align: 'center', color: i === nr - 1 ? P.coralDark : dim }));
     T(ctx, 'SHARED LIVES', mid - 80, cy + 262, { size: 15, align: 'center', color: dim });
     api().lifeIcons(mid + 40, cy + 242, s.lives || ex.lives);
     T(ctx, 'Either tank through the exit moves you both on.', mid, cy + 292, { size: 12, align: 'center', color: dim, weight: 'normal' });
@@ -186,10 +186,11 @@
     api().card(x, y, cw, ch);
     T(ctx, won ? 'EXPEDITION COMPLETE' : 'EXPEDITION LOST', m, y + 66, { size: won ? 42 : 44, align: 'center', color: P.ink, shadow: won ? P.gold : P.coralDark, sd: 3 });
     T(ctx, `${res.name || ex.def.name}  ·  co-op`, m, y + 98, { size: 18, align: 'center', color: dim, weight: 'normal' });
-    EU().chain(ctx, m - 4 * 34, y + 136, 5, won ? -1 : Math.min(4, (res.ri || 1) - 1), won ? 5 : Math.max(0, (res.ri || 1) - 1), 68);
+    const nr = res.rooms || ex.def.rooms.length;
+    EU().chainMid(ctx, m, y + 136, nr, won ? -1 : Math.min(nr - 1, (res.ri || 1) - 1), won ? nr : Math.max(0, (res.ri || 1) - 1), 68);
     const team = won
-      ? [['TIME', EU().fmt((res.ticks || 0) / 60)], ['TANKS LOST', String(res.deaths || 0)], ['LIVES LEFT', String(info.lives != null ? info.lives : 0)], ['THE PULPER', 'destroyed']]
-      : [['FURTHEST ROOM', `${Math.min(5, res.ri || 1)} of 5`], ['TIME', EU().fmt((res.ticks || 0) / 60)], ['TANKS LOST', String(res.deaths || 0)]];
+      ? [['TIME', EU().fmt((res.ticks || 0) / 60)], ['TANKS LOST', String(res.deaths || 0)], ['LIVES LEFT', String(info.lives != null ? info.lives : 0)], [(res.bossName || RY.Expedition.bossTitle(ex.def).name).toUpperCase(), 'destroyed']]
+      : [['FURTHEST ROOM', `${Math.min(nr, res.ri || 1)} of ${nr}`], ['TIME', EU().fmt((res.ticks || 0) / 60)], ['TANKS LOST', String(res.deaths || 0)]];
     team.forEach(([k, v], i) => { T(ctx, k, m - 250, y + 196 + i * 26, { size: 13, color: dim }); T(ctx, v, m - 90, y + 196 + i * 26, { size: 18, color: P.ink }); });
     const ty = y + 196 + team.length * 26 + 34, pk = info.pk || [0, 0];
     table(ctx, m - 250, ty, [m - 40, m + 60], [['KILLS', pk[0], pk[1]], ['TANKS LOST', (res.downs || [0, 0])[0], (res.downs || [0, 0])[1]], ['PICKUPS', (res.pickups || [0, 0])[0], (res.pickups || [0, 0])[1]]]);

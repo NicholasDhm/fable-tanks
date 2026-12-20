@@ -6,8 +6,8 @@
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const ZERO = { mx: 0, my: 0 };
   const MODES = ['campaign', 'exp', 'sv'];
-  const BS = ['dormant', 'wake', 'fight', 'dying', 'dead'], VS = ['closed', 'opening', 'open', 'closing'], SH = ['closed', 'opening', 'open'], EST = ['play', 'complete', 'failed'];
-  const SK = ['sweep', 'band', 'col'], PH = ['breather', 'active', 'clear', 'cards', 'dead'], SC = ['scrap', 'rapid'];
+  const SH = ['closed', 'opening', 'open'], EST = ['play', 'complete', 'failed'];
+  const PH = ['breather', 'active', 'clear', 'cards', 'dead'], SC = ['scrap', 'rapid'];
   const count = (m) => (m === 'exp' ? E().defs().length : V().ARENAS.length);
   const slotOf = (p) => p.slot || 0;
   const SLOW_FULL = 10;
@@ -199,8 +199,9 @@
       const stat = E().parseRoom(ex.def, ex.ri).pickups;
       let mask = 0;
       stat.forEach((k, i) => { if (ex.pickups.some((q) => q.x === (k.cx + 0.5) * CELL && q.y === (k.cy + 0.5) * CELL)) mask |= 1 << i; });
-      return [ex.clock, ex.sl.map((s) => r1(s.pos)), ex.barrels.filter((q) => q.alive).map((q) => [q.id, r1(q.x), r1(q.y), q.fuse, q.fall]), mask,
-        ex.shut ? [SH.indexOf(ex.shut.state), ex.shut.t] : 0, ex.back ? ex.back.t : 0, ex.beltOn ? 1 : 0, b ? bossOut(b) : 0,
+      // [1]: one entry per expedition mod, in ex.mods order (0 for a mod without pack)
+      return [ex.clock, ex.mods.map((m) => (m.pack ? m.pack(sim, ex[m.key]) : 0)), ex.barrels.filter((q) => q.alive).map((q) => [q.id, r1(q.x), r1(q.y), q.fuse, q.fall]), mask,
+        ex.shut ? [SH.indexOf(ex.shut.state), ex.shut.t] : 0, ex.back ? ex.back.t : 0, ex.beltOn ? 1 : 0, b ? [RY.ExpMods.bossOf(b).pack(b), b.phase | 0, b.trans | 0] : 0,
         sim.players.map((p) => (p.pu ? [p.pu.triple | 0, p.pu.shield | 0, p.pu.speed | 0, p.pu.ric | 0] : 0)), [ex.lives, EST.indexOf(ex.state), ex.deadT]];
     },
     svX() {
@@ -225,8 +226,9 @@
     const i = baseInfo.call(this), sim = this.sim;
     if (this.kind === 'exp' && sim) {
       const ex = sim.exp, won = ex.state === 'complete';
-      Object.assign(i, { mode: 'exp', lives: ex.lives, cleared: won ? EX.ROOMS : Math.max(0, ex.best - 1), mission: ex.ei, kills: Object.assign({}, sim.kills), pk: this.pk.slice(),
-        res: { ei: ex.ei, name: ex.def.name, boss: EX.BOSS.variants[ex.def.variant].name, won, ri: ex.best, ticks: ex.ticks, deaths: ex.deaths, downs: this.run.downs.slice(), pickups: this.run.pickups.slice() } });
+      const bt = E().bossTitle(ex.def);
+      Object.assign(i, { mode: 'exp', lives: ex.lives, cleared: won ? ex.def.rooms.length : Math.max(0, ex.best - 1), mission: ex.ei, kills: Object.assign({}, sim.kills), pk: this.pk.slice(),
+        res: { ei: ex.ei, name: ex.def.name, boss: bt.sub, bossName: bt.name, rooms: ex.def.rooms.length, won, ri: ex.best, ticks: ex.ticks, deaths: ex.deaths, downs: this.run.downs.slice(), pickups: this.run.pickups.slice() } });
     } else if (this.kind === 'sv' && sim) {
       const res = V().summary(sim);
       Object.assign(res, { name: V().ARENAS[res.arena].name, downs: this.run.downs.slice() });
@@ -234,19 +236,6 @@
     }
     return i;
   };
-
-  function bossOut(b) {
-    return [BS.indexOf(b.state), b.t, b.hp, b.phase, b.hitT || 0, b.wakeT, b.dieT, r2(b.drum), Math.round(b.lane), r2(b.suck || 0), b.stagger,
-      b.vents.map((v) => [VS.indexOf(v.state), r2(v.k), v.t, v.taken]),
-      b.shots.map((s) => (s.kind === 'sweep' ? [s.id, 0, s.t, Math.round(s.y0), Math.round(s.y1)] : s.kind === 'band' ? [s.id, 1, s.t, Math.round(s.c), Math.round(s.c0)] : [s.id, 2, s.t, Math.round(s.x), 0])),
-      b.rings.map((g) => [r1(g.r), r2(g.gaps[0]), r2(g.gaps[1]), g.id, g.hit ? 1 : 0]), b.shotId];
-  }
-  function bossIn(b, a) {
-    Object.assign(b, { state: BS[a[0]], t: a[1], hp: a[2], phase: a[3], hitT: a[4], wakeT: a[5], dieT: a[6], drum: a[7] / 100, lane: a[8], suck: a[9] / 100, stagger: a[10], shotId: a[14] });
-    a[11].forEach((q, i) => { const v = b.vents[i]; v.state = VS[q[0]]; v.k = q[1] / 100; v.t = q[2]; v.taken = q[3]; });
-    b.shots = a[12].map((q) => Object.assign({ id: q[0], kind: SK[q[1]], t: q[2] }, q[1] === 0 ? { y0: q[3], y1: q[4] } : q[1] === 1 ? { c: q[3], c0: q[4] } : { x: q[3] }));
-    b.rings = a[13].map((q) => ({ r: q[0] / 10, gaps: [q[1] / 100, q[2] / 100], id: q[3], hit: !!q[4] }));
-  }
 
   // ---------- guest ----------
   const dead = () => ({ alive: false, x: 0, y: 0, r: 13, xf: 0 });
@@ -326,7 +315,7 @@
     applyExp(mir, A, B, xa, xb, xn, k) {
       const ex = mir.exp, span = Math.max(1, B.tick - A.tick);
       ex.clock = Math.round(lerp(xa[0], xb[0], k));
-      ex.sl.forEach((s, i) => { const a = xa[1][i], b = xb[1][i] == null ? a : xb[1][i]; s.pos = lerp(a, b, k) / 10; s.vel = (b - a) / 10 / span; });
+      ex.mods.forEach((m, i) => { if (m.unpack && xa[1][i] != null) m.unpack(mir, ex[m.key], xa[1][i], xb[1][i], k, span, xn[1][i]); });
       ex.barrels = xn[2].map((a) => ({ id: a[0], x: a[1] / 10, y: a[2] / 10, alive: true, fuse: a[3], fall: a[4] }));
       ex.pickups.forEach((q, i) => { q.taken = !(xn[3] & (1 << i)); });
       ex.pickups = ex.pickups.filter((q) => !q.taken);
@@ -336,7 +325,11 @@
       }
       if (ex.back) ex.back.t = xn[5];
       ex.beltOn = !!xn[6];
-      if (ex.boss && xn[7]) bossIn(ex.boss, xn[7]);
+      if (ex.boss && xn[7]) {
+        const b = ex.boss;
+        RY.ExpMods.bossOf(b).unpack(b, xn[7][0]);
+        if (b.bars) { b.phase = xn[7][1]; b.trans = xn[7][2]; b.max = b.bars[b.phase - 1]; }
+      }
       this.pids.forEach((id, i) => {
         const t = this.tobj.get(id), a = xn[8][i];
         if (t) t.pu = a ? { triple: a[0], shield: a[1], speed: a[2], ric: a[3] } : undefined;
