@@ -13,7 +13,7 @@ Double-click `index.html` (works from `file://`).
 Title (click) leads to a menu with animated demo tanks behind it. Navigate with the mouse (hover + click) or Up/Down/Left/Right + Enter; Esc goes back one level.
 
 - **Campaign**: the original game, mission 1 onward.
-- **Director's Cut**: the same 24 missions and enemies, with three transformations, the Colossus (F), the Lumen (G) and the Wyrm (H) (below). Every form is a registered module (see Adding a form).
+- **Director's Cut**: the same 24 missions and enemies, with four transformations, the Colossus (F), the Lumen (G), the Wyrm (H) and the Dragon (J) (below). Every form is a registered module (see Adding a form).
 - **Co-op Online**: two players on two computers play the Campaign missions together (below).
 - **Expeditions**: three self-contained five-room expeditions, one machine at the end of each (below).
 - **Mission Select**: grid of the 24 missions by district. A toggle at the top picks Campaign or Director's Cut; missions up to the best reached in that mode are open, the rest are locked.
@@ -73,6 +73,21 @@ The body is 8 segments that follow the head's path. A hit destroys the last segm
 
 The HUD adapts: the form selector, the three ability slots (Tail Whip, Burrow, Sinkhole), the segment chain and breath gauge, with a distinct crosshair. The built-in music gains a stalking bass layer in Wyrm form (not with a custom track); all sound is synthesized.
 
+#### The Dragon (J)
+
+**J** turns the tank into the Dragon, a stocky four-legged winged paper dragon in crimson and vermilion with gilt edges and a cream belly (the collision radius is the tank's). The transformation takes about 1.4 s, is invulnerable and starts in slow motion: the hull cracks open like an egg of folded panels, the wings unfan spoke by spoke, neck, head and tail unroll, gilt races along the folds, and the Dragon rears and sends a column of flame straight up. A shock ring then deletes shells within 3 cells and leaves a scorch decal. J again folds back, faster. **F**, **G**, **H** and **J** morph directly between all four forms. Campaign, Survival and co-op ignore J and every Dragon input.
+
+The Dragon has 4 ember-hearts. A hit removes one (0.7 s of invulnerability), one regrows every 5 s, and a hit at 0 collapses the form: you survive as the tank with 1.5 s of invulnerability and a 6 s lockout on J.
+
+| Input (Dragon) | Ability |
+| --- | --- |
+| Left click | Fire Shot: a straight fireball (0.6 s cooldown) that kills the first enemy tank (the Warden takes 2) and lights a strip about 0.8 cells wide along its path; on a wall it bursts, leaving a burning wall face and a small patch. Burns last 3 s, then leave a scorch decal; at most 8 strips burn at once. Burning floor deals 1 damage per 0.5 s to tanks, burns shells and detonates mines. Fire never destroys walls |
+| Hold right click | Fire Breath: a fluid cone about 1 cell wide at the mouth that widens with distance. Walls block it (a pillar casts a flame shadow, a doorway narrows it). 1 damage per 0.25 s, shells and mines are destroyed, breakable walls are only scorched. Turning is limited to about 140 deg/s and you move at 60%. The gauge lasts 4 s and refills in 3 s; it needs 15% to start |
+| Space | Flight: a take-off gust and a 0.4 s rise, then +50% speed over walls, pits, tanks and mines. Immune to shells and ground blasts but not mortars. Stamina lasts 6 s and refills in 4 s; at 0 you are forced down. While flying, Fire Shot becomes a dive-bomb (0.4 s, about 1.4-cell patch) and the breath strafes from beneath you. Landing takes 0.3 s and ends in a slam of about 1.6 cells; a landing on a wall or pit resolves to the nearest floor cell |
+| Hold Shift or E | Wing Guard: wings wrap round you for up to 2 s (5 s cooldown). Shells are batted away and blasts do nothing, but you move at 30% and cannot attack. Ground only |
+
+In Expeditions the Lance Gate beams cost embers, on the ground and in the air; flying ignores conveyors, ice, barrels and sliders. The HUD adds the ability slots, ember, breath and flight gauges, and a crosshair that shows a faint breath cone while aiming (a drop target while flying). The built-in music gains war drums and a brassy riff in Dragon form (not with a custom track); all sound is synthesized.
+
 Mines arm after 1 s, blow after about 9 s, when an enemy comes close, or when any shell hits them. The blast (about 2 cells) kills any tank, including yours, removes breakable walls and chains other mines. Shells never break walls.
 
 The custom track loops during missions only (it pauses on pause, mission cards, and the clear/game-over screens), follows the M mute, and replaces the built-in music layers; sound effects still play. It is remembered between sessions in IndexedDB when the browser allows it on `file://`; otherwise it lasts for the current session. A file the browser cannot play shows "Could not play that file" and the built-in music returns.
@@ -128,6 +143,8 @@ node test/lumen.mjs   # Lumen rules, every ability, campaign isolation, a script
 node test/boot_lumen.mjs  # stubbed boot flow: Director's Cut, G, every Lumen ability, collapse, F/G cross-morph, mission clear
 node test/wyrm.mjs    # Wyrm rules, every ability, campaign/co-op isolation, a scripted run of all 24 missions and a 90 s respawn stress per mission
 node test/boot_wyrm.mjs   # stubbed boot flow: Director's Cut, H, every Wyrm ability, loop, burrow/erupt, collapse, cross-morphs, mission clear
+node test/dragon.mjs  # Dragon rules, every ability, embers, fire strips, breath cone, flight, Wing Guard, Expeditions, mode gating and a scripted run of all 24 missions
+node test/boot_dragon.mjs  # stubbed boot flow: Director's Cut, J, every Dragon ability, take-off/landing, collapse, cross-morphs, mission clear
 node test/forms.mjs   # the form registry with a runtime fixture form (test/fixture_form.js): transforms for every pair, lockouts, input, routing, audio dispatch, HUD layout, mode gating
 node test/expedition.mjs  # Expeditions rules: all 15 rooms validated with the tightest gate window per room, transitions, unseen shooters, gates, hazards, AI, every Pulper phase and variation, scripted full runs and 60 s per-room stress
 node test/boot_expedition.mjs  # stubbed boot flow: Expeditions menu, room 1 to 2, death and retry, the Pulper, completion card, Director's Cut start
