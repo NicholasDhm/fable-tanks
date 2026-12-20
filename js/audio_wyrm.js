@@ -5,7 +5,7 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
 
   // music: a low stalking bass ostinato with woodblock-like ticks under the built-in progression
-  A.wyrmStep = function (dest, ch, i, t) {
+  function step(dest, ch, i, t) {
     const S = K.STEP, r = ch.root;
     const bass = { 0: [r, 3], 3: [r, 2], 6: [r + 3, 2], 8: [r, 3], 11: [r - 2, 2], 14: [r + 7, 2] }[i];
     if (bass) {
@@ -19,9 +19,9 @@
       tone(dest, 'sine', 900, t, 0.04, 0.1, { slide: 600 });
     }
     if (i === 0 && ch.root) tone(dest, 'sawtooth', mtof(r - 12) * 1.01, t, S * 14, 0.05, { attack: 0.6, lp: 240 });
-  };
+  }
 
-  // held loops: underground rumble, pool sizzle, sinkhole swirl
+  // held loops: underground rumble and sinkhole swirl
   const L = { ready: false, last: 0, wd: null };
   function ensureLoop() {
     if (L.ready) return true;
@@ -42,35 +42,32 @@
       };
       L.rumble = noiseSrc('lowpass', 150); L.grit = noiseSrc('bandpass', 700, 1.2);
       L.sub = osc('sine', 46, 0.5); L.sub2 = osc('triangle', 69, 0.2);
-      L.siz = noiseSrc('highpass', 3600); L.sizLow = noiseSrc('bandpass', 1500, 2);
       L.sw1 = osc('sawtooth', 200, 0.1); L.sw2 = osc('sine', 300, 0.12); L.swN = noiseSrc('bandpass', 600, 3);
-      L.wd = setInterval(() => { if (L.ready && K.now() - L.last > 0.25) apply(0, 0, 0); }, 120);
+      L.wd = setInterval(() => { if (L.ready && K.now() - L.last > 0.25) apply(0, 0); }, 120);
       L.ready = true;
     } catch (e) { L.ready = false; }
     return L.ready;
   }
 
-  function apply(bur, pool, hole) {
+  function apply(bur, hole) {
     const t = K.now(), tc = 0.05, w = Math.sin(t * 7);
     L.rumble.g.gain.setTargetAtTime(bur * 0.55, t, tc); L.rumble.fl.frequency.setTargetAtTime(130 + 50 * w, t, tc);
     L.grit.g.gain.setTargetAtTime(bur * 0.14, t, tc); L.grit.fl.frequency.setTargetAtTime(500 + 300 * Math.sin(t * 3.1), t, tc);
     L.sub.g.gain.setTargetAtTime(bur * L.sub.vol, t, tc); L.sub.o.frequency.setTargetAtTime(44 + 5 * w, t, tc);
     L.sub2.g.gain.setTargetAtTime(bur * L.sub2.vol, t, tc); L.sub2.o.frequency.setTargetAtTime(66 + 6 * Math.sin(t * 5.3), t, tc);
-    const crack = Math.random() < 0.35 ? 1 : 0.35;
-    L.siz.g.gain.setTargetAtTime(pool * 0.07 * crack, t, 0.012); L.sizLow.g.gain.setTargetAtTime(pool * 0.09 * (Math.random() < 0.25 ? 1.6 : 0.6), t, 0.02);
-    L.sizLow.fl.frequency.setTargetAtTime(1100 + Math.random() * 900, t, 0.02);
     const sp = 170 + 110 * (0.5 + 0.5 * Math.sin(t * 2.4));
     L.sw1.g.gain.setTargetAtTime(hole * L.sw1.vol, t, tc); L.sw1.o.frequency.setTargetAtTime(sp, t, 0.03); L.sw1.fl.frequency.setTargetAtTime(500 + 400 * Math.sin(t * 4.1), t, 0.03);
     L.sw2.g.gain.setTargetAtTime(hole * L.sw2.vol, t, tc); L.sw2.o.frequency.setTargetAtTime(sp * 1.51 + 14 * Math.sin(t * 9), t, 0.03);
     L.swN.g.gain.setTargetAtTime(hole * 0.3, t, tc); L.swN.fl.frequency.setTargetAtTime(400 + 700 * (0.5 + 0.5 * Math.sin(t * 2.4 + 1)), t, 0.04);
   }
 
-  // all in 0..1; called every tick while a mission runs. Falls silent by itself when the calls stop.
-  A.wyrmLoop = function (bur, pool, hole) {
+  // called every frame by the active form, and by the engine while a sinkhole is still open; falls silent by itself when the calls stop
+  function loops(sim, p, on) {
     if (!ensureLoop()) return;
     L.last = K.now();
-    apply(bur, pool, hole);
-  };
+    if (!on || !p) { apply(0, 0); return; }
+    apply(p.form === 'wyrm' && p.bur ? 1 : 0, sim.holes && sim.holes.length ? 1 : 0);
+  }
 
   function rattle(B, t, n, f0, f1, gap, vol) {
     for (let i = 0; i < n; i++) {
@@ -80,7 +77,7 @@
     }
   }
 
-  A.wyrmSfx = function (name, o) {
+  function sfx(name, o) {
     o = o || {};
     const t = K.now() + 0.005, B = K.sfxBus;
     switch (name) {
@@ -138,16 +135,6 @@
         for (let i = 0; i < 9; i++) noise(B, t + i * 0.022, 0.05, 0.4, { type: 'highpass', freq: rnd(3000, 6500) });
         tone(B, 'sawtooth', 150, t, 0.4, 0.25, { slide: 520, lp: 1400 }); tone(B, 'triangle', 1400, t + 0.05, 0.15, 0.2, { slide: 300 });
         break;
-      case 'wyrmSpit':
-        tone(B, 'sawtooth', 420, t, 0.18, 0.2, { slide: 1500, lp: 2800 }); noise(B, t, 0.16, 0.35, { type: 'bandpass', freq: 1200, freqEnd: 3400 });
-        tone(B, 'sine', 160, t, 0.1, 0.3, { slide: 420 });
-        break;
-      case 'wyrmSpitLand':
-        noise(B, t, 0.3, 0.6, { freq: 1900, freqEnd: 200 }); tone(B, 'sine', 170, t, 0.3, 0.55, { slide: 55 });
-        for (let i = 0; i < 5; i++) noise(B, t + 0.05 + i * 0.04, 0.03, 0.3, { type: 'highpass', freq: rnd(4000, 7000) });
-        break;
-      case 'wyrmBurn': if (throttle('wburn', 60)) { noise(B, t, 0.25, 0.5, { type: 'highpass', freq: 2500, freqEnd: 800 }); tone(B, 'sine', 240, t, 0.2, 0.3, { slide: 80 }); } break;
-      case 'wyrmBurnShell': if (throttle('wbs', 70)) { noise(B, t, 0.08, 0.3, { type: 'highpass', freq: 5000 }); tone(B, 'triangle', 1300, t, 0.07, 0.1, { slide: 500 }); } break;
       case 'wyrmWhip':
         noise(B, t, 0.04, 0.9, { type: 'highpass', freq: 5000 }); tone(B, 'square', 2600, t, 0.1, 0.25, { slide: 300, lp: 4500 });
         noise(B, t + 0.02, 0.34, 0.5, { type: 'bandpass', freq: 700, freqEnd: 2800, attack: 0.1 }); tone(B, 'sine', 140, t, 0.2, 0.4, { slide: 60 });
@@ -176,5 +163,7 @@
       case 'wyrmFoldDone': tone(B, 'sine', 500, t, 0.06, 0.15); break;
       default: break;
     }
-  };
+  }
+
+  RY.AudioWyrm = { music: { tail: 2.5, tc: 0.35, step }, sfx, loops, persist: (sim) => !!(sim.holes && sim.holes.length) };
 })();

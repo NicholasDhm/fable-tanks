@@ -28,9 +28,9 @@
   function blockCell(sim, cx, cy) { return tileAt(sim, cx, cy) !== TT.FLOOR; }
   function solidCell(sim, cx, cy) { const v = tileAt(sim, cx, cy); return v === TT.WALL || v === TT.BREAK; }
 
-  const busy = (p) => (p.xfT > 0 && p.xfT < DC.XF_DUR) || (p.lxT > 0 && p.lxT < RY.LU.XF_DUR) || (p.wxT > 0 && p.wxT < RY.WY.XF_DUR);
+  const busy = (p) => (p.xfT > 0 && p.xfT < DC.XF_DUR) || RY.Forms.busy(p);
   const active = (sim, p) => sim.mode === 'director' && p.form === 'colossus' && p.xfT >= DC.XF_DUR;
-  const untouchable = (p) => !!(p.jump || (p.grap && p.grap.state === 'reel') || p.dash || p.bur);
+  const untouchable = (p) => !!(p.jump || (p.grap && p.grap.state === 'reel') || RY.Forms.untouchable(p));
 
   // nearest interior floor cell to a point; the point itself when its cell is floor
   function nearestFree(sim, x, y) {
@@ -64,8 +64,7 @@
     };
     sim.player = addTank(sim, 'player', (lv.player.cx + 0.5) * CELL, (lv.player.cy + 0.5) * CELL, 'p');
     Object.assign(sim.player, { form: 'tank', xfT: 0, xf: 0, armor: DC.ARMOR, armorT: 0, cdMissile: 0, cdJump: 0, cdTele: 0, cdGrap: 0, jump: null, grap: null, teleT: 0 });
-    if (RY.Lumen) RY.Lumen.init(sim, sim.player);
-    if (RY.Wyrm) RY.Wyrm.init(sim, sim.player);
+    RY.Forms.init(sim, sim.player);
     sim.players = [sim.player];
     if (opts.survival && RY.Survival) RY.Survival.init(sim, opts.survival);
     if (opts.players === 2) {
@@ -251,8 +250,7 @@
       if (sim.invulnerable || untouchable(t) || busy(t)) return;
       if (sim.sv && RY.Survival.absorb(sim, t)) return;
       if (t.pu && RY.Expedition.absorb(sim, t)) return;
-      if (t.form === 'lumen' && RY.Lumen && RY.Lumen.absorb(sim, t, src)) return;
-      if (t.form === 'wyrm' && RY.Wyrm && RY.Wyrm.hit(sim, t, src)) return;
+      if (RY.Forms.absorb(sim, t, src)) return;
       if (active(sim, t)) {
         t.armor--; t.iframes = DC.HIT_IFRAMES;
         if (t.armor > 0) { sim.events.push({ type: 'pipLost', x: t.x, y: t.y, armor: t.armor }); return; }
@@ -277,7 +275,7 @@
     for (const t of sim.tanks) {
       if (!t.alive) continue;
       if (t === o.immune) continue;
-      if (Math.hypot(t.x - x, t.y - y) < radius + t.r * 0.3 || (t === sim.player && t.form === 'wyrm' && RY.Wyrm.nearBody(sim, t, x, y, radius))) damageTank(sim, t, o.dmg, 'blast');
+      if (Math.hypot(t.x - x, t.y - y) < radius + t.r * 0.3 || (t === sim.player && RY.Forms.blastHit(sim, t, x, y, radius))) damageTank(sim, t, o.dmg, 'blast');
     }
     if (o.walls) {
       for (let cy = 1; cy < ROWS - 1; cy++) for (let cx = 1; cx < COLS - 1; cx++) {
@@ -321,7 +319,7 @@
         }
         s.x = nx; s.y = ny;
         for (const t of sim.tanks) {
-          if (!t.alive || (t === sim.player && (untouchable(t) || s.lum))) continue;
+          if (!t.alive || (t === sim.player && (untouchable(t) || s.noSelf))) continue;
           if (t.id === s.owner && s.age < 8 && s.bounces === 0) continue;
           if (s.skip && s.skip.has(t.id)) continue;
           const dx = s.x - t.x, dy = s.y - t.y, rr = t.r + 3;
@@ -343,7 +341,7 @@
           s.alive = false;
           break;
         }
-        if (s.alive && sim.player.form === 'wyrm' && RY.Wyrm.shellHit(sim, s)) break;
+        if (s.alive && RY.Forms.shellHit(sim, s)) break;
         if (!s.alive) break;
         for (const m of sim.mines) {
           if (m.alive && Math.hypot(m.x - s.x, m.y - s.y) < C.MINE.r + 3) { s.alive = false; detonateMine(sim, m); break; }
@@ -465,14 +463,17 @@
     } else p.armorT = 0;
   }
 
-  function toggleForm(sim, p) {
-    if (p.form === 'tank') {
-      p.form = 'colossus'; p.xfT = 1; p.armor = DC.ARMOR; p.armorT = 0;
-      sim.events.push({ type: 'transform', dir: 1, x: p.x, y: p.y });
-    } else {
-      p.form = 'tank'; p.xfT = DC.XF_DUR - 1; p.grap = null;
-      sim.events.push({ type: 'transform', dir: -1, x: p.x, y: p.y });
-    }
+  // the Colossus is registered as a form (colossus.js) but lives here: these are its enter/exit hooks
+  function colossusEnter(sim, p, from) {
+    p.armor = DC.ARMOR; p.armorT = 0;
+    if (from === 'tank') { p.xfT = 1; sim.events.push({ type: 'transform', dir: 1, x: p.x, y: p.y }); }
+    else { p.xfT = DC.XF_DUR - DC.XF_FROM; p.xf = p.xfT / DC.XF_DUR; sim.events.push({ type: 'colossusMorph', from, x: p.x, y: p.y }); }
+  }
+
+  function colossusExit(sim, p, to) {
+    p.grap = null;
+    if (to === 'tank') { p.xfT = DC.XF_DUR - 1; sim.events.push({ type: 'transform', dir: -1, x: p.x, y: p.y }); }
+    else { p.xfT = 0; p.xf = 0; p.jump = null; }
   }
 
   function superMissile(sim, p, inp) {
@@ -567,8 +568,7 @@
   function updatePlayer(sim, p, inp) {
     tickTimers(p);
     const dir = sim.mode === 'director';
-    if (dir && RY.Wyrm && RY.Wyrm.pre(sim, p, inp)) return;
-    if (dir && RY.Lumen && (p.form === 'lumen' || p.lxT > 0)) { RY.Lumen.update(sim, p, inp); return; }
+    if (dir && RY.Forms.update(sim, p, inp)) return;
     if (dir) {
       if (p.jump) { stepJump(sim, p); return; }
       if (p.grap && p.grap.state === 'reel') { stepReel(sim, p); return; }
@@ -583,8 +583,7 @@
       return;
     }
     if (busy(p)) return;
-    if (inp.lumen && RY.Lumen && RY.Lumen.toggle(sim, p)) return;
-    if (inp.xf && !p.grap) { toggleForm(sim, p); return; }
+    if (inp.formKey && RY.Forms.switchTo(sim, p, inp.formKey)) return;
     if (!active(sim, p)) {
       if (inp.fire && p.cool <= 0) fireWeapon(sim, p, p.turret);
       if (inp.mine && p.mineCool <= 0) layMine(sim, p);
@@ -593,9 +592,9 @@
     const aim = inp.ax != null;
     if (p.grap) stepClaw(sim, p);
     if (aim && inp.fire && p.cdMissile <= 0) superMissile(sim, p, inp);
-    if (inp.jump && p.cdJump <= 0 && !p.grap) { startJump(sim, p, inp); return; }
-    if (aim && inp.tele && p.cdTele <= 0) teleport(sim, p, inp);
-    if (aim && inp.grapple && p.cdGrap <= 0 && !p.grap) startGrapple(sim, p, inp);
+    if (inp.space && p.cdJump <= 0 && !p.grap) { startJump(sim, p, inp); return; }
+    if (aim && inp.secondary && p.cdTele <= 0) teleport(sim, p, inp);
+    if (aim && inp.shift && p.cdGrap <= 0 && !p.grap) startGrapple(sim, p, inp);
   }
 
   function updateEnemy(sim, t) {
@@ -622,8 +621,7 @@
     if (sim.sv) RY.Survival.pre(sim);
     if (sim.mode === 'director') {
       directorTick(sim, p);
-      if (RY.Lumen) RY.Lumen.tick(sim, p);
-      if (RY.Wyrm) RY.Wyrm.tick(sim, p);
+      RY.Forms.tick(sim, p);
       if (sim.slowOn && (sim.slowAcc += DC.SLOW) < 1) return;
       if (sim.slowOn) sim.slowAcc -= 1;
     }
@@ -693,5 +691,5 @@
     wrap, turnToward, shieldCovers, nearestFree, busy, active, untouchable, liveShells, liveMines, mulberry32, damageTank, TAU, WPX, HPX,
     drive, resolveWalls, spawnBeside
   };
-  RY.Sim.x = { resolveWalls, settle, drive, detonateMine, solidCell, tickTimers, explode, abilityBlast, untouchable };
+  RY.Sim.x = { resolveWalls, settle, drive, detonateMine, solidCell, tickTimers, explode, abilityBlast, untouchable, colossusEnter, colossusExit };
 })();

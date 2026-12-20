@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ctx = vm.createContext({ console, Math });
-for (const f of ['config', 'levels', 'ai', 'sim', 'lumen']) {
+for (const f of ['config', 'menu_registry', 'forms', 'levels', 'ai', 'sim', 'form_colossus', 'lumen', 'form_lumen']) {
   vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
 }
 const RY = ctx.RY, S = RY.Sim, LU = RY.LU, DC = RY.DC;
@@ -28,7 +28,7 @@ const dummy = (sim, type, x, y) => { const t = S.addTank(sim, type, x, y, 'e'); 
 const evs = (sim, type) => sim.events.filter((e) => e.type === type);
 const cellOf = (v) => Math.floor(v / 40);
 function lumen(sim) {
-  S.step(sim, { lumen: true });
+  S.step(sim, { formKey: 'lumen' });
   for (let k = 0; k < 120 && !RY.Lumen.ready(sim.player); k++) S.step(sim, {});
   ok(RY.Lumen.ready(sim.player), 'Lumen never became ready');
   return sim.player;
@@ -43,7 +43,7 @@ console.log('== Lumen: transformation ==');
   S.spawnShell(sim, { x: 260, y: 300, ang: 0, speed: 0.2, ric: 0, owner: 99, team: 'e' });
   S.spawnShell(sim, { x: 900, y: 120, ang: 0, speed: 0.2, ric: 0, owner: 99, team: 'e' });
   const r0 = p.r;
-  S.step(sim, { lumen: true });
+  S.step(sim, { formKey: 'lumen' });
   ok(p.form === 'lumen' && p.lxT > 0 && p.lxT < LU.XF_DUR, 'G did not start the transformation');
   ok(p.en === 100 && p.hover, 'energy not full / hover off after G');
   const x0 = sim.shells[0].x;
@@ -61,7 +61,7 @@ console.log('== Lumen: transformation ==');
   ok(p.r === r0, 'collision radius changed');
   const dur = sim.tick;
   say(`transform: G -> lumen, invulnerable during animation, slow-mo moved ${moved.toFixed(1)}px/20 ticks, ring events=${ring} (clears shells within ${DC.RING_R}px = 3 cells), ready after ~${dur} ticks (${(dur / 60).toFixed(2)} s), radius ${p.r} == tank ${r0}`);
-  S.step(sim, { lumen: true });
+  S.step(sim, { formKey: 'lumen' });
   ok(p.form === 'tank', 'G did not fold back');
   const hp2 = p.hp; S.damageTank(sim, p, 5); ok(p.alive && p.hp === hp2, 'not invulnerable during fold-back');
   let n = 0; while (p.lxT > 0 && n < 100) { S.step(sim, {}); n++; }
@@ -71,19 +71,19 @@ console.log('== Lumen: transformation ==');
 console.log('== Lumen: F/G cross-morph ==');
 {
   const sim = dbare(), p = sim.player;
-  S.step(sim, { xf: true }); for (let k = 0; k < 100 && !S.active(sim, p); k++) S.step(sim, {});
+  S.step(sim, { formKey: 'colossus' }); for (let k = 0; k < 100 && !S.active(sim, p); k++) S.step(sim, {});
   ok(S.active(sim, p), 'Colossus did not unfold');
-  S.step(sim, { lumen: true });
+  S.step(sim, { formKey: 'lumen' });
   ok(p.form === 'lumen' && p.xfT === 0 && evs(sim, 'lumenMorph').length === 1, 'G in Colossus did not morph');
   let n = 0; while (!RY.Lumen.ready(p) && n < 120) { S.step(sim, {}); n++; }
   ok(RY.Lumen.ready(p) && n < 60, `Colossus -> Lumen took ${n} ticks`);
-  S.step(sim, { xf: true });
+  S.step(sim, { formKey: 'colossus' });
   ok(p.form === 'colossus' && p.lxT === 0 && !p.hover, 'F in Lumen did not morph');
   const hp = p.hp, ar = p.armor; S.damageTank(sim, p, 5);
   ok(p.alive && p.hp === hp && p.armor === ar, 'not invulnerable during morph');
   let m = 0; while (!S.active(sim, p) && m < 120) { S.step(sim, {}); m++; }
   ok(S.active(sim, p) && m < 60 && p.armor === DC.ARMOR, `Lumen -> Colossus took ${m} ticks`);
-  S.step(sim, { lumen: true });
+  S.step(sim, { formKey: 'lumen' });
   ok(p.form === 'lumen', 'G in Colossus again failed');
   say(`cross-morph: Colossus->Lumen ${n} ticks, Lumen->Colossus ${m} ticks, both invulnerable, repeatable`);
 }
@@ -223,7 +223,7 @@ console.log('== Lumen Lance: sweep and energy ==');
   ok(p.cdBeam === 0 && cd0 === 36, `cooldown ${cd0}`);
   say(`energy: beam drains ${per.toFixed(1)}/s, ran ${n} ticks (${(n / 60).toFixed(2)} s) from 100 to 0 and stopped; cooldown ${cd0} ticks (0.6 s)`);
   const sim2 = dbare(), q = lumen(sim2);
-  S.step(sim2, { lumen: false });
+  S.step(sim2, {});
   run(sim2, LU.LANCE.charge, aim); const x0 = q.x;
   const sim3 = dbare(), q3 = lumen(sim3); run(sim3, 40, { mx: 1 }); const f0 = q3.x; run(sim3, 40, { mx: 1 }); const free = q3.x - f0;
   const sim4 = dbare(), q4 = lumen(sim4); run(sim4, 40, { mx: 1 }); const c0 = q4.x; run(sim4, 40, { mx: 1, ax: 900, ay: 300, fire: true }); const chg = q4.x - c0;
@@ -249,7 +249,7 @@ console.log('== Lumen: hover ==');
   ok(t.player.x < 8 * 40, `tank crossed the pit (x=${t.player.x.toFixed(0)})`);
   const e = mk(true); e.player.x = 9 * 40 + 20; e.player.y = 300; e.player.vx = e.player.vy = 0;
   ok(e.grid[7][9] === 3, 'test setup');
-  S.step(e, { lumen: true }); run(e, 40);
+  S.step(e, { formKey: 'lumen' }); run(e, 40);
   ok(e.player.form === 'tank' && e.player.lxT === 0 && e.grid[cellOf(e.player.y)][cellOf(e.player.x)] === 0, `form ended over a pit and was not resolved (${e.player.x.toFixed(0)},${e.player.y.toFixed(0)})`);
   say(`hover: crossed pit=${overPit}, stopped at wall x=${p.x.toFixed(1)}; tank blocked at x=${t.player.x.toFixed(0)}; fold-back over a pit resolved to floor cell ${cellOf(e.player.x)},${cellOf(e.player.y)}`);
 }
@@ -260,7 +260,7 @@ console.log('== Lumen: defence ==');
   const sh = S.spawnShell(sim, { x: p.x + 90, y: p.y, ang: Math.PI, speed: 3, ric: 0, owner: 99, team: 'e' });
   let en0 = 0, en1 = 0, ticks = 0;
   for (let k = 0; k < 40 && sh.team === 'e'; k++) { en0 = p.en; S.step(sim, {}); en1 = p.en; ticks++; }
-  ok(sh.team === 'p' && sh.vx > 0 && sh.lum, 'aura did not turn the shell around');
+  ok(sh.team === 'p' && sh.vx > 0 && sh.noSelf, 'aura did not turn the shell around');
   ok(near(en1 - en0 - LU.EN_REGEN, -12, 0.05), `deflect cost ${(en0 + LU.EN_REGEN - en1).toFixed(2)}`);
   ok(Math.hypot(sh.x - p.x, sh.y - p.y) < 50, 'deflected too early/late');
   run(sim, 200);
@@ -288,10 +288,10 @@ console.log('== Lumen: defence ==');
   ok(col && p.alive && p.form === 'tank' && p.lxT === 0 && sim.status === 'play', 'low-energy hit did not collapse the form');
   ok(p.lock >= 355 && p.iframes >= 85, `lock ${p.lock}, iframes ${p.iframes}`);
   const hp = p.hp; S.damageTank(sim, p, 5); ok(p.hp === hp, 'no invulnerability after collapse');
-  S.step(sim, { lumen: true }); ok(p.form === 'tank' && evs(sim, 'lumenDeny').length === 1, 'G worked during the lockout');
-  run(sim, 100); S.step(sim, { lumen: true }); ok(p.form === 'tank', 'G worked at 100 ticks into the lockout');
-  const L0 = p.lock; run(sim, L0 - 2); S.step(sim, { lumen: true }); ok(p.form === 'tank', 'G at lock=1 worked');
-  S.step(sim, { lumen: true }); ok(p.form === 'lumen', 'G did not work after the lockout');
+  S.step(sim, { formKey: 'lumen' }); ok(p.form === 'tank' && evs(sim, 'lumenDeny').length === 1, 'G worked during the lockout');
+  run(sim, 100); S.step(sim, { formKey: 'lumen' }); ok(p.form === 'tank', 'G worked at 100 ticks into the lockout');
+  const L0 = p.lock; run(sim, L0 - 2); S.step(sim, { formKey: 'lumen' }); ok(p.form === 'tank', 'G at lock=1 worked');
+  S.step(sim, { formKey: 'lumen' }); ok(p.form === 'lumen', 'G did not work after the lockout');
   say(`collapse: low-energy hit -> back to the tank, alive, lock ${(LU.LOCK / 60)} s, invulnerable ${(LU.IFRAMES / 60).toFixed(1)} s, G denied until the lockout ended`);
   const sim2 = dbare(), q = lumen(sim2); q.en = 30;
   sim2.mines.push({ id: 90, x: q.x + 20, y: q.y, owner: 99, team: 'e', age: 70, alive: true, nextBeep: 9999 });
@@ -306,7 +306,7 @@ console.log('== Comet Dash ==');
   sim.grid[7][6] = 3; sim.grid[7][7] = 3;
   const tgt = dummy(sim, 'sentry', 330, 300);
   const x0 = p.x, en0 = p.en;
-  S.step(sim, { jump: true, mx: 1, my: 0 });
+  S.step(sim, { space: true, mx: 1, my: 0 });
   ok(!!p.dash, 'dash did not start');
   const startCost = en0 - p.en;
   ok(near(startCost, 15, 0.01), `dash cost ${startCost.toFixed(2)}`);
@@ -316,26 +316,26 @@ console.log('== Comet Dash ==');
   ok(n + 1 === LU.DASH.dur, `dash took ${n + 1} ticks`);
   ok(pit && inv, 'dash did not cross the pit / was not invulnerable');
   ok(!tgt.alive, 'dash did not destroy the tank in the way');
-    S.step(sim, { jump: true, mx: 0, my: 1 }); ok(!p.dash, 'second dash inside the cooldown');
+    S.step(sim, { space: true, mx: 0, my: 1 }); ok(!p.dash, 'second dash inside the cooldown');
   say(`dash: ${(p.x - x0).toFixed(1)}px in ${n + 1} ticks (0.25 s), crossed pit=${pit}, invulnerable=${inv}, killed the tank in the way=${!tgt.alive}, cost ${startCost.toFixed(1)}, cooldown blocks a re-dash`);
 }
 {
   const sim = dbare(), p = lumen(sim); sim.grid[7][8] = 1; p.vx = p.vy = 0;
-  S.step(sim, { jump: true, mx: 1 }); run(sim, 30);
+  S.step(sim, { space: true, mx: 1 }); run(sim, 30);
   ok(p.x <= 8 * 40 - p.r + 0.5 && p.x > 8 * 40 - p.r - 8 && !p.dash, `dash did not stop at the wall (x=${p.x.toFixed(1)})`);
   const sim2 = dbare(), q = lumen(sim2); q.x = 400; q.y = 300; q.turret = 0;
-  S.step(sim2, { jump: true });
+  S.step(sim2, { space: true });
   run(sim2, 20); ok(near(q.x, 600, 5), `standing dash went to ${q.x.toFixed(1)}`);
   say(`dash: stopped at the wall at x=${p.x.toFixed(1)} (wall face 320, radius 13); standing dash follows the aim direction`);
   const sim3 = dbare(), r = lumen(sim3); r.vx = r.vy = 0;
-  S.step(sim3, { jump: true, mx: 1 }); run(sim3, 16);
+  S.step(sim3, { space: true, mx: 1 }); run(sim3, 16);
   const t1 = dummy(sim3, 'sentry', 300, 300), t2 = dummy(sim3, 'sentry', 350, 316);
   S.spawnShell(sim3, { x: 290, y: 300, ang: Math.PI / 2, speed: 0.1, ric: 0, owner: 99, team: 'e' });
   S.step(sim3, {});
   ok(!t1.alive && !t2.alive, 'trail did not destroy tanks');
   ok(sim3.shells.length === 0, 'trail did not remove the shell');
   const sim4 = dbare(), s4 = lumen(sim4); s4.vx = s4.vy = 0;
-  S.step(sim4, { jump: true, mx: 1 }); run(sim4, 100);
+  S.step(sim4, { space: true, mx: 1 }); run(sim4, 100);
   const late = dummy(sim4, 'sentry', 300, 300); S.step(sim4, {});
   ok(late.alive, 'trail still burning after 1.5 s');
   say(`trail: kills tanks and shells touching it (${t1.alive || t2.alive ? 'FAIL' : 'both died'}); expired after 1.5 s`);
@@ -350,7 +350,7 @@ console.log('== Time Fold ==');
     S.spawnShell(sim, { x: 900, y: 150, ang: Math.PI, speed: 3, ric: 0, owner: 99, team: 'e' });
     S.spawnShell(sim, { x: 100, y: 100, ang: 0, speed: 3, ric: 0, owner: 98, team: 'p' });
     let cost = 0;
-    if (fold) { const e0 = p.en; S.step(sim, { tele: true }); cost = e0 - p.en; ok(sim.fold > 0, 'Time Fold did not start'); }
+    if (fold) { const e0 = p.en; S.step(sim, { secondary: true }); cost = e0 - p.en; ok(sim.fold > 0, 'Time Fold did not start'); }
     return { sim, p, tw, cost };
   };
   const a = build(false), b = build(true);
@@ -367,12 +367,12 @@ console.log('== Time Fold ==');
   ok(rTank > 0.1 && rTank < 0.35, `enemy tank movement ratio ${rTank.toFixed(3)}`);
   ok(near(rPlayer, 1, 0.01), `player speed ratio ${rPlayer.toFixed(3)}`);
   ok(near(b.cost, 35, 0.01), `fold cost ${b.cost.toFixed(2)}`);
-  S.step(b.sim, { tele: true });
+  S.step(b.sim, { secondary: true });
   ok(b.sim.fold > 0 && b.p.cdFold > 0, 'cooldown state');
   const left = b.sim.fold;
   run(b.sim, left - 1); ok(b.sim.fold === 1, 'fold timer off'); S.step(b.sim, {}); ok(b.sim.fold === 0 && b.sim.foldK === 1, 'fold did not end');
   ok(b.p.cdFold > 0, 'fold cooldown too short');
-  const cd = b.p.cdFold; run(b.sim, cd); b.p.en = 100; S.step(b.sim, { tele: true });
+  const cd = b.p.cdFold; run(b.sim, cd); b.p.en = 100; S.step(b.sim, { secondary: true });
   ok(b.sim.fold > 0, 'Time Fold not available after its cooldown');
   say(`time fold: enemy shell x${rShell.toFixed(2)}, enemy tank x${rTank.toFixed(2)}, player's own shell x${rPlayerShell.toFixed(2)}, player speed x${rPlayer.toFixed(2)}; cost ${b.cost.toFixed(1)}, lasts 3.5 s, cooldown ~10 s`);
 }
@@ -382,7 +382,7 @@ console.log('== Starfall ==');
   sim.grid[7][10] = 1; sim.grid[6][10] = 1; sim.grid[8][10] = 1;
   const a = dummy(sim, 'sentry', 500, 300), b = dummy(sim, 'sentry', 300, 100), c = dummy(sim, 'sentry', 900, 540);
   p.en = 100; const en0 = p.en;
-  S.step(sim, { grapple: true, ax: 600, ay: 300 });
+  S.step(sim, { shift: true, ax: 600, ay: 300 });
   const tids = sim.darts.map((d) => d.tid);
   ok(sim.darts.length === 8 && new Set(tids).size === 3 && [a, b, c].every((t) => tids.includes(t.id)), `dart targets ${tids}`);
   ok(near(en0 - p.en, 30, 0.01), `starfall cost ${en0 - p.en}`);
@@ -391,13 +391,13 @@ console.log('== Starfall ==');
   say(`starfall: 8 darts, targets ${tids.join(',')} (3 distinct), all 3 enemies killed (one behind a wall) in ${n} ticks, cost 30`);
   const s2 = dbare(), q = lumen(s2); s2.tanks[1].alive = false;
   const es = []; for (let i = 0; i < 10; i++) es.push(dummy(s2, 'sentry', 300 + i * 70, 120 + (i % 3) * 150));
-  q.en = 100; S.step(s2, { grapple: true, ax: 600, ay: 300 });
+  q.en = 100; S.step(s2, { shift: true, ax: 600, ay: 300 });
   const d2 = new Set(s2.darts.map((d) => d.tid));
   const nearest8 = es.slice().sort((x, y) => Math.hypot(x.x - q.x, x.y - q.y) - Math.hypot(y.x - q.x, y.y - q.y)).slice(0, 8).map((t) => t.id);
   ok(d2.size === 8 && nearest8.every((id) => d2.has(id)), '10 enemies: darts did not take the 8 nearest');
   const s3 = dbare(), r = lumen(s3); s3.tanks[1].alive = false; r.en = 100;
   let ex = null, fizz = 0;
-  try { S.step(s3, { grapple: true, ax: 600, ay: 300 }); ok(s3.darts.length === 8, 'no darts without enemies'); for (let k = 0; k < 120; k++) { S.step(s3, {}); fizz += evs(s3, 'lumenStarFizzle').length; for (const d of s3.darts) if (!Number.isFinite(d.x + d.y + d.z)) throw new Error('non-finite dart'); } } catch (e) { ex = e; }
+  try { S.step(s3, { shift: true, ax: 600, ay: 300 }); ok(s3.darts.length === 8, 'no darts without enemies'); for (let k = 0; k < 120; k++) { S.step(s3, {}); fizz += evs(s3, 'lumenStarFizzle').length; for (const d of s3.darts) if (!Number.isFinite(d.x + d.y + d.z)) throw new Error('non-finite dart'); } } catch (e) { ex = e; }
   ok(!ex && s3.darts.length === 0 && fizz === 8 && r.alive, `fizzle failed: ${ex} darts=${s3.darts.length} fizz=${fizz}`);
   say(`starfall: with 10 enemies the 8 nearest are chosen; with none the darts spiral out and fizzle (${fizz} fizzle events), no errors`);
 }
@@ -416,7 +416,7 @@ console.log('== Campaign ==');
 {
   const sim = S.create(0, { seed: 3 }); sim.tanks.length = 1; sim.shells = [];
   const p = sim.player, x0 = p.x, y0 = p.y, all = [];
-  for (let k = 0; k < 80; k++) { S.step(sim, { lumen: true, xf: true, jump: true, tele: true, grapple: true, fire: k > 5, ax: 700, ay: 500 }); all.push(...sim.events.map((e) => e.type)); }
+  for (let k = 0; k < 80; k++) { S.step(sim, { formKey: k % 2 ? 'lumen' : 'colossus', space: true, secondary: true, shift: true, fire: k > 5, ax: 700, ay: 500 }); all.push(...sim.events.map((e) => e.type)); }
   ok(p.form === 'tank' && p.lxT === 0 && !p.dash && !p.beam && p.x === x0 && p.y === y0, 'Lumen inputs worked in Campaign');
   ok(!all.some((t) => t.startsWith('lumen')), 'Campaign emitted Lumen events');
   const d = S.create(0, { seed: 3 }); d.mode = 'director';
@@ -442,7 +442,7 @@ for (let i = 0; i < RY.LEVELS.length; i++) {
         aim = near1 && rng() < 0.85 ? { x: near1.x, y: near1.y } : { x: rng() * sim.W, y: rng() * sim.H };
       }
       const hold = (k % 150) < 110;
-      const inp = { mx: st.mx, my: st.my, ax: aim.x, ay: aim.y, fire: hold, mine: rng() < 0.01, lumen: p.form !== 'lumen' && p.lock <= 0 && p.lxT === 0, xf: false, jump: rng() < 0.03, tele: rng() < 0.01, grapple: rng() < 0.03 };
+      const inp = { mx: st.mx, my: st.my, ax: aim.x, ay: aim.y, fire: hold, mine: rng() < 0.01, formKey: p.form !== 'lumen' && p.lock <= 0 && p.lxT === 0 ? 'lumen' : null, space: rng() < 0.03, secondary: rng() < 0.01, shift: rng() < 0.03 };
       S.step(sim, inp);
       for (const e of sim.events) { evCount++; used[e.type] = (used[e.type] || 0) + 1; }
       const fin = Number.isFinite;
@@ -484,7 +484,7 @@ console.log('== Lumen: beam-sweep stress, 90 simulated seconds per mission, enem
         }
         if (sim.status !== 'play') sim.status = 'play';
         ang += 0.03 + 0.02 * Math.sin(k / 50);
-        const inp = { mx: Math.round(Math.cos(k / 90)), my: Math.round(Math.sin(k / 70)), ax: p.x + Math.cos(ang) * 300, ay: p.y + Math.sin(ang) * 300, fire: (k % 400) < 330, mine: false, lumen: p.form !== 'lumen' && p.lock <= 0 && p.lxT === 0, xf: false, jump: false, tele: k % 700 === 5, grapple: false };
+        const inp = { mx: Math.round(Math.cos(k / 90)), my: Math.round(Math.sin(k / 70)), ax: p.x + Math.cos(ang) * 300, ay: p.y + Math.sin(ang) * 300, fire: (k % 400) < 330, mine: false, formKey: p.form !== 'lumen' && p.lock <= 0 && p.lxT === 0 ? 'lumen' : null, secondary: k % 700 === 5 };
         S.step(sim, inp);
         if (!Number.isFinite(p.x + p.y + p.en)) throw new Error('non-finite player');
         for (const t of sim.tanks) if (!Number.isFinite(t.x + t.y)) throw new Error('non-finite tank ' + t.type);

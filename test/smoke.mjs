@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ctx = vm.createContext({ console, Math });
-for (const f of ['config', 'levels', 'ai', 'sim', 'lumen']) {
+for (const f of ['config', 'menu_registry', 'forms', 'levels', 'ai', 'sim', 'form_colossus', 'lumen', 'form_lumen']) {
   vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
 }
 const RY = ctx.RY, S = RY.Sim, C = RY.CFG;
@@ -214,7 +214,7 @@ const run = (sim, n, inp) => { for (let k = 0; k < n; k++) S.step(sim, inp || {}
 const dummy = (sim, type, x, y) => { const t = S.addTank(sim, type, x, y, 'e'); t.frozen = true; return t; };
 const evs = (sim, type) => sim.events.filter((e) => e.type === type);
 function unfold(sim) {
-  S.step(sim, { xf: true });
+  S.step(sim, { formKey: 'colossus' });
   for (let k = 0; k < 100 && !S.active(sim, sim.player); k++) S.step(sim, {});
   ok(S.active(sim, sim.player), 'Colossus never became active');
 }
@@ -230,7 +230,7 @@ console.log("== Director's Cut ==");
   S.spawnShell(sim, { x: 260, y: 300, ang: 0, speed: 0.2, ric: 0, owner: 99, team: 'e' });
   S.spawnShell(sim, { x: 900, y: 120, ang: 0, speed: 0.2, ric: 0, owner: 99, team: 'e' });
   const rBefore = p.r;
-  S.step(sim, { xf: true });
+  S.step(sim, { formKey: 'colossus' });
   ok(p.form === 'colossus' && p.xfT > 0, 'F did not start the transform');
   const x0 = sim.shells[0].x;
   run(sim, 20);
@@ -247,7 +247,7 @@ console.log("== Director's Cut ==");
   run(sim, 5, { mx: 1, my: 0 }); const x1 = p.x; run(sim, 20, { mx: 1, my: 0 });
   const ratio = (p.x - x1) / speedTank;
   ok(ratio > 1.25 && ratio < 1.45, `Colossus speed ratio ${ratio.toFixed(2)}`);
-  S.step(sim, { xf: true });
+  S.step(sim, { formKey: 'colossus' });
   ok(p.form === 'tank', 'F did not fold back');
   let n = 0; while (p.xfT > 0 && n < 100) { S.step(sim, {}); n++; }
   ok(p.xfT === 0 && n < 40, `fold back took ${n} ticks`);
@@ -286,7 +286,7 @@ console.log("== Director's Cut ==");
   const A1 = dbare(), p = A1.player; unfold(A1);
   A1.grid[7][6] = 1; A1.grid[7][7] = 1; A1.grid[7][8] = 3; A1.grid[7][10] = 2;
   const e = dummy(A1, 'sentry', 370, 330);
-  S.step(A1, { jump: true, mx: 1, my: 0 });
+  S.step(A1, { space: true, mx: 1, my: 0 });
   ok(!!p.jump, 'jump did not start');
   let inWall = false, inPit = false, maxZ = 0, startedX = p.x;
   S.spawnShell(A1, { x: 200, y: 300, ang: 0, speed: 0.1, ric: 0, owner: 99, team: 'e' });
@@ -303,25 +303,25 @@ console.log("== Director's Cut ==");
   ok(Math.abs(p.x - (startedX + 160)) < 14 && floorAt(A1, p), `landed at ${p.x.toFixed(0)},${p.y.toFixed(0)}`);
   ok(!e.alive && A1.grid[7][10] === 0, 'landing shockwave missed the tank / breakable wall');
   const B = dbare(); unfold(B); B.grid[7][9] = 1;
-  S.step(B, { jump: true, mx: 1, my: 0 }); run(B, 50);
+  S.step(B, { space: true, mx: 1, my: 0 }); run(B, 50);
   ok(!B.player.jump && floorAt(B, B.player) && Math.hypot(B.player.x - 360, B.player.y - 300) < 60, `wall landing resolved to ${B.player.x.toFixed(0)},${B.player.y.toFixed(0)}`);
   const C2 = dbare(); unfold(C2); const cx0 = C2.player.x, cy0 = C2.player.y;
-  S.step(C2, { jump: true }); let zUp = 0; for (let k = 0; k < 60; k++) { S.step(C2, {}); zUp = Math.max(zUp, C2.player.z); }
+  S.step(C2, { space: true }); let zUp = 0; for (let k = 0; k < 60; k++) { S.step(C2, {}); zUp = Math.max(zUp, C2.player.z); }
   ok(zUp > 30 && Math.hypot(C2.player.x - cx0, C2.player.y - cy0) < 1, 'standing jump should go straight up and land in place');
   say(`jump: crossed wall=${inWall} pit=${inPit} maxZ=${maxZ.toFixed(0)} landed x=${p.x.toFixed(0)} (start ${startedX.toFixed(0)}), shell-immune=${p.armor === 3}, shockwave killed tank=${!e.alive}, wall-landing resolved to ${B.player.x.toFixed(0)},${B.player.y.toFixed(0)} floor=${floorAt(B, B.player)}, standing jump z=${zUp.toFixed(0)}`);
 }
 {
   const sim = dbare(), p = sim.player; unfold(sim);
-  S.step(sim, { tele: true, ax: 700, ay: 500 });
+  S.step(sim, { secondary: true, ax: 700, ay: 500 });
   ok(p.x === 700 && p.y === 500 && evs(sim, 'teleport').length === 1, `teleport landed at ${p.x},${p.y}`);
-  S.step(sim, { tele: true, ax: 300, ay: 300 });
+  S.step(sim, { secondary: true, ax: 300, ay: 300 });
   ok(p.x === 700, 'second teleport inside the cooldown worked');
   run(sim, 30);
   sim.grid[5][20] = 1;
-  S.step(sim, { tele: true, ax: 820, ay: 220 });
+  S.step(sim, { secondary: true, ax: 820, ay: 220 });
   ok(floorAt(sim, p) && Math.hypot(p.x - 820, p.y - 220) < 45 && !(p.x === 700), `blocked teleport landed ${p.x.toFixed(0)},${p.y.toFixed(0)}`);
   run(sim, 30);
-  S.step(sim, { tele: true, ax: -50, ay: -50 });
+  S.step(sim, { secondary: true, ax: -50, ay: -50 });
   ok(floorAt(sim, p) && p.x > 40 && p.y > 40, 'out-of-arena teleport not resolved');
   say(`teleport: exact landing 700,500; cooldown blocked 2nd; blocked target resolved to floor; out-of-arena resolved to ${p.x.toFixed(0)},${p.y.toFixed(0)}`);
 }
@@ -329,7 +329,7 @@ console.log("== Director's Cut ==");
   const A1 = dbare(), p = A1.player; unfold(A1);
   A1.grid[7][12] = 1; A1.grid[7][7] = 3; A1.grid[7][8] = 3;
   const bystander = dummy(A1, 'sentry', 330, 325);
-  S.step(A1, { grapple: true, ax: 600, ay: 300 });
+  S.step(A1, { shift: true, ax: 600, ay: 300 });
   ok(!!p.grap, 'grapple did not fire');
   let overPit = false, ticks = 0, hist = [];
   while (p.grap && ticks < 150) { S.step(A1, {}); ticks++; if (p.grap && p.grap.state === 'reel') { hist.push(p.grap.state); const cx = Math.floor(p.x / 40); if (A1.grid[7][cx] === 3) overPit = true; } }
@@ -339,12 +339,12 @@ console.log("== Director's Cut ==");
   ok(!bystander.alive, 'tank touched during the reel survived');
   const B = dbare(); unfold(B);
   const tgt = dummy(B, 'sentry', 440, 300);
-  S.step(B, { grapple: true, ax: 600, ay: 300 });
+  S.step(B, { shift: true, ax: 600, ay: 300 });
   let t2 = 0; while (B.player.grap && t2 < 150) { S.step(B, {}); t2++; }
   ok(!tgt.alive && B.player.alive && B.player.x < 440 && floorAt(B, B.player), 'enemy anchor not destroyed');
   const M = dbare(); unfold(M); M.player.y = 100;
   const sx = M.player.x, sy = M.player.y;
-  S.step(M, { grapple: true, ax: 900, ay: 100 });
+  S.step(M, { shift: true, ax: 900, ay: 100 });
   let sawMiss = false, t3 = 0; while (M.player.grap && t3 < 150) { S.step(M, {}); t3++; if (evs(M, 'grappleMiss').length) sawMiss = true; }
   ok(sawMiss && !M.player.grap && M.player.x === sx && M.player.y === sy && M.player.cdGrap > 0 === (M.player.cdGrap > 0), 'grapple miss did not retract in place');
   say(`grapple: wall anchor ended x=${p.x.toFixed(0)} over pit=${overPit} bystander crushed=${!bystander.alive}; enemy anchor killed=${!tgt.alive}; miss retracted in ${t3} ticks, position unchanged=${M.player.x === sx}`);
@@ -367,13 +367,13 @@ console.log("== Director's Cut ==");
   const sim = S.create(0, { seed: 3 }); sim.tanks.length = 1; sim.shells = [];
   const p = sim.player; const x0 = p.x, y0 = p.y;
   ok(sim.mode === 'campaign', 'default mode not campaign');
-  const all = []; run(sim, 40, { xf: true, jump: true, tele: true, grapple: true, ax: 700, ay: 500 });
+  const all = []; run(sim, 40, { formKey: 'colossus', space: true, secondary: true, shift: true, ax: 700, ay: 500 });
   const d = dbare(); d.mode = 'director';
-  for (let k = 0; k < 40; k++) { S.step(sim, { xf: true, jump: true, tele: true, grapple: true, ax: 700, ay: 500 }); all.push(...sim.events.map((e) => e.type)); }
+  for (let k = 0; k < 40; k++) { S.step(sim, { formKey: 'colossus', space: true, secondary: true, shift: true, ax: 700, ay: 500 }); all.push(...sim.events.map((e) => e.type)); }
   ok(p.form === 'tank' && p.xfT === 0 && !p.jump && !p.grap && p.x === x0 && p.y === y0, 'abilities worked in Campaign');
   ok(!all.some((t) => ['transform', 'jump', 'teleport', 'grappleFire', 'superMissile'].includes(t)), 'Campaign emitted ability events');
   const dd = dbare(), q = dd.player;
-  run(dd, 5, { jump: true, tele: true, grapple: true, ax: 700, ay: 500 });
+  run(dd, 5, { space: true, secondary: true, shift: true, ax: 700, ay: 500 });
   ok(q.x === 200 && q.y === 300 && !q.jump && !q.grap, 'abilities worked in tank form');
   S.step(dd, { fire: true, ax: 700, ay: 300 });
   ok(dd.shells.length === 1 && evs(dd, 'fire').length === 1, 'tank form in Director\'s Cut does not fire shells');
@@ -399,7 +399,7 @@ for (let i = 0; i < RY.LEVELS.length; i++) {
         for (const t of sim.tanks) if (t.team === 'e' && t.alive) { const d = Math.hypot(t.x - p.x, t.y - p.y); if (d < nd) { nd = d; near = t; } }
         aim = near && rng() < 0.7 ? { x: near.x, y: near.y } : { x: rng() * sim.W, y: rng() * sim.H };
       }
-      const inp = { mx: st.mx, my: st.my, ax: aim.x, ay: aim.y, fire: true, mine: rng() < 0.01, xf: k === 5 || rng() < 0.002, jump: rng() < 0.03, tele: rng() < 0.03, grapple: rng() < 0.03 };
+      const inp = { mx: st.mx, my: st.my, ax: aim.x, ay: aim.y, fire: true, mine: rng() < 0.01, formKey: k === 5 || rng() < 0.002 ? 'colossus' : null, space: rng() < 0.03, secondary: rng() < 0.03, shift: rng() < 0.03 };
       S.step(sim, inp);
       for (const e of sim.events) { evCount++; used[e.type] = (used[e.type] || 0) + 1; }
       checkInvariants(sim, label);

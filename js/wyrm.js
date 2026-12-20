@@ -1,7 +1,7 @@
 (function () {
   const RY = (typeof window !== 'undefined' ? window : globalThis).RY ||= {};
   const C = RY.CFG, TT = C.TILE, CELL = C.CELL, COLS = C.COLS, ROWS = C.ROWS;
-  const WY = RY.WY, DC = RY.DC, S = RY.Sim, X = S.x, BR = WY.BURROW, SP = WY.SPIT, WH = WY.WHIP, HO = WY.HOLE;
+  const WY = RY.WY, DC = RY.DC, S = RY.Sim, X = S.x, BR = WY.BURROW, WH = WY.WHIP, HO = WY.HOLE;
   const WPX = COLS * CELL, HPX = ROWS * CELL, TAU = Math.PI * 2;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const ev = (sim, type, o) => sim.events.push(Object.assign({ type }, o));
@@ -11,8 +11,8 @@
   const bodyLen = (p) => p.seg * WY.SP;
 
   function init(sim, p) {
-    Object.assign(sim, { globs: [], pools: [], holes: [] });
-    Object.assign(p, { wxT: 0, wx: 0, seg: WY.SEGS, regT: 0, breath: BR.breath, bur: false, digLatch: false, cdBur: 0, cdSpit: 0, cdWhip: 0, cdHole: 0, pass: 0, whip: null, wlock: 0, path: [], plen: 0, segs: [], wmorph: null, px: p.x, py: p.y });
+    sim.holes = [];
+    Object.assign(p, { wxT: 0, wx: 0, seg: WY.SEGS, regT: 0, breath: BR.breath, bur: false, digLatch: false, cdBur: 0, cdWhip: 0, cdHole: 0, pass: 0, whip: null, wlock: 0, path: [], plen: 0, segs: [], px: p.x, py: p.y });
   }
 
   // ---------- body: follow-the-leader along the head's own path ----------
@@ -77,49 +77,25 @@
     if (S.tileAt(sim, Math.floor(p.x / CELL), Math.floor(p.y / CELL)) !== TT.FLOOR) X.settle(sim, p);
   }
 
-  function begin(sim, p, from) {
-    if (from === 'lumen') {
-      p.chg = 0; p.beam = null; p.dash = null; p.hover = false; p.lxT = 0; p.lx = 0; sim.lumenGlow = []; sim.lumenWall = {};
-    } else if (from === 'colossus') {
-      p.xfT = 0; p.xf = 0; p.grap = null; p.jump = null;
-    }
+  function enter(sim, p, from) {
     settleIfNeeded(sim, p);
-    Object.assign(p, { form: 'wyrm', seg: WY.SEGS, regT: 0, breath: BR.breath, bur: false, digLatch: true, pass: 0, whip: null, px: p.x, py: p.y });
+    Object.assign(p, { seg: WY.SEGS, regT: 0, breath: BR.breath, bur: false, digLatch: true, pass: 0, whip: null, px: p.x, py: p.y });
     p.vx = p.vy = 0;
     layTail(sim, p);
-    if (from === 'tank') { p.wxT = 1; p.wmorph = null; ev(sim, 'wyrmXf', { dir: 1, x: p.x, y: p.y }); }
-    else { p.wxT = WY.XF_FROM; p.wmorph = { from, t: 0, dur: 20 }; ev(sim, 'wyrmMorph', { to: 'wyrm', from, x: p.x, y: p.y }); }
+    if (from === 'tank') { p.wxT = 1; ev(sim, 'wyrmXf', { dir: 1, x: p.x, y: p.y }); }
+    else { p.wxT = WY.XF_FROM; ev(sim, 'wyrmMorph', { to: 'wyrm', from, x: p.x, y: p.y }); }
     p.wx = p.wxT / WY.XF_DUR;
   }
 
-  function leave(sim, p) {
-    p.bur = false; p.whip = null; p.wxT = 0; p.wx = 0;
-    p.wmorph = { from: 'wyrm', t: 0, dur: 20 };
-  }
-
-  function toColossus(sim, p) {
-    p.form = 'colossus'; p.xfT = DC.XF_DUR - 30; p.xf = p.xfT / DC.XF_DUR; p.armor = DC.ARMOR; p.armorT = 0;
-    leave(sim, p);
-    ev(sim, 'wyrmMorph', { to: 'colossus', x: p.x, y: p.y });
-  }
-
-  function toLumen(sim, p) {
-    const n = sim.events.length;
-    RY.Lumen.toggle(sim, p);
-    if (p.form !== 'lumen') return;
-    p.lxT = RY.LU.XF_FROM_COL; p.lx = p.lxT / RY.LU.XF_DUR;
-    for (let i = n; i < sim.events.length; i++) if (sim.events[i].type === 'lumenXf') { sim.events[i].type = 'lumenMorph'; sim.events[i].to = 'lumen'; }
-    leave(sim, p);
-  }
-
-  function foldBack(sim, p) {
-    p.form = 'tank'; p.wxT = WY.XF_DUR - 1; p.wx = p.wxT / WY.XF_DUR; p.whip = null; p.bur = false;
-    ev(sim, 'wyrmXf', { dir: -1, x: p.x, y: p.y });
+  function exit(sim, p, to) {
+    p.bur = false; p.whip = null;
+    if (to === 'tank') { p.wxT = WY.XF_DUR - 1; p.wx = p.wxT / WY.XF_DUR; ev(sim, 'wyrmXf', { dir: -1, x: p.x, y: p.y }); }
+    else { p.wxT = 0; p.wx = 0; }
   }
 
   function collapse(sim, p) {
     ev(sim, 'wyrmCollapse', { x: p.x, y: p.y, hull: p.hull, segs: p.segs.map((s) => ({ x: s.x, y: s.y, ang: s.ang })) });
-    p.form = 'tank'; p.wxT = 0; p.wx = 0; p.bur = false; p.whip = null; p.wmorph = null; p.seg = 0;
+    p.form = 'tank'; p.wxT = 0; p.wx = 0; p.bur = false; p.whip = null; p.morph = null; p.seg = 0;
     p.wlock = WY.LOCK; p.iframes = WY.IFRAMES; p.vx = p.vy = 0;
     settleIfNeeded(sim, p);
   }
@@ -303,19 +279,10 @@
     }
   }
 
-  // ---------- Ember Spit ----------
   function clampTarget(sim, ax, ay) {
     const x = clamp(ax, CELL + 6, WPX - CELL - 6), y = clamp(ay, CELL + 6, HPX - CELL - 6);
     if (X.solidCell(sim, Math.floor(x / CELL), Math.floor(y / CELL))) { const f = S.nearestFree(sim, x, y); return { x: f.x, y: f.y }; }
     return { x, y };
-  }
-
-  function spit(sim, p, inp) {
-    const T = clampTarget(sim, inp.ax, inp.ay), a = Math.atan2(T.y - p.y, T.x - p.x);
-    p.cdSpit = SP.cd; p.recoil = 1;
-    const x0 = p.x + Math.cos(a) * 22, y0 = p.y + Math.sin(a) * 22;
-    sim.globs.push({ id: sim.nextId++, x0, y0, x1: T.x, y1: T.y, x: x0, y: y0, z: 0, t: 0, dur: SP.flight });
-    ev(sim, 'wyrmSpit', { x: x0, y: y0, tx: T.x, ty: T.y, ang: a });
   }
 
   // ---------- Tail Whip ----------
@@ -359,42 +326,8 @@
     ev(sim, 'wyrmHole', { x: T.x, y: T.y, radius: HO.r });
   }
 
-  // ---------- world objects: spit globs, ember pools, sinkholes, flung mines (real ticks) ----------
+  // ---------- world objects: sinkholes, flung mines (real ticks) ----------
   function stepObjects(sim, p) {
-    for (const g of sim.globs) {
-      const k = Math.min(1, ++g.t / g.dur);
-      g.x = g.x0 + (g.x1 - g.x0) * k; g.y = g.y0 + (g.y1 - g.y0) * k; g.z = Math.sin(k * Math.PI) * SP.height;
-      if (g.t >= g.dur) {
-        g.dead = true;
-        sim.pools.push({ id: sim.nextId++, x: g.x1, y: g.y1, t: 0, life: SP.life });
-        while (sim.pools.length > SP.max) { const o = sim.pools.shift(); ev(sim, 'wyrmPoolOut', { x: o.x, y: o.y }); }
-        ev(sim, 'wyrmSpitLand', { x: g.x1, y: g.y1, radius: SP.r });
-      }
-    }
-    if (sim.globs.length) sim.globs = sim.globs.filter((g) => !g.dead);
-
-    if (sim.pools.length) {
-      const inside = new Set();
-      for (const o of sim.pools) {
-        o.t++;
-        for (const t of sim.tanks) {
-          if (!t.alive || t.team !== 'e' || inside.has(t.id) || Math.hypot(t.x - o.x, t.y - o.y) >= SP.r) continue;
-          inside.add(t.id);
-          t.emberT = (t.emberT || 0) + 1;
-          if (t.def.boss) { if (t.emberT >= SP.boss) { t.emberT = 0; hurt(sim, t, 1); ev(sim, 'wyrmBurn', { x: t.x, y: t.y }); } }
-          else if (t.emberT >= SP.burn) { hurt(sim, t, 99); ev(sim, 'wyrmBurn', { x: t.x, y: t.y }); }
-        }
-        let gone = false;
-        for (const s of sim.shells) {
-          if (!s.alive || s.team === 'p' || Math.hypot(s.x - o.x, s.y - o.y) >= SP.r) continue;
-          s.alive = false; gone = true; ev(sim, 'shellDie', { x: s.x, y: s.y }); ev(sim, 'wyrmBurnShell', { x: s.x, y: s.y });
-        }
-        if (gone) sim.shells = sim.shells.filter((s) => s.alive);
-      }
-      for (const t of sim.tanks) if (t.emberT && !inside.has(t.id)) t.emberT = 0;
-      for (let i = sim.pools.length - 1; i >= 0; i--) if (sim.pools[i].t >= sim.pools[i].life) { ev(sim, 'wyrmPoolOut', { x: sim.pools[i].x, y: sim.pools[i].y }); sim.pools.splice(i, 1); }
-    }
-
     for (const h of sim.holes) {
       h.t++;
       const pull = (e, rr, swallow) => {
@@ -445,7 +378,6 @@
   // ---------- per-tick hooks ----------
   // runs every real tick (also on ticks the world skips), before the player update
   function tick(sim, p) {
-    if (p.cdSpit > 0) p.cdSpit--;
     if (p.cdWhip > 0) p.cdWhip--;
     if (p.cdHole > 0) p.cdHole--;
     if (p.cdBur > 0) p.cdBur--;
@@ -463,24 +395,11 @@
     }
     p.wx = p.wxT / WY.XF_DUR;
     if (p.form === 'wyrm' && p.wxT > 0 && p.wxT < WY.XF_SLOW) sim.slowOn = true;
-    if (p.wmorph && ++p.wmorph.t >= p.wmorph.dur) p.wmorph = null;
     if (ready(p) && p.alive) {
       p.breath = p.bur ? Math.max(0, p.breath - 1) : Math.min(BR.breath, p.breath + BR.breath / BR.refill);
       if (p.seg < WY.SEGS) { if (++p.regT >= WY.REGROW) { p.regT = 0; grow(sim, p, 'time'); } } else p.regT = 0;
     } else if (!p.bur) p.breath = BR.breath;
     stepObjects(sim, p);
-  }
-
-  // true when the Wyrm owns this tick of the player update (also starts the transformation on H)
-  function pre(sim, p, inp) {
-    if (p !== sim.player || sim.players.length > 1) return false;
-    if (p.form === 'wyrm' || p.wxT > 0) { update(sim, p, inp); return true; }
-    if (!inp.wyrm) return false;
-    if (S.busy(p) || p.jump || p.grap || p.dash) return false;
-    if (p.form === 'lumen' && !RY.Lumen.ready(p)) return false;
-    if (p.wlock > 0) { ev(sim, 'wyrmDeny', { x: p.x, y: p.y, lock: p.wlock }); return true; }
-    begin(sim, p, p.form);
-    return true;
   }
 
   function update(sim, p, inp) {
@@ -494,43 +413,31 @@
       if (p.form === 'wyrm') { pathAdd(p); layout(p); }
       return;
     }
-    if (!p.bur) {
-      if (inp.wyrm) { foldBack(sim, p); return; }
-      if (inp.xf) { toColossus(sim, p); return; }
-      if (inp.lumen && RY.Lumen) { toLumen(sim, p); if (p.form !== 'wyrm') return; }
-    }
-    if (!inp.dig) p.digLatch = false;
+    if (!p.bur && inp.formKey && RY.Forms.switchTo(sim, p, inp.formKey)) return;
+    if (!inp.spaceHeld) p.digLatch = false;
     if (p.bur) {
       driveFree(p, dx, dy, WY.SPEED * BR.speed);
-      if (!inp.dig) surface(sim, p, 'release');
+      if (!inp.spaceHeld) surface(sim, p, 'release');
       else if (p.breath <= 0) surface(sim, p, 'breath');
       else { pathAdd(p); layout(p); }
       return;
     }
     X.drive(sim, p, dx, dy, WY.SPEED);
-    if (inp.dig && !p.digLatch && p.breath >= BR.min && p.cdBur <= 0) { dive(sim, p); pathAdd(p); layout(p); return; }
+    if (inp.spaceHeld && !p.digLatch && p.breath >= BR.min && p.cdBur <= 0) { dive(sim, p); pathAdd(p); layout(p); return; }
     const lp = p.pass <= 0 ? findLoop(p) : null;
     pathAdd(p); layout(p);
     if (lp) constrict(sim, p, lp);
     contact(sim, p);
     if (p.whip) stepWhip(sim, p);
-    if (aim && inp.fire && p.cdSpit <= 0) spit(sim, p, inp);
-    if (inp.tele && p.cdWhip <= 0 && !p.whip) startWhip(sim, p, inp);
-    if (aim && inp.grapple && p.cdHole <= 0) openHole(sim, p, inp);
+    if (inp.primary && p.cdWhip <= 0 && !p.whip) startWhip(sim, p, inp);
+    if (aim && inp.secondary && p.cdHole <= 0) openHole(sim, p, inp);
   }
 
-  const howto = {
-    title: "DIRECTOR'S CUT  -  H: the Wyrm",
-    lines: [
-      ['Passive', 'Constrict: cross your own body to snap the loop shut'],
-      ['Hold Space', 'Burrow: untouchable, under walls; erupts on surfacing'],
-      ['Click', 'Ember Spit: arcing glob, burning pool for 4 s'],
-      ['Right-click', 'Tail Whip: 360 deg sweep, clears shells, flings mines'],
-      ['Shift / E', 'Sinkhole: drags and swallows enemies at the cursor'],
-      ['', 'Health is 8 body segments: a hit removes one, they regrow over time.'],
-      ['', 'Body contact crushes tanks. Head only plus a hit folds you back (6 s).']
-    ]
-  };
+  // a clean world for a new Expedition room
+  function room(sim) { sim.holes = []; }
 
-  RY.Wyrm = { init, tick, update, pre, hit, shellHit, nearBody, ready, owns, walk, loopTarget, findLoop, howto };
+  RY.Wyrm = {
+    init, tick, update, enter, exit, hit, shellHit, nearBody, ready, owns, walk, loopTarget, findLoop, room,
+    busy: (p) => p.wxT > 0 && p.wxT < WY.XF_DUR, untouchable: (p) => !!p.bur, canLeave: (sim, p) => !p.bur, lock: (p) => p.wlock
+  };
 })();

@@ -13,7 +13,7 @@ Double-click `index.html` (works from `file://`).
 Title (click) leads to a menu with animated demo tanks behind it. Navigate with the mouse (hover + click) or Up/Down/Left/Right + Enter; Esc goes back one level.
 
 - **Campaign**: the original game, mission 1 onward.
-- **Director's Cut**: the same 24 missions and enemies, with three transformations, the Colossus (F), the Lumen (G) and the Wyrm (H) (below).
+- **Director's Cut**: the same 24 missions and enemies, with three transformations, the Colossus (F), the Lumen (G) and the Wyrm (H) (below). Every form is a registered module (see Adding a form).
 - **Co-op Online**: two players on two computers play the Campaign missions together (below).
 - **Expeditions**: three self-contained five-room expeditions, one machine at the end of each (below).
 - **Mission Select**: grid of the 24 missions by district. A toggle at the top picks Campaign or Director's Cut; missions up to the best reached in that mode are open, the rest are locked.
@@ -60,7 +60,7 @@ The ability bar adapts to the form (tank, Colossus, Lumen) with key labels, cool
 
 #### The Wyrm (H)
 
-**H** turns the tank into the Wyrm, a long segmented origami serpent in jade plates with brass edges, an ember glow in the creases and a wedge head about 1.6x the tank's size (the wall collision radius is the tank's). The transformation takes about 1.2 s, is invulnerable, and ends with a shock ring that deletes shells within 3 cells. H again folds back. **F**, **G** and **H** morph directly between all three forms. Campaign and co-op ignore H and every Wyrm input.
+**H** turns the tank into the Wyrm, a long segmented origami serpent in jade plates with brass edges, an ember glow in the creases and a folded-paper dragon head about twice the tank's size, with swept brass horns, whiskers and tusked jaws (the wall collision radius is the tank's). The transformation takes about 1.2 s, is invulnerable, and ends with a shock ring that deletes shells within 3 cells. H again folds back. **F**, **G** and **H** morph directly between all three forms. Campaign and co-op ignore H and every Wyrm input.
 
 The body is 8 segments that follow the head's path. A hit destroys the last segment; one regrows every 3 s, or at once on a kill by contact, Constrict or eruption. A hit with only the head left collapses the form: you survive as the tank with 1.5 s of invulnerability and a 6 s lockout on H. Tanks touching the body are crushed; the Warden loses 1 per 0.5 s of contact.
 
@@ -68,13 +68,10 @@ The body is 8 segments that follow the head's path. A hit destroys the last segm
 | --- | --- |
 | Passive | Constrict: crossing your own body closes a loop that destroys every tank, shell, mine and breakable wall inside (the Warden takes 2), then a 1 s pass-through window. A faint ember line hints at a possible closing point |
 | Hold Space | Burrow: untouchable, passes under walls, pits, tanks and mines, 40% faster. The breath gauge lasts 4 s and refills in 3 s. Surfacing lands on the nearest floor and erupts (about 1.8 cells: kills tanks, detonates mines, breaks walls) |
-| Left click | Ember Spit: an arcing glob that flies over walls and leaves a burning pool (about 1.3 cells, 4 s). A tank in it dies after 0.3 s, shells burn up. Max 3 pools, 1.2 s cooldown |
-| Right click | Tail Whip: a 0.35 s 360 degree sweep within about 3 cells. Kills tanks, clears shells, the Warden takes 1, mines are flung and detonate 0.5 s later. 3 s cooldown |
-| Shift or E | Sinkhole: 3 s, radius about 2.5 cells, drags and swallows tanks, shells and mines. The Warden is dragged, not swallowed, and takes 1 per second. 8 s cooldown |
+| Left click | Tail Whip: a 0.35 s 360 degree sweep within about 3 cells. Kills tanks, clears shells, the Warden takes 1, mines are flung and detonate 0.5 s later. 3 s cooldown |
+| Right click | Sinkhole at the cursor: 3 s, radius about 2.5 cells, drags and swallows tanks, shells and mines. The Warden is dragged, not swallowed, and takes 1 per second. 8 s cooldown |
 
-The HUD adapts: ability bar, segment chain, breath gauge and F/G/H slots, with a distinct crosshair. The built-in music gains a stalking bass layer in Wyrm form (not with a custom track); all sound is synthesized.
-
-How to Play hook: `RY.Wyrm.howto = { title, lines }` describes the form for a help page. `title` is a heading string; `lines` is an array of `[key, text]` pairs, where an empty `key` means a plain note line. The menu code does not render it yet.
+The HUD adapts: the form selector, the three ability slots (Tail Whip, Burrow, Sinkhole), the segment chain and breath gauge, with a distinct crosshair. The built-in music gains a stalking bass layer in Wyrm form (not with a custom track); all sound is synthesized.
 
 Mines arm after 1 s, blow after about 9 s, when an enemy comes close, or when any shell hits them. The blast (about 2 cells) kills any tank, including yours, removes breakable walls and chains other mines. Shells never break walls.
 
@@ -131,6 +128,7 @@ node test/lumen.mjs   # Lumen rules, every ability, campaign isolation, a script
 node test/boot_lumen.mjs  # stubbed boot flow: Director's Cut, G, every Lumen ability, collapse, F/G cross-morph, mission clear
 node test/wyrm.mjs    # Wyrm rules, every ability, campaign/co-op isolation, a scripted run of all 24 missions and a 90 s respawn stress per mission
 node test/boot_wyrm.mjs   # stubbed boot flow: Director's Cut, H, every Wyrm ability, loop, burrow/erupt, collapse, cross-morphs, mission clear
+node test/forms.mjs   # the form registry with a runtime fixture form (test/fixture_form.js): transforms for every pair, lockouts, input, routing, audio dispatch, HUD layout, mode gating
 node test/expedition.mjs  # Expeditions rules: all 15 rooms validated with the tightest gate window per room, transitions, unseen shooters, gates, hazards, AI, every Pulper phase and variation, scripted full runs and 60 s per-room stress
 node test/boot_expedition.mjs  # stubbed boot flow: Expeditions menu, room 1 to 2, death and retry, the Pulper, completion card, Director's Cut start
 node test/coop.mjs    # two-player rules + host/guest sessions over an in-memory link with latency, jitter and loss
@@ -145,3 +143,15 @@ node test/coop_live.mjs   # two headless Chromium instances, real PeerJS signall
 - `RY.Menu.register({ id, label, sub, order, enter, badge })` adds a main-menu row. `enter()` runs when it is chosen; `badge()` (optional) returns the right-aligned text. Rows are sorted by `order` (built-ins: Campaign 10, Director's Cut 20, Co-op 30, Mission Select 80, How to Play 90, Sound 100; use 40-70 for new modes). Up to 10 rows fit; the card shrinks rows automatically past 6.
 - `RY.HowTo.register({ id, title, order, draw(ctx, x, y, w) })` adds a How to Play section; `draw` paints from the top `y` and returns the height used. Sections flow through two columns and extra pages (Left/Right or the arrows). Helpers: `RY.HowTo.heading/line/note`.
 - `unregister(id)` exists on both. Tests should select a menu item by id (`menu().sel === id`), never by counting key presses (see `pick()` in `test/boot.mjs`).
+
+## Adding a form
+
+A Director's Cut form is one `RY.Forms.register(def)` call in `js/form_<id>.js`, plus its script tags in `index.html` (after `sim.js`/`render.js`/`audio.js` for the files it composes). No edit to `sim.js`, `render.js`, `audio.js`, `main.js`, `input.js`, `expedition_ui.js` or the HUD code is needed; `test/fixture_form.js` is a complete minimal example.
+
+- `id` (lowercase letters and digits; not `tank`, nor starting with `exp` or `sv`), `name`, `key` (a `KeyboardEvent.code`; pressing it transforms, pressing it again folds back, pressing another form's key morphs across), `order` (selector and How to Play order), `color` (accent in the selector), `lockMax` (lockout length in ticks, for the selector ring).
+- `sim`: `init(sim, p)` sets the form's player fields; `enter(sim, p, from)` / `exit(sim, p, to)` run on a switch (`from`/`to` is a form id or `'tank'`); `tick(sim, p)` runs every real tick; `update(sim, p, inp)` runs the player's tick while `owns(p)` is true. Optional: `canLeave`, `canEnter`, `busy` (mid-transform), `untouchable`, `hit(sim, p, src)` (return true to absorb a hit), `blastHit`, `shellHit`, `lock(p)` (ticks left), `room(sim)` / `expPost(sim, p)` for Expeditions. Announce arrival with an event whose type starts with the id (`<id>Xf`, `<id>Deny` for a lockout).
+- Input arrives as one standard set in `inp`: `mx my ax ay fire primary secondary space spaceHeld shift mine formKey` (built by `RY.Input.playerInput()`), so a form never reads keys itself.
+- `render`: `owns`, `drawPlayer`, `drawLeaving(ctx, p, k)`, `drawFloor`, `drawAbove`, `drawScreen`, `reticle`, `consume(e)`, `update(sim)`, `reset`, `gauges(ctx, p)` for top-bar gauges, `tabIcon(ctx, color)`, `icon(ctx, name, color)` for slot icons, `howtoArt(ctx)`.
+- `audio`: `music { step(dest, chord, i, t), tail, tc }` (a layer mixed in while the form is active), `sfx(name, o)` (names that start with the id are routed here), `loops(sim, p, on)` (called every frame while active, once with `on = false` afterwards), `persist(sim, p)`, `hitStop { eventType: ticks }`.
+- `hud.slots(p)` returns the ability slots (`key, name, icon, on, cd 0..1, active?, cost?`); the selector draws the tabs and the slot row for any number of forms. `howto { title, lines: [[key, text]] }` becomes a How to Play section (an empty key makes a note line).
+- Everything is optional apart from `id` and `key`. Forms only exist in Director's Cut (also inside Expeditions started in it); Campaign, Survival and co-op never call them.

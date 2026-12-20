@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const mem = new Map();
 const ctx = vm.createContext({ console, Math, localStorage: { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) } });
-for (const f of ['config', 'levels', 'ai', 'sim', 'lumen', 'wyrm', 'survival', 'rooms', 'hazards', 'expedition']) {
+for (const f of ['config', 'menu_registry', 'forms', 'levels', 'ai', 'sim', 'form_colossus', 'lumen', 'wyrm', 'form_lumen', 'form_wyrm', 'survival', 'rooms', 'hazards', 'expedition']) {
   vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
 }
 const RY = ctx.RY, S = RY.Sim, E = RY.Expedition, HZ = RY.Hazards, C = RY.CFG, EX = RY.EX, DC = RY.DC, LU = RY.LU;
@@ -718,14 +718,14 @@ section("Director's Cut in Expeditions: all three forms, beam costs, mode exclus
 {
   const WY = RY.WY;
   // F / G / H each transform from the tank inside an expedition
-  for (const [key, form, ready] of [['xf', 'colossus', (p) => p.xfT >= DC.XF_DUR], ['lumen', 'lumen', (p) => p.lxT >= LU.XF_DUR], ['wyrm', 'wyrm', (p) => p.wxT >= WY.XF_DUR]]) {
+  for (const [key, form, ready] of [['colossus', 'colossus', (p) => p.xfT >= DC.XF_DUR], ['lumen', 'lumen', (p) => p.lxT >= LU.XF_DUR], ['wyrm', 'wyrm', (p) => p.wxT >= WY.XF_DUR]]) {
     const sim = clearRoom(arena(0, 0, { mode: 'director' })), p = sim.player;
     p.x = 400; p.y = 300;
-    step(sim, 1, { [key]: true }); step(sim, 120);
+    step(sim, 1, { formKey: key }); step(sim, 120);
     ok(p.alive && p.form === form && ready(p), `Expeditions Director's Cut: key ${key} transforms into the ${form} (form ${p.form})`);
   }
   // a tank-mode (campaign) expedition ignores the keys
-  { const sim = clearRoom(arena(0, 0)), p = sim.player; step(sim, 1, { wyrm: true }); step(sim, 100, { lumen: true }); ok(p.form === 'tank', 'plain Expeditions mode ignores F/G/H'); }
+  { const sim = clearRoom(arena(0, 0)), p = sim.player; step(sim, 1, { formKey: 'wyrm' }); step(sim, 100, { formKey: 'lumen' }); ok(p.form === 'tank', 'plain Expeditions mode ignores F/G/H'); }
   // a Lance Gate beam costs each form its own price
   const shot = (setup) => {
     const sim = clearRoom(arena(0, 0, { mode: 'director' })), ex = sim.exp, p = sim.player;

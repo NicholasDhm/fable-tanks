@@ -19,13 +19,11 @@
   }
   function formAudio(sim) {
     const pl = sim.player, on = sim.status === 'play' && pl.alive && !ui.paused;
-    A().setLumen(on && pl.form === 'lumen'); A().setWyrm(on && pl.form === 'wyrm');
-    A().lumenLoop(on && pl.chg > 0 ? pl.chg / RY.LU.LANCE.charge : 0, on && pl.beam ? 1 : 0);
-    A().wyrmLoop(on && pl.bur ? 1 : 0, sim.pools ? Math.min(1, sim.pools.length / 2) : 0, sim.holes ? Math.min(1, sim.holes.length) : 0);
+    RY.Forms.audioFrame(A(), sim, on);
   }
   function toMenu() {
     ui.page = 'closing';
-    A().sfx('ui'); A().music(null); A().setTread(0); A().expLoop({}); A().setLumen(false); A().setWyrm(false); A().lumenLoop(0, 0); A().wyrmLoop(0, 0, 0);
+    A().sfx('ui'); A().music(null); A().setTread(0); A().expLoop({}); RY.Forms.silence(A());
     api().go('fade', () => { ui.sim = null; api().enterMenu(); RY.Main.menu.sel = 'expeditions'; });
   }
   function start(ei) {
@@ -118,8 +116,7 @@
     I().take('back');
     if (I().take('pause')) { ui.paused = !ui.paused; A().sfx('ui'); if (ui.paused) A().setTread(0); }
     if (ui.paused) { A().expLoop({}); formAudio(sim); if (I().take('quit')) toMenu(); return; }
-    const ax = I().axis(), m = I().mouse;
-    const input = { mx: ax.x, my: ax.y, ax: m.x, ay: m.y - HUD, fire: I().firing(), mine: I().take('mine'), jump: I().take('jump'), tele: I().take('tele'), grapple: I().take('grapple'), xf: I().take('xf'), lumen: I().take('lumen'), wyrm: I().take('wyrm'), dig: I().down('Space') };
+    const input = I().playerInput();
     E().update(sim, ex.state === 'play' ? input : { mx: 0, my: 0 });
     for (const e of sim.events) {
       if (e.type === 'expRoom') {
@@ -141,7 +138,7 @@
     formAudio(sim);
     if (ex.state === 'complete' || ex.state === 'failed') {
       if (++ui.endT === 1) {
-        A().music(null); A().setTread(0); A().expLoop({}); A().setLumen(false); A().setWyrm(false); A().lumenLoop(0, 0); A().wyrmLoop(0, 0, 0);
+        A().music(null); A().setTread(0); A().expLoop({}); RY.Forms.silence(A());
         if (ex.state === 'complete') { A().jingle('victory'); save(true); } else { A().jingle('gameover'); save(false); }
       }
       if (ui.endT >= (ex.state === 'complete' ? 150 : 80)) {
