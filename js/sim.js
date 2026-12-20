@@ -77,6 +77,7 @@
       const t = addTank(sim, e.type, (e.cx + 0.5) * CELL, (e.cy + 0.5) * CELL, 'e', e.level);
       t.grace = C.GRACE;
       t.turret = t.hull = Math.atan2(sim.player.y - t.y, sim.player.x - t.x);
+      if (e.stk && RY.Stickers) RY.Stickers.give(sim, t, e.stk);
     }
     return sim;
   }
@@ -143,7 +144,7 @@
   }
 
   function drive(sim, t, dx, dy, scale) {
-    const sp = t.def.speed * (scale == null ? 1 : scale) * (t.pu ? RY.Expedition.speedK(t) : 1) * (sim.exp && sim.exp.hk.speed.length ? RY.Expedition.slow(sim, t) : 1);
+    const sp = t.def.speed * (scale == null ? 1 : scale) * (t.pu ? RY.Expedition.speedK(t) : 1) * (sim.exp && sim.exp.hk.speed.length ? RY.Expedition.slow(sim, t) : 1) * (t.stk ? RY.Stickers.speedK(t) : 1);
     if (t.def.speed === 0) return;
     const tr = sim.exp ? RY.Expedition.traction(sim, t) : 0.3;
     t.vx += (dx * sp - t.vx) * tr; t.vy += (dy * sp - t.vy) * tr;
@@ -261,6 +262,7 @@
         if (t.armor > 0) { sim.events.push({ type: 'pipLost', x: t.x, y: t.y, armor: t.armor }); return; }
       }
     }
+    if (t.stk && RY.Stickers.absorb(sim, t)) return;
     t.hp -= dmg;
     if (t.hp > 0) {
       t.iframes = 30;
@@ -273,6 +275,7 @@
     if (sim.sv && t.team === 'e' && !t.glued) RY.Survival.onKill(sim, t);
     if (t.def.splits) spawnMites(sim, t);
     if (t.e2) RY.Enemies2.onDeath(sim, t);
+    if (t.stk) RY.Stickers.onDeath(sim, t);
     if (sim.exp && sim.exp.hk.killed.length) RY.Expedition.onKill(sim, t);
   }
 
@@ -412,7 +415,7 @@
   }
 
   function tickTimers(t) {
-    if (t.cool > 0) t.cool--;
+    if (t.cool > 0) { t.cool--; if (t.stk && t.cool > 0 && RY.Stickers.rapid(t)) t.cool--; }
     if (t.grace > 0) t.grace--;
     if (t.mineCool > 0) t.mineCool--;
     if (t.iframes > 0) t.iframes--;
@@ -659,6 +662,7 @@
     updateShells(sim);
     updateMortars(sim);
     updateMines(sim);
+    if (sim.stk) RY.Stickers.tick(sim);
     if (sim.exp) RY.Expedition.post(sim);
     if (sim.status === 'play') {
       if (!p.alive && !(p2 && p2.alive)) { sim.status = 'lost'; sim.endTick = sim.tick; }

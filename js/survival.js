@@ -135,8 +135,10 @@
   // composition of one wave, a pure function of (seed, wave)
   function plan(seed, w, k) {
     const rng = mulberry32(mix(seed, w, 1)), B = k > 1 ? Math.round(budget(w) * k) : budget(w), nW = wardens(w);
-    const list = [];
-    for (let i = 0; i < nW; i++) list.push('warden');
+    const list = [], skl = [];
+    // stickers roll from their own stream (and only from SK.from on), so the type mix of earlier waves is unchanged
+    const SK = RY.STICKERS.SURVIVAL, srng = mulberry32(mix(seed, w, 777)), pSk = w >= SK.from ? Math.min(SK.max, SK.base + SK.step * (w - SK.from)) : 0;
+    for (let i = 0; i < nW; i++) { list.push('warden'); skl.push(null); }
     let left = nW ? Math.max(Math.round(B * 0.3), B - nW * WARDEN_COST) : B;
     const pool = unlocked(w), escort = left;
     const weight = (t) => (w - UNLOCK[t] < 2 && UNLOCK[t] > 1 ? 1.6 : 1) * (TINY.includes(t) ? (w >= 8 ? 0.35 : 1) : 1);
@@ -147,20 +149,27 @@
       let r = rng() * tot, pick = ok[ok.length - 1];
       for (const t of ok) { r -= weight(t); if (r <= 0) { pick = t; break; } }
       list.push(pick); left -= COST[pick];
+      let sk = null;
+      if (pSk && srng() < pSk && left >= SK.cost) { sk = RY.Stickers.pick(srng(), pick); left -= SK.cost; }
+      skl.push(sk);
     }
-    const foes = list.filter((t) => t !== 'warden');
-    for (let i = foes.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; [foes[i], foes[j]] = [foes[j], foes[i]]; }
-    const order = list.filter((t) => t === 'warden').concat(foes);
+    const foes = list.filter((t) => t !== 'warden'), fsk = skl.slice(nW);
+    for (let i = foes.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; [foes[i], foes[j]] = [foes[j], foes[i]]; [fsk[i], fsk[j]] = [fsk[j], fsk[i]]; }
+    const order = list.filter((t) => t === 'warden').concat(foes), stk = skl.slice(0, nW).concat(fsk);
     // tank levels come from their own stream so the type mix above is unchanged
     const lrng = mulberry32(mix(seed, w, 555)), p2 = Math.max(0, Math.min(0.55, (w - 13) * 0.06)), p3 = Math.max(0, Math.min(0.4, (w - 19) * 0.05));
     const lvl = order.map((t) => { const r = lrng(); return t === 'warden' ? (w >= 30 ? 3 : w >= 20 ? 2 : 1) : r < p3 ? 3 : r < p3 + p2 ? 2 : 1; });
     const groups = [], maxG = Math.min(4, 2 + (w >> 2));
     for (let i = 0; i < order.length;) {
       const n = Math.min(order.length - i, 1 + ((rng() * maxG) | 0));
-      groups.push({ types: order.slice(i, i + n), lvls: lvl.slice(i, i + n), delay: groups.length ? Math.round(70 + rng() * 130) : 0 });
+      const g = { types: order.slice(i, i + n), lvls: lvl.slice(i, i + n), delay: groups.length ? Math.round(70 + rng() * 130) : 0 };
+      if (pSk) g.stks = stk.slice(i, i + n);
+      groups.push(g);
       i += n;
     }
-    return { wave: w, budget: B, wardens: nW, escort, spent: list.reduce((a, t) => a + COST[t], 0), list: order, levels: lvl, groups };
+    const out = { wave: w, budget: B, wardens: nW, escort, spent: list.reduce((a, t) => a + COST[t], 0) + stk.filter(Boolean).length * (pSk ? SK.cost : 0), list: order, levels: lvl, groups };
+    if (pSk) out.stickers = stk;
+    return out;
   }
 
   // ---------- upgrades ----------
@@ -257,7 +266,7 @@
     sv.wave = w; sv.phase = 'breather'; sv.t = 0; sv.hitUsed = false; sv.offers = null;
     for (const st of sv.pl || [sv]) st.shield = st.up.shield || 0;
     sv.plan = plan(sv.seed, w, sv.coop ? RY.COOP.SV_SCALE : 1);
-    sv.queue = sv.plan.groups.map((g) => ({ types: g.types.slice(), lvls: g.lvls.slice(), delay: g.delay }));
+    sv.queue = sv.plan.groups.map((g) => ({ types: g.types.slice(), lvls: g.lvls.slice(), stks: g.stks ? g.stks.slice() : null, delay: g.delay }));
     sv.groupT = 0; sv.portals.length = 0;
     if (w % SV.REGROW_EVERY === 0) {
       for (const b of sv.breakables) if (sim.grid[b.cy][b.cx] === TT.FLOOR && !sv.regrow.some((r) => r.cx === b.cx && r.cy === b.cy)) sv.regrow.push({ cx: b.cx, cy: b.cy, t: 0 });
@@ -287,6 +296,7 @@
     const t = S().addTank(sim, po.type, po.x, po.y, 'e', po.lvl), p = nearest(sim, po.x, po.y);
     t.hull = t.turret = Math.atan2(p.y - t.y, p.x - t.x);
     t.rise = 0; t.frozen = true; t.grace = C.GRACE + SV.RISE; t.iframes = SV.RISE;
+    if (po.stk) RY.Stickers.give(sim, t, po.stk);
     sim.sv.spawned++;
     ev(sim, 'svOpen', { x: po.x, y: po.y, kind: po.type, id: t.id });
   }
@@ -381,10 +391,10 @@
     else if (sv.phase === 'active') {
       if (sv.queue.length && --sv.groupT <= 0 && hostiles(sim) + sv.portals.length < cap(sv.wave, sv.coop ? RY.COOP.SV_SCALE : 1)) {
         const g = sv.queue.shift();
-        g.types.forEach((type, k) => sv.portals.push({ id: sim.nextId++, type, lvl: g.lvls[k], t: -1 - k * SV.PORTAL_GAP, x: null, y: null }));
+        g.types.forEach((type, k) => sv.portals.push({ id: sim.nextId++, type, lvl: g.lvls[k], stk: g.stks ? g.stks[k] : null, t: -1 - k * SV.PORTAL_GAP, x: null, y: null }));
         sv.groupT = sv.queue.length ? sv.queue[0].delay : 0;
       }
-      if (!sv.queue.length && !sv.portals.length && !hostiles(sim)) clearWave(sim);
+      if (!sv.queue.length && !sv.portals.length && !hostiles(sim) && !RY.Stickers.pending(sim)) clearWave(sim);
     } else if (sv.phase === 'clear') {
       if (sv.t >= SV.CLEAR_T) { sv.phase = 'cards'; sv.offers = offer(sv.seed, sv.wave, sv.up); ev(sim, 'svCards', { wave: sv.wave }); }
     }
@@ -475,7 +485,7 @@
     const sv = sim.sv, via = sim.via, by = sim.players.find((q) => q.id === sim.cause), mine = !!by, p = by || nearest(sim, t.x, t.y), st = pst(sim, p);
     st.killN++;
     const mult = comboMult(st), L = st.up;
-    const base = SCRAP[t.type] || 10;
+    const base = (SCRAP[t.type] || 10) * RY.Stickers.scrapK(t);
     const sc = { id: sim.nextId++, x: t.x, y: t.y, v: Math.round(base * mult * (1 + 0.25 * (L.stock || 0))), kind: 'scrap', life: SV.SCRAP_LIFE, max: SV.SCRAP_LIFE, age: 0, type: t.type, rot: (t.id * 1.7) % TAU };
     if (sv.pl) { sc.by = p.slot || 0; st.kills[t.type] = (st.kills[t.type] || 0) + 1; }
     sv.scraps.push(sc);

@@ -7,7 +7,7 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 
-  R.reset = function () { fx.parts.length = 0; fx.decals.length = 0; fx.marks.length = 0; fx.ghosts.length = 0; fx.shake = 0; fx.flash = 0; fx.last = {}; RY.Forms.reset(); if (RY.RenderE2) RY.RenderE2.reset(); if (RY.RenderExp) RY.RenderExp.reset(); };
+  R.reset = function () { fx.parts.length = 0; fx.decals.length = 0; fx.marks.length = 0; fx.ghosts.length = 0; fx.shake = 0; fx.flash = 0; fx.last = {}; RY.Forms.reset(); if (RY.RenderE2) RY.RenderE2.reset(); if (RY.RenderExp) RY.RenderExp.reset(); RY.RenderStickers.reset(); };
 
   function rr(ctx, x, y, w, h, r) {
     ctx.beginPath();
@@ -179,7 +179,7 @@
           break;
         case 'pipLost': spark(e.x, e.y, 14, '#53f0d8', 4, 16); ring(e.x, e.y, 50, '83,240,216', 14); fx.shake = Math.max(fx.shake, 6); fx.flash = Math.max(fx.flash, 0.18); break;
         case 'pipGain': spark(e.x, e.y, 8, '#53f0d8', 2.4, 16); break;
-        default: if (e.type.startsWith('exp') && RY.RenderExp) RY.RenderExp.consume(e, sim); else if (e.type.startsWith('e2') && RY.RenderE2) RY.RenderE2.consume(e, sim); else if (e.type.startsWith('e3') && RY.RenderE3) RY.RenderE3.consume(e, sim); else RY.Forms.consume(e, sim); break;
+        default: if (e.type.startsWith('exp') && RY.RenderExp) RY.RenderExp.consume(e, sim); else if (e.type.startsWith('e2') && RY.RenderE2) RY.RenderE2.consume(e, sim); else if (e.type.startsWith('e3') && RY.RenderE3) RY.RenderE3.consume(e, sim); else if (e.type.startsWith('stk')) RY.RenderStickers.consume(e); else RY.Forms.consume(e, sim); break;
       }
     }
   };
@@ -208,6 +208,7 @@
     fx.marks = fx.marks.filter((m) => m.life > 0);
     for (const g of fx.ghosts) g.life--;
     fx.ghosts = fx.ghosts.filter((g) => g.life > 0);
+    RY.RenderStickers.update();
     if (!sim) return;
     const pl = sim.player;
     if (pl && pl.alive && pl.xf > 0) {
@@ -222,7 +223,7 @@
       const l = fx.last[t.id];
       if (!l) { fx.last[t.id] = { x: t.x, y: t.y }; continue; }
       if (Math.hypot(t.x - l.x, t.y - l.y) > 6) {
-        if (!(t.xf > 0.5) && !RY.Forms.noMarks(t)) {
+        if (!(t.xf > 0.5) && !t.under && !RY.Forms.noMarks(t)) {
           const nx = -Math.sin(t.hull) * t.r * 0.78, ny = Math.cos(t.hull) * t.r * 0.78;
           fx.marks.push({ x: t.x + nx, y: t.y + ny, life: 420 }, { x: t.x - nx, y: t.y - ny, life: 420 });
           if (fx.marks.length > 320) fx.marks.splice(0, 2);
@@ -255,7 +256,7 @@
     ctx.drawImage(hotC, t.x - HOT / 2, t.y - HOT / 2, HOT, HOT);
     return true;
   }
-  function drawTank(ctx, t) { if (t.heat > 0 && drawHot(ctx, t)) return; if (RY.RenderE2 && RY.RenderE2.owns(t)) RY.RenderE2.draw(ctx, t, drawTank0); else drawTank0(ctx, t); }
+  function drawTank(ctx, t) { if (t.heat > 0 && drawHot(ctx, t)) return; if (RY.RenderE2 && RY.RenderE2.owns(t)) RY.RenderE2.draw(ctx, t, drawTank0); else drawTank0(ctx, t); if (t.stk) RY.RenderStickers.drawOn(ctx, t); }
   function tankShadow(ctx, t) {
     ctx.fillStyle = RY.PALETTE.shadow;
     ctx.beginPath(); ctx.ellipse(t.x + 4, t.y + 6, t.r * 1.3, t.r * 1.05, t.hull, 0, TAU); ctx.fill();
@@ -737,6 +738,7 @@
 
     if (RY.RenderE2) RY.RenderE2.drawAbove(ctx, sim);
     RY.Forms.drawAbove(ctx, sim);
+    RY.RenderStickers.drawAbove(ctx);
     if (sim.sv) RY.SurvivalUI.drawAbove(ctx, sim);
     if (sim.exp && RY.RenderExp) RY.RenderExp.drawAbove(ctx, sim);
     for (const p of opts.noParts ? [] : fx.parts) {

@@ -4,7 +4,7 @@
   const S = () => RY.Sim;
 
   // host sends a snapshot every SNAP ticks (30 Hz); the guest renders DELAY ticks (100 ms) behind the newest one
-  const SNAP = 2, IDLE_SNAP = 15, DELAY = 6, PING_MS = 1000, TIMEOUT_MS = 8000, STALE_MS = 500, VERSION = 6;
+  const SNAP = 2, IDLE_SNAP = 15, DELAY = 6, PING_MS = 1000, TIMEOUT_MS = 8000, STALE_MS = 500, VERSION = 7;
   const TYPES = Object.keys(RY.TANKS), P2T = TYPES.indexOf('player2');
   // tank types registered after this file (an expedition's boss tank) are appended, so indices already in use never move
   const syncTypes = () => { if (TYPES.length !== Object.keys(RY.TANKS).length) for (const k of Object.keys(RY.TANKS)) if (!TYPES.includes(k)) TYPES.push(k); };
@@ -25,7 +25,8 @@
     const tk = [], sh = [], mi = [], mo = [], cl = [], lb = [], E2 = RY.Enemies2;
     for (const t of sim.tanks) if (t.alive) {
       const row = [t.id, t.def === RY.TANKS.player2 || t.slot === 1 ? P2T : TYPES.indexOf(t.type), r1(t.x), r1(t.y), r2(t.hull), r2(t.turret), t.hp, Math.round(t.recoil * 20), r1(t.vx), r1(t.vy), t.level || 1, Math.round((t.vis == null ? 1 : t.vis) * 100), E2 ? E2.auxOut(t) : 0];
-      if (t.rise != null) row.push(Math.round(t.rise * 100));
+      if (t.rise != null || t.stk) row.push(t.rise != null ? Math.round(t.rise * 100) : null);
+      if (t.stk) row.push(RY.Stickers.pack(t));
       tk.push(row);
     }
     for (const s of sim.shells) sh.push([s.id, r1(s.x), r1(s.y), r1(s.vx), r1(s.vy), s.team === 'p' ? 1 : 0].concat(E2 ? E2.shellOut(s) : [0, 0, 0]));
@@ -41,7 +42,7 @@
 
   function decSnap(m) {
     const tanks = new Map(), shells = new Map();
-    for (const a of m[5]) tanks.set(a[0], { id: a[0], ti: a[1], x: a[2] / 10, y: a[3] / 10, hull: a[4] / 100, turret: a[5] / 100, hp: a[6], recoil: a[7] / 20, vx: a[8] / 10, vy: a[9] / 10, lvl: a[10] || 1, vis: (a[11] == null ? 100 : a[11]) / 100, aux: a[12] || 0, rise: a[13] == null ? undefined : a[13] / 100 });
+    for (const a of m[5]) tanks.set(a[0], { id: a[0], ti: a[1], x: a[2] / 10, y: a[3] / 10, hull: a[4] / 100, turret: a[5] / 100, hp: a[6], recoil: a[7] / 20, vx: a[8] / 10, vy: a[9] / 10, lvl: a[10] || 1, vis: (a[11] == null ? 100 : a[11]) / 100, aux: a[12] || 0, rise: a[13] == null ? undefined : a[13] / 100, stk: a[14] || 0 });
     for (const a of m[6]) shells.set(a[0], { id: a[0], x: a[1] / 10, y: a[2] / 10, vx: a[3] / 10, vy: a[4] / 10, team: a[5] ? 'p' : 'e', x2: [a[6] || 0, a[7] || 0, a[8] || 0] });
     const mines = m[7].map((a) => ({ id: a[0], x: a[1] / 10, y: a[2] / 10, age: a[3], alive: true }));
     const mortars = m[8].map((a) => ({ x: a[0], y: a[1], tx: a[2], ty: a[3], t: a[4], dur: a[5], alive: true }));
@@ -375,6 +376,7 @@
         }
         t.level = src.lvl; t.vis = src.vis; RY.Enemies2.auxIn(t, src.aux);
         if (src.rise != null) t.rise = src.rise; else delete t.rise;
+        if (src.stk && RY.Stickers) t.stk = RY.Stickers.unpack(src.stk); else delete t.stk;
         t.tread += Math.hypot(t.x - ox, t.y - oy);
         tanks.push(t); ids.add(id);
       }

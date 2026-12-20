@@ -12,6 +12,8 @@ const env = boot();
 const RY = env.RY, S = RY.Sim, E = RY.Expedition, M = RY.ExpMods, C = RY.CFG, EX = RY.EX, CN = RY.CoopNet, N = RY.Net;
 const CELL = C.CELL, COLS = C.COLS, ROWS = C.ROWS, TT = C.TILE;
 const EXPS = RY.Rooms.EXPEDITIONS;
+// this test counts and pages against the three built-in expeditions only
+for (const d of EXPS.slice()) if (!['freight', 'detour', 'spire'].includes(d.id)) RY.Rooms.remove(d.id);
 let checks = 0, failures = 0;
 const ok = (c, m) => { checks++; if (!c) { failures++; console.log('  FAIL: ' + m); } return !!c; };
 const say = (m) => console.log('  ' + m);
@@ -26,12 +28,12 @@ section('1. registration');
 const before = EXPS.map((d) => d.id);
 load('exp_ref.js'); load('exp_ref_render.js'); load('exp_ref_audio.js');
 const REF = M.get('ref'), BOSS = M.bossDef('ref'), ei = () => EXPS.findIndex((d) => d.id === 'ref');
-ok(before.join() === 'freight,detour,spire' && EXPS.map((d) => d.id).join() === 'freight,detour,spire,ref', `order after add: ${EXPS.map((d) => d.id)}`);
+ok(before.slice(0, 3).join() === 'freight,detour,spire' && EXPS.map((d) => d.id).join() === before.concat('ref').join(), `order after add: ${EXPS.map((d) => d.id)}`);
 const tmp = { id: 'tmp', name: 'Tmp', blurb: '', order: 15, palette: EXPS[0].palette, rooms: [{ name: 'a', exit: { side: 'R', at: 6, n: 3 }, rows: EXPS[0].rooms[0].rows.slice(1, -1).map((r) => r.slice(1, -1)) }, { name: 'b', boss: true, rows: EXPS[0].rooms[4].rows.slice(1, -1).map((r) => r.slice(1, -1)) }] };
 RY.Rooms.add(tmp);
-ok(EXPS.map((d) => d.id).join() === 'freight,tmp,detour,spire,ref', `order 15 lands second: ${EXPS.map((d) => d.id)}`);
+ok(EXPS.map((d) => d.id).join() === ['freight', 'tmp'].concat(before.slice(1), 'ref').join(), `order 15 lands second: ${EXPS.map((d) => d.id)}`);
 RY.Rooms.remove('tmp');
-ok(EXPS.length === 4 && ei() === 3, 'remove');
+ok(EXPS.length === before.length + 1 && ei() === before.length, 'remove');
 ok(throws(() => RY.Rooms.add(Object.assign({}, tmp, { id: 'ref' })), /already registered/), 'duplicate expedition id');
 ok(throws(() => RY.Rooms.add(Object.assign({}, tmp, { id: 'noboss', rooms: [tmp.rooms[0]] })), /last room must be a boss/), 'last room must be a boss');
 ok(throws(() => RY.Rooms.add(Object.assign({}, tmp, { id: 'noorder', order: undefined })), /numeric order/), 'order is required');
@@ -45,7 +47,7 @@ M.register({ id: 'zap', symbols: { u: 'wall' } });
 ok(throws(() => M.of({ id: 'clash', mods: ['ref', 'zap'], rooms: [] }), /both claim row symbol "u"/), 'two mods of one expedition claim the same symbol');
 ok(throws(() => M.of({ id: 'unknown', mods: ['nope'], rooms: [] }), /unknown mod/), 'unknown mod');
 ok(M.of(EXPS[ei()]).map((m) => m.id).join() === 'sliders,ref', `mods of ref: ${M.of(EXPS[ei()]).map((m) => m.id)}`);
-ok(CN.VERSION === 6, `protocol version ${CN.VERSION}`);
+ok(CN.VERSION === 7, `protocol version ${CN.VERSION}`);
 say('Rooms.add keeps order, ids, symbols and event prefixes are validated');
 
 // every hook of the mod and its boss, counted; the dispatch keeps calling m[hook] so wrapping after registration works
@@ -309,11 +311,11 @@ section('7. select screen');
   const UI = RY.Expedition.UI;
   UI.open(); UI.setSel(ei());
   const t = env.drawn((c) => UI.draw(c));
-  ok(['Reference Yard', 'THE CORE', 'Pop-up walls', 'Test only', '4 / 4', 'best room 1 / 2'].every((s) => t.includes(s)) || ['Reference Yard', 'THE CORE', 'Pop-up walls', 'Test only', '4 / 4', 'not attempted'].every((s) => t.includes(s)), `card texts: ${t.filter((s) => /Ref|CORE|Pop|Test|\/|attempt/.test(s))}`);
+  ok(['Reference Yard', 'THE CORE', 'Pop-up walls', 'Test only', `${EXPS.length} / ${EXPS.length}`, 'best room 1 / 2'].every((s) => t.includes(s)) || ['Reference Yard', 'THE CORE', 'Pop-up walls', 'Test only', `${EXPS.length} / ${EXPS.length}`, 'not attempted'].every((s) => t.includes(s)), `card texts: ${t.filter((s) => /Ref|CORE|Pop|Test|\/|attempt/.test(s))}`);
   ok(!t.includes('Staple Row Freight'), 'page 2 shows only its own card');
   UI.setSel(2); UI.ui.slide = null;
   const t2 = env.drawn((c) => UI.draw(c));
-  ok(t2.includes('Staple Row Freight') && t2.includes('3 / 4') && !t2.includes('Reference Yard'), 'page 1');
+  ok(t2.includes('Staple Row Freight') && t2.includes(`3 / ${EXPS.length}`) && !t2.includes('Reference Yard'), 'page 1');
   const how = env.drawn((c) => RY.HowTo.sections().find((q) => q.id === 'expeditions').draw(c, 40, 100, 900));
   ok(how.includes('Pop-up walls'), 'How to Play line from the mod');
 }

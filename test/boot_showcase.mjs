@@ -134,7 +134,7 @@ pick('showcase');
 waitUntil(() => RY.Main.state === 'showcase', 120, 'the showcase state');
 run(30);
 must(ui().page === 'list' && ents().length >= 26, 'opens on the list with every unit: ' + ents().length);
-const types = Object.keys(RY.TANKS).filter((k) => !['player', 'player2', 'mite'].includes(k));
+const types = Object.keys(RY.TANKS).filter((k) => !['player', 'player2', 'mite'].includes(k) && !RY.TANKS[k].expBoss);
 for (const t of types) must(ents().some((e) => e.id === 't:' + t), 'list has ' + t);
 for (const f of RY.Forms.list()) must(ents().some((e) => e.id === 'f:' + f.id), 'list has form ' + f.id);
 must(urect('back') && ui().sel === 'e0', 'Back button and first row selected');

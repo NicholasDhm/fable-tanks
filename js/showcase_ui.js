@@ -33,7 +33,7 @@
     for (const g of groups) {
       const list = ents.map((e, i) => ({ e, i })).filter((q) => q.e.group === g.id);
       if (!list.length) continue;
-      if (fresh0 || g.id === 'hostile') { fresh(); fresh0 = false; }
+      if (fresh0 || g.id === 'hostile' || g.id === 'sticker') { fresh(); fresh0 = false; }
       else if (col.y + COL.head + COL.row > COL.bottom) fresh();
       let title = g.title;
       for (let k = 0; k < list.length; k++) {
@@ -260,7 +260,7 @@
     } else {
       const def = RY.TANKS[e.type], r = Math.min(def.r, 14) * 0.95;
       ctx.scale(k, k);
-      R().drawTank(ctx, { x: 0, y: 0, r, hull: -0.3, turret: -0.5, def: Object.assign({}, level > 1 ? SC().defAt(e.type, level) : def, { hp: 1 }), type: e.type, recoil: 0, tread: mode || 0, hp: 1, maxHp: 0, alive: true, level: level || 1, vis: 1, id: 1, spin: 0.3 });
+      R().drawTank(ctx, { x: 0, y: 0, r, hull: -0.3, turret: -0.5, def: Object.assign({}, level > 1 ? SC().defAt(e.type, level) : def, { hp: 1 }), type: e.type, recoil: 0, tread: mode || 0, hp: 1, maxHp: 0, alive: true, level: level || 1, vis: 1, id: 1, spin: 0.3, stk: e.sticker ? RY.Stickers.make(e.sticker) : undefined });
     }
     ctx.restore();
   }
@@ -322,7 +322,7 @@
     const X = 698, W = 288;
     drawIcon(ctx, e, 952, 150, 1.5, ui.level, ui.demo ? ui.demo.t * 0.6 : 0);
     T(ctx, fit(ctx, e.name, 238, 30), X, 148, { size: 30, color: P.ink });
-    const tag = e.kind === 'player' ? 'YOUR TANK' : e.kind === 'form' ? "DIRECTOR'S CUT FORM  ·  KEY " + e.key : 'HOSTILE';
+    const tag = e.kind === 'player' ? 'YOUR TANK' : e.kind === 'form' ? "DIRECTOR'S CUT FORM  ·  KEY " + e.key : e.kind === 'sticker' ? 'STICKER  ·  ON ANY HOSTILE' : 'HOSTILE';
     T(ctx, tag, X, 168, { size: 11.5, color: P.coralDark });
     let y = 192;
     for (const ln of wrap(ctx, e.line, W, 13.5, 'bold').slice(0, 2)) { T(ctx, ln, X, y, { size: 13.5, color: P.ink }); y += 17; }

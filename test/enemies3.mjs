@@ -7,7 +7,7 @@ import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const FILES = ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'enemies2', 'fable', 'enemies3', 'form_colossus', 'lumen', 'wyrm', 'behemoth', 'dragon', 'form_lumen', 'form_wyrm', 'form_behemoth', 'form_dragon', 'survival', 'net', 'coop'];
+const FILES = ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'stickers', 'enemies2', 'fable', 'enemies3', 'form_colossus', 'lumen', 'wyrm', 'behemoth', 'dragon', 'form_lumen', 'form_wyrm', 'form_behemoth', 'form_dragon', 'survival', 'net', 'coop'];
 function boot(src) {
   const ctx = vm.createContext({ console, Math, JSON, Date, performance, localStorage: { getItem: () => null, setItem: () => {} } });
   for (const f of FILES) vm.runInContext(src(f), ctx, { filename: f + '.js' });
@@ -386,6 +386,56 @@ function become(sim, f, ready) { S.step(sim, { formKey: f }); for (let k = 0; k 
 }
 
 // ====================================================================================
+say('== stickers ==');
+{
+  const ST = RY.Stickers, IDS = RY.STICKERS.IDS;
+  let crash = '';
+  for (const type of TYPES) for (const id of IDS) {
+    try {
+      const sim = arena(41, { inv: true, px: 200, py: 320 }), t = add(sim, type, 700, 300, 2);
+      add(sim, 'drifter', 760, 500, 1);
+      ok(ST.give(sim, t, id) && t.stk.id === id, `${type} takes ${id}`);
+      for (let k = 0; k < 400; k++) { S.step(sim, { mx: Math.sin(k / 40), my: Math.cos(k / 60), ax: t.x, ay: t.y, fire: k % 30 === 0 }); if (k === 200) for (const q of sim.tanks) if (q.team === 'e' && q.alive) kill(sim, q); }
+    } catch (e) { crash = crash || `${type}/${id}: ${e.stack}`; }
+  }
+  ok(!crash, 'every sticker on every new type runs without error: ' + crash);
+  {
+    const sim = arena(42, { inv: true, px: 160, py: 160 }), m = add(sim, 'mole', 600, 400, 1);
+    ST.give(sim, m, 'armoured');
+    for (let k = 0; k < 400 && m.ml.st !== 'down'; k++) S.step(sim, {});
+    m.frozen = 1e9; kill(sim, m);
+    ok(m.alive && m.stk.on === 1, 'a burrowed Mole keeps its Armoured plate: nothing reaches it');
+    m.frozen = 0;
+    for (let k = 0; k < 900 && m.ml.st !== 'up'; k++) S.step(sim, {});
+    kill(sim, m); ok(m.alive && m.stk.on === 0, 'surfaced, the first hit knocks the plate off');
+    log(sim, RY.STICKERS.GRACE + 2); kill(sim, m); ok(!m.alive, 'the next hit destroys it');
+  }
+  {
+    const { sim, a, b } = pair(1, { inv: true });
+    ST.give(sim, b, 'bubble');
+    kill(sim, b); ok(b.alive && b.stk.on === 0, 'a Bubble on a Twine half absorbs one hit');
+    log(sim, RY.STICKERS.GRACE + 2); kill(sim, b);
+    const ev = log(sim, 30);
+    ok(!b.alive && a.tw.berserk && of(ev, 'e3snap').length === 1, 'then the half dies and the wire snaps');
+  }
+  {
+    const { sim, a, b } = pair(1, { inv: true });
+    ST.give(sim, a, 'volatile'); a.frozen = b.frozen = 1e9;
+    const mo = add(sim, 'mole', a.x + 30, a.y, 1); mo.ml.st = 'down'; mo.under = true; mo.frozen = 1e9;
+    kill(sim, a); log(sim, RY.STICKERS.VOLATILE.warn + 4);
+    ok(mo.alive && b.tw.berserk, 'a Volatile Twine half blows up, its mate goes berserk, a burrowed Mole beside it is untouched');
+  }
+  {
+    const { sim, a, b } = binderSet(1);
+    ST.give(sim, a, 'armoured');
+    log(sim, 5); kill(sim, a); log(sim, RY.STICKERS.GRACE + 2); kill(sim, a);
+    for (let k = 0; k < 600 && !a.alive; k++) S.step(sim, {});
+    ok(a.alive && a.glued === 1 && !a.stk, 'a revived tank comes back without its sticker');
+    void b;
+  }
+}
+
+// ====================================================================================
 say('== determinism ==');
 function mixed(seed, n, quiet) {
   const sim = arena(seed, { inv: true, px: 300, py: 320 });
@@ -409,7 +459,7 @@ function mixed(seed, n, quiet) {
 // ====================================================================================
 say('== co-op snapshot ==');
 {
-  ok(CN.VERSION === 6, 'protocol version 6');
+  ok(CN.VERSION === 7, 'protocol version 7');
   const plain = S.create(0, { seed: 1 });
   S.step(plain, {});
   const m0 = CN.encSnap(plain, 1, 0, null);

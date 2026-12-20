@@ -243,7 +243,7 @@
     if (S().blockCell(sim, cellOf(px), cellOf(py))) { const f = S().nearestFree(sim, px, py); px = f.x; py = f.y; }
     Object.assign(x, { alive: true, hp: 1, glued: (x.glued || 0) + 1, x: px, y: py, vx: 0, vy: 0, hull: w.hull, turret: w.turret, grace: 30, iframes: 0, recoil: 0, frozen: false, ai: {}, cmd: null, mineCool: 0, e3gone: false });
     x.cool = Math.round(x.def.cooldown * 0.5);
-    delete x.heat; delete x.burnT;
+    delete x.heat; delete x.burnT; delete x.stk;
     if (x.def.e2) E2.init(sim, x);
     if (x.type === 'twine') { x.tw.spawned = true; x.tw.solo = true; berserk(x); }
     S().resolveWalls(sim, x);

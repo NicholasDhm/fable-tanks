@@ -515,6 +515,7 @@
     const def = RY.TANKS[tp];
     const t = { x: 0, y: 0, r: Math.min(def.r, 14) * 0.95, hull: 0, turret: -0.35, def, type: tp, recoil: 0, tread: 0, hp: def.hp, maxHp: def.hp, alive: true, level: 1, vis: 1 };
     if (tp === 'mole') t.ml = { st: 'up', p: 0 };
+    if (tp === 'needle') { t.turret = -2.5; t.hull = -0.3; }
     return t;
   }
   if (RY.HowTo) {
