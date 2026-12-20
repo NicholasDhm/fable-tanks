@@ -630,7 +630,7 @@
   function drawMenu() {
     R.drawWorld(ctx, demo);
     dim(0.62);
-    R.text(ctx, 'RICOCHET YARD', LW / 2, 70, { size: 46, align: 'center', color: P.paper, shadow: 'rgba(8,12,24,0.7)', sd: 4 });
+    R.text(ctx, 'FABLE TANKS', LW / 2, 70, { size: 46, align: 'center', color: P.paper, shadow: 'rgba(8,12,24,0.7)', sd: 4 });
     ctx.fillStyle = P.coral; R.rr(ctx, LW / 2 - 150, 80, 300, 7, 3); ctx.fill();
     const e = ease(menu.t / 16), rects = menuRects();
     ctx.save(); ctx.globalAlpha = e; ctx.translate((1 - e) * 40, 0);
@@ -647,8 +647,8 @@
     const bob = Math.sin(stateT * 0.03) * 4;
     ctx.save(); ctx.translate(LW / 2, 200 + bob);
     ctx.fillStyle = P.coral; R.rr(ctx, -330, 52, 660, 12, 6); ctx.fill();
-    R.text(ctx, 'RICOCHET', 0, -10, { size: 110, align: 'center', color: P.paper, shadow: 'rgba(8,12,24,0.7)', sd: 6 });
-    R.text(ctx, 'YARD', 0, 56, { size: 62, align: 'center', color: P.coral, shadow: 'rgba(8,12,24,0.7)', sd: 4 });
+    R.text(ctx, 'FABLE', 0, -10, { size: 110, align: 'center', color: P.paper, shadow: 'rgba(8,12,24,0.7)', sd: 6 });
+    R.text(ctx, 'TANKS', 0, 56, { size: 62, align: 'center', color: P.coral, shadow: 'rgba(8,12,24,0.7)', sd: 4 });
     ctx.restore();
     R.text(ctx, 'a paper-craft tank arena', LW / 2, 305, { size: 20, align: 'center', color: 'rgba(243,232,201,0.8)', weight: 'normal' });
     if (((stateT / 35) | 0) % 2 === 0) R.text(ctx, 'Click to start', LW / 2, 410, { size: 36, align: 'center', color: P.paper, shadow: 'rgba(8,12,24,0.7)', sd: 3 });

@@ -226,7 +226,7 @@
 
   function header(ctx, title, sub) {
     R().drawWorld(ctx, api().demo); api().dim(0.62);
-    T(ctx, 'RICOCHET YARD', LW / 2, 62, { size: 40, align: 'center', color: P.paper, shadow: 'rgba(8,12,24,0.7)', sd: 4 });
+    T(ctx, 'FABLE TANKS', LW / 2, 62, { size: 40, align: 'center', color: P.paper, shadow: 'rgba(8,12,24,0.7)', sd: 4 });
     ctx.fillStyle = P.coral; rr(ctx, LW / 2 - 130, 72, 260, 6, 3); ctx.fill();
     if (title) T(ctx, title, LW / 2, 98, { size: 15, align: 'center', color: 'rgba(243,232,201,0.7)' });
     if (sub) T(ctx, sub, LW / 2, 118, { size: 12, align: 'center', color: 'rgba(243,232,201,0.55)', weight: 'normal' });

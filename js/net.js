@@ -3,7 +3,7 @@
   const G = typeof window !== 'undefined' ? window : globalThis;
 
   const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-  const PREFIX = 'ricochet-yard-';
+  const PREFIX = 'fable-tanks-';
   const ICE = [{ urls: 'stun:stun.l.google.com:19302' }];
   const ERR = {
     notfound: 'Room code not found. Check the code with your partner.',

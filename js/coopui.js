@@ -205,7 +205,7 @@
   function header(ctx) {
     R().drawWorld(ctx, api().demo);
     api().dim(0.62);
-    R().text(ctx, 'RICOCHET YARD', LW / 2, 70, { size: 46, align: 'center', color: P.paper, shadow: 'rgba(8,12,24,0.7)', sd: 4 });
+    R().text(ctx, 'FABLE TANKS', LW / 2, 70, { size: 46, align: 'center', color: P.paper, shadow: 'rgba(8,12,24,0.7)', sd: 4 });
     ctx.fillStyle = P.coral; R().rr(ctx, LW / 2 - 150, 80, 300, 7, 3); ctx.fill();
   }
 
