@@ -227,6 +227,17 @@ A Director's Cut form is one `RY.Forms.register(def)` call in `js/form_<id>.js`,
 - `hud.slots(p)` returns the ability slots (`key, name, icon, on, cd 0..1, active?, cost?`); the selector draws the tabs and the slot row for any number of forms. `howto { title, lines: [[key, text]] }` becomes a How to Play section (an empty key makes a note line).
 - Everything is optional apart from `id` and `key`. Forms only exist in Director's Cut (also inside Expeditions started in it); Campaign, Survival and co-op never call them.
 
+### Paperclip Foundry (expedition 5)
+
+Wire-and-clip works with magnets (`js/exp_foundry.js`, `_render.js`, `_audio.js`). Red plates pull, blue plates push, within 124 px. Shells passing a pull plate bend toward it at full speed. A push plate slows a head-on shell and can turn it back, never faster than it was fired. Tanks are dragged or shoved by up to about 1 px a tick (enemies 72%), and driving against the force wins. Cycling plates flip every 6 s on the ring gauge (HUD and on each plate), with a flicker and a tick sound 0.9 s before the flip. Plates wired to a switch flip when a shell or a blast hits the switch. Held for 0.6 s against a hopper by a field, a tank is drawn in. Iron-filing lines show each field, and the aim line shows the predicted bend. Enemies hold shots the field would turn back on them, and drive off a hopper edge when pinned. Rooms: Clip Yard, Polarity Lane, The Coil Pit (sealed), Press Line, The Lodestone.
+
+**The Lodestone** is a fixed magnet crane on a gantry over the crusher, with barriers of 6 / 5 / 6 and at most 2 hits per opening.
+1. **Drag.** The head follows you, charges for 1.2 s, then pulls tanks toward the crusher and steers shells into itself. The coil pack overheats afterwards (2.8 s): that is the weak point.
+2. **Reversal.** Shells near the head are caught in an orbit, then flung back at you as a volley aimed at a marked point. During the flip the room's plates reverse and the cab capacitor vents. Its shield stops direct shots; only a ricochet or a shell bent at least 0.35 rad by the plates gets in.
+3. **Scrap storm.** It rips card blocks and clip bins out of the arena and throws them onto marked circles. The core opens while it reloads.
+
+On defeat, the head drops and the gantry folds. Tests: `node test/exp_foundry.mjs` (rules, AI statistics, every barrier and form, a plain-tank bot clear, co-op) and `node test/boot_exp_foundry.mjs`.
+
 ## Adding an expedition
 
 An expedition is new files only: its data and rules in `js/exp_<id>.js`, its drawing in `js/exp_<id>_render.js`, its sound in `js/exp_<id>_audio.js`, a rules test `test/exp_<id>.mjs` and a stubbed boot test `test/boot_exp_<id>.mjs`. Add the three script tags to `index.html` in that order, after `showcase_ui.js` and before `main.js`, and add the file to the loader lists of tests that load scripts by name. Nothing in `sim.js`, `expedition.js`, the forms, the UI or co-op needs editing. The worked example is the test-only reference expedition in `test/fixtures/exp_ref.js`, `exp_ref_render.js` and `exp_ref_audio.js` (pop-up walls, a fan, tar, a darkness mask and a three-barrier boss), driven through every hook by `test/exp_mods.mjs`.
