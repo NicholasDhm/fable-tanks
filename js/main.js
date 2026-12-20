@@ -251,7 +251,7 @@
   const Menu = RY.Menu, HowTo = RY.HowTo;
   const best = (m) => () => (bests[m] ? `best ${bests[m]} / ${TOTAL}` : '');
   Menu.register({ id: 'campaign', label: 'Campaign', sub: `The full yard, ${TOTAL} missions`, order: 10, enter: () => startRun('campaign', 0), badge: best('campaign') });
-  Menu.register({ id: 'director', label: "Director's Cut", sub: 'Same yard, three paper forms', order: 20, enter: () => startRun('director', 0), badge: best('director') });
+  Menu.register({ id: 'director', label: "Director's Cut", sub: 'Same yard, five paper forms', order: 20, enter: () => startRun('director', 0), badge: best('director') });
   Menu.register({ id: 'coop', label: 'Co-op Online', sub: 'Campaign for two, on two computers', order: 30, enter: () => { A.init(); A.sfx('ui'); go('fade', () => { setState('coop'); RY.Coop.open(); }); } });
   Menu.register({ id: 'missions', label: 'Mission Select', sub: 'Replay any mission you have reached', order: 80, enter: () => { A.sfx('ui'); setPage('missions'); } });
   Menu.register({ id: 'howto', label: 'How to Play', sub: 'Controls and hostiles', order: 90, enter: () => { A.sfx('ui'); setPage('howto'); } });
