@@ -224,6 +224,7 @@
       case 'coop': RY.Coop.update(); break;
       case 'survival': RY.SurvivalUI.update(); break;
       case 'exped': RY.Expedition.UI.update(); break;
+      case 'showcase': RY.ShowcaseUI.update(); break;
       case 'clear':
         R.update(sim);
         if (stateT === 70 && clearInfo && clearInfo.extra) A.jingle('extraLife');
@@ -695,6 +696,7 @@
       case 'coop': RY.Coop.draw(ctx); break;
       case 'survival': RY.SurvivalUI.draw(ctx); break;
       case 'exped': RY.Expedition.UI.draw(ctx); break;
+      case 'showcase': RY.ShowcaseUI.draw(ctx); break;
       case 'clear': drawClear(); break;
       case 'gameover': drawEndScreen('GAME OVER', P.coralDark, 'The yard claims another tank.'); break;
       case 'victory': drawEndScreen('VICTORY', P.gold, `All ${TOTAL} missions cleared.`); break;
