@@ -14,7 +14,7 @@ Title (click) leads to a menu with animated demo tanks behind it. Navigate with 
 
 - **Campaign**: the original game, mission 1 onward.
 - **Director's Cut**: the same 50 missions and enemies, with five transformations, the Colossus (F), the Lumen (G), the Wyrm (H), the Reefjaw (B) and the Dragon (J) (below). Every form is a registered module (see Adding a form).
-- **Co-op Online**: two players on two computers play the Campaign missions together (below).
+- **Co-op Online**: two players on two computers play the Campaign, an Expedition or a Survival arena together (below).
 - **Expeditions**: three self-contained five-room expeditions, one machine at the end of each (below).
 - **Tank Showcase**: a list of your tank, every hostile type and every Director's Cut form; open one for a live, looping scripted demo on the real simulation, its stats from config and (hostiles) a Level 1/2/3 switch (below).
 - **Mission Select**: grid of the 50 missions by district, two pages of four districts (tabs at the top right, or Left/Right on them). A toggle at the top picks Campaign or Director's Cut; missions up to the best reached in that mode are open, the rest are locked.
@@ -109,16 +109,20 @@ The custom track loops during missions only (it pauses on pause, mission cards, 
 
 ## Co-op Online
 
-Two players, each on their own computer, play the Campaign missions together against the enemy tanks.
+Two players, each on their own computer, play the Campaign missions, an Expedition or a Survival arena together against the enemy tanks.
 
 - **Both players open the game page** (the hosted page, or `index.html`; a local file works too). Each side needs internet access for the first few seconds to find the other.
-- **Host**: Co-op Online, Host game. A 6-letter room code appears (letters only, no I or O). Tell it to your partner. When "Partner connected" shows, pick the starting mission (Left / Right, any mission up to your Campaign best; co-op progress does not change it) and press Start.
+- **Host**: Co-op Online, Host game. A 6-letter room code appears (letters only, no I or O). Tell it to your partner. When "Partner connected" shows, pick the mode (Campaign, Expedition or Survival; click, or Up / Down), then what to play (Left / Right: a starting mission up to your Campaign best, one of the 3 expeditions, or one of the 4 arenas; co-op progress does not change the Campaign best) and press Start. The guest sees the choice live. After a run both players return to this lobby and the host can pick again without reconnecting.
 - **Join**: Co-op Online, Join game. Type the code (or paste it) and press Enter. Messages: room code not found, timed out, connection failed.
 - Esc leaves the lobby at any point and closes the connection.
 
 Rules: the host is Player 1 (coral tank), the guest Player 2 (sky blue). Same controls as Campaign; each player has their own 5 shells and 2 mines. Friendly fire is on: your shells and mines can destroy your partner. A destroyed player waits out the rest of the mission and is back for the next one; the mission fails only when both tanks are down. Lives are shared (3 at the start, +1 every 4th mission cleared); a failed mission costs one. The host advances the mission cards and the clear, game over and victory screens. Either player can pause (P / Esc) for both; Q while paused ends the session for both. If the guest disconnects, the host keeps playing solo; if the host disconnects, the guest returns to the menu. A hidden tab pauses the game for both. Director's Cut is not available in co-op. Each side keeps its own sound settings and custom music.
 
-How it connects: the browsers talk directly (WebRTC data channels, STUN `stun.l.google.com:19302`, no relay server). To find each other with only the short code, both briefly use the free public PeerJS signalling server (`0.peerjs.com`); only the room code and WebRTC connection data are sent, and the signalling socket is closed once the direct connection is open. Some strict networks (corporate, some campus or mobile carriers, symmetric NAT) block direct connections; if "Connection failed" appears, try another network, such as a phone hotspot. The host runs the game; the guest sends its controls and draws the host's state about 100 ms behind, with its own tank predicted locally.
+**Co-op Expeditions.** Plain tanks only (no Director's Cut forms), friendly fire on. When either player drives through the exit, both move to the next room: the partner is placed on free floor beside the one who left, and a player who was down is back in the new room. Hazards, gates, sliders, barrels and the Pulper are the same on both screens; the first player to touch a pickup gets it (pickups are never shared). Lives are one shared pool (3): a player who is down spectates, and the room restarts only when both are down, costing one life from the pool; when the pool is spent the expedition is lost. The end card shows time, lives and each player's kills, tanks lost and pickups.
+
+**Co-op Survival.** Both players fight the waves of the chosen arena. Waves are 40% bigger (`RY.COOP.SV_SCALE` in `config.js`, one number, applied to the wave budget and the concurrent-enemy cap). Scraps and combo are per player and credited to whoever got the kill; the team score (wave bonuses included) is the sum. Between waves each player picks one upgrade from their own offer of three; the next wave starts when both have picked, or after a 25 s countdown (`RY.COOP.CARD_T`) shown to both, and a player who did not pick gets nothing that wave. A player who is down returns at the start of the next wave; the run ends when both are down in the same wave. Results go to a separate co-op top 5 per arena (`ry_svco_<arena>`, entries `{score, wave, date, p: [P1 score, P2 score]}`), written by each side to its own browser; the solo boards are untouched.
+
+How it connects: the browsers talk directly (WebRTC data channels, STUN `stun.l.google.com:19302`, no relay server). To find each other with only the short code, both briefly use the free public PeerJS signalling server (`0.peerjs.com`); only the room code and WebRTC connection data are sent, and the signalling socket is closed once the direct connection is open. Some strict networks (corporate, some campus or mobile carriers, symmetric NAT) block direct connections; if "Connection failed" appears, try another network, such as a phone hotspot. The host runs the game; the guest sends its controls and draws the host's state about 100 ms behind, with its own tank predicted locally. State snapshots (30 Hz) use the unreliable channel; events, room changes, the shop and phase changes use the reliable one. Every mission, room and run carries an epoch, and snapshots from an earlier one are dropped. The protocol is version 3: a host and guest on different versions refuse each other with a message asking both to reload.
 
 ## Expeditions
 
@@ -195,7 +199,9 @@ node test/boot_enemies2.mjs  # stubbed boot flow: Mission Select with 50 mission
 node test/showcase.mjs  # every unit has an entry and a demo (also for a fixture type and form), 3 loops per scenario at every level with its defining behaviour asserted, identical loops
 node test/boot_showcase.mjs  # stubbed boot flow: menu, Tank Showcase list, unit pages, levels, Next/Prev, every unit, Back/Esc, Campaign unaffected
 node test/coop.mjs    # two-player rules + host/guest sessions over an in-memory link with latency, jitter and loss
-node test/coop_live.mjs   # two headless Chromium instances, real PeerJS signalling and WebRTC (needs internet;
+node test/coop_modes.mjs  # co-op Expeditions and Survival: lobby, room transitions, hazard parity, shared lives, shop, boards, scripted full runs, end-card text for host and guest
+node test/boot_coop_modes.mjs  # stubbed boot flow: menu, Co-op, host lobby, mode picker, an Expedition room and a Survival wave over a loopback guest
+node test/coop_live.mjs   # (add --exp and/or --sv for a room transition and a wave with the upgrade pick) two headless Chromium instances, real PeerJS signalling and WebRTC (needs internet;
                           # finds Playwright's chrome-headless-shell, or pass its path as the first argument)
 ```
 

@@ -73,6 +73,14 @@
     }
   };
 
+  // online co-op in Expeditions and Survival (ticks at 60/s)
+  RY.COOP = {
+    SV_SCALE: 1.4,    // Survival with two players: wave budget (hostile count) and concurrent cap x1.4
+    CARD_T: 1500,     // upgrade pick between waves: countdown, 25 s
+    PICK_COST: 0,     // scraps an upgrade costs a player (single-player picks are free)
+    REVIVE_IFRAMES: 90
+  };
+
   RY.LW = RY.CFG.COLS * RY.CFG.CELL;
   RY.LH = RY.CFG.ROWS * RY.CFG.CELL + RY.CFG.HUD;
 

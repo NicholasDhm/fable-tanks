@@ -232,7 +232,7 @@
     t.mineCool = 25;
     const m = { id: sim.nextId++, x: t.x, y: t.y, owner: t.id, team: t.team, age: 0, alive: true, nextBeep: C.MINE.arm };
     sim.mines.push(m);
-    if (sim.sv && t === sim.player) RY.Survival.tagMine(sim, m);
+    if (sim.sv && t.team === 'p') RY.Survival.tagMine(sim, m);
     sim.events.push({ type: 'mineLaid', x: t.x, y: t.y });
     return true;
   }

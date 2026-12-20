@@ -123,7 +123,7 @@
   const budget = (w) => Math.round(6 + 4 * w + 0.2 * w * w);
   const wardens = (w) => (w % 5 === 0 ? (w >= 15 ? 2 : 1) : 0);
   const unlocked = (w) => Object.keys(UNLOCK).filter((t) => UNLOCK[t] <= w);
-  const cap = (w) => Math.min(14, 4 + (w >> 1));
+  const cap = (w, k) => Math.round(Math.min(14, 4 + (w >> 1)) * (k || 1));
 
   function mulberry32(a) { return S().mulberry32(a); }
   function mix(a, b, c) {
@@ -133,8 +133,8 @@
   }
 
   // composition of one wave, a pure function of (seed, wave)
-  function plan(seed, w) {
-    const rng = mulberry32(mix(seed, w, 1)), B = budget(w), nW = wardens(w);
+  function plan(seed, w, k) {
+    const rng = mulberry32(mix(seed, w, 1)), B = k > 1 ? Math.round(budget(w) * k) : budget(w), nW = wardens(w);
     const list = [];
     for (let i = 0; i < nW; i++) list.push('warden');
     let left = nW ? Math.max(Math.round(B * 0.3), B - nW * WARDEN_COST) : B;
@@ -200,11 +200,23 @@
     return out;
   }
 
+  // per-player run state: sim.sv itself when solo, sv.pl[slot] in co-op
+  const mkPl = () => ({ up: {}, picked: [], score: 0, killN: 0, combo: 0, comboT: 0, bestCombo: 0, tags: { bank: 0, mined: 0 }, shield: 0, windUsed: false, rapidT: 0, rapidOn: false, kills: {}, spent: 0 });
+  const pst = (sim, p) => (sim.sv.pl ? sim.sv.pl[p.slot || 0] : sim.sv);
+  const gain = (sv, st, v) => { st.score += v; if (st !== sv) sv.score += v; };
+  // the living player closest to a point; sim.player when solo
+  function nearest(sim, x, y) {
+    let best = sim.player, bd = 1e12;
+    if (sim.players.length > 1) for (const q of sim.players) { if (!q.alive) continue; const d = (q.x - x) * (q.x - x) + (q.y - y) * (q.y - y); if (d < bd) { bd = d; best = q; } }
+    return best;
+  }
+
   // derived player stats; the base tank definition stays untouched
-  function applyStats(sim) {
-    const sv = sim.sv, L = sv.up, b = RY.TANKS.player, rapid = sv.rapidT > 0;
-    sv.rapidOn = rapid;
-    sim.player.def = Object.assign({}, b, {
+  function applyStats(sim, p) {
+    p = p || sim.player;
+    const sv = sim.sv, st = pst(sim, p), L = st.up, b = p.slot ? RY.TANKS.player2 : RY.TANKS.player, rapid = st.rapidT > 0;
+    st.rapidOn = rapid;
+    p.def = Object.assign({}, b, {
       ric: b.ric + (L.ricochet || 0),
       shellSpeed: Math.round(b.shellSpeed * (1 + 0.18 * (L.velocity || 0)) * 100) / 100,
       cooldown: Math.max(3, Math.round(b.cooldown * Math.pow(0.85, L.reload || 0) * (rapid ? SV.RAPID_K : 1))),
@@ -227,7 +239,8 @@
       arena: o.arena, seed: o.seed >>> 0, wave: 0, cleared: 0, phase: 'breather', t: 0,
       up: {}, offers: null, picked: [], score: 0, killN: 0, combo: 0, comboT: 0, bestCombo: 0, scraps: [], portals: [], queue: [], groupT: 0,
       plan: null, rapidT: 0, rapidOn: false, shield: 0, windUsed: false, hitUsed: false, flawless: 0, regrow: [], breakables: lv.breakables,
-      rngSpawn: mulberry32(mix(o.seed >>> 0, 0, 9)), tags: { bank: 0, mined: 0 }, cells: [], bonus: 0, spawned: 0
+      rngSpawn: mulberry32(mix(o.seed >>> 0, 0, 9)), tags: { bank: 0, mined: 0 }, cells: [], bonus: 0, spawned: 0,
+      coop: !!o.coop, pl: o.coop ? [mkPl(), mkPl()] : null
     };
     const seen = reach(sim.grid, P.cx, P.cy);
     const open = (x, y) => [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]].every(([dx, dy]) => sim.grid[y + dy][x + dx] === TT.FLOOR);
@@ -242,8 +255,8 @@
   function startWave(sim, w) {
     const sv = sim.sv;
     sv.wave = w; sv.phase = 'breather'; sv.t = 0; sv.hitUsed = false; sv.offers = null;
-    sv.shield = sv.up.shield || 0;
-    sv.plan = plan(sv.seed, w);
+    for (const st of sv.pl || [sv]) st.shield = st.up.shield || 0;
+    sv.plan = plan(sv.seed, w, sv.coop ? RY.COOP.SV_SCALE : 1);
     sv.queue = sv.plan.groups.map((g) => ({ types: g.types.slice(), lvls: g.lvls.slice(), delay: g.delay }));
     sv.groupT = 0; sv.portals.length = 0;
     if (w % SV.REGROW_EVERY === 0) {
@@ -254,23 +267,24 @@
 
   // a free floor cell at least MIN_DIST from the player, away from other portals and tanks; null only if the arena is cramped
   function pickSpot(sim, rng) {
-    const sv = sim.sv, p = sim.player, r = rng || sv.rngSpawn;
+    const sv = sim.sv, r = rng || sv.rngSpawn, alive = sim.players.filter((q) => q.alive), ps = alive.length ? alive : [sim.player];
+    const near = (x, y, min) => ps.some((q) => Math.hypot(x - q.x, y - q.y) < min);
     const good = (min) => sv.cells.filter((c) => {
       const x = (c.cx + 0.5) * CELL, y = (c.cy + 0.5) * CELL;
-      if (Math.hypot(x - p.x, y - p.y) < min) return false;
+      if (near(x, y, min)) return false;
       for (const q of sv.portals) if (q.x != null && Math.hypot(q.x - x, q.y - y) < CELL * 1.6) return false;
       for (const t of sim.tanks) if (t.alive && Math.hypot(t.x - x, t.y - y) < CELL * 1.2) return false;
       return true;
     });
     let c = good(SV.MIN_DIST);
-    if (!c.length) c = sv.cells.filter((k) => Math.hypot((k.cx + 0.5) * CELL - p.x, (k.cy + 0.5) * CELL - p.y) >= SV.MIN_DIST);
+    if (!c.length) c = sv.cells.filter((k) => !near((k.cx + 0.5) * CELL, (k.cy + 0.5) * CELL, SV.MIN_DIST));
     if (!c.length) return null;
     const k = c[(r() * c.length) | 0];
     return { x: (k.cx + 0.5) * CELL, y: (k.cy + 0.5) * CELL, cx: k.cx, cy: k.cy };
   }
 
   function spawnEnemy(sim, po) {
-    const t = S().addTank(sim, po.type, po.x, po.y, 'e', po.lvl), p = sim.player;
+    const t = S().addTank(sim, po.type, po.x, po.y, 'e', po.lvl), p = nearest(sim, po.x, po.y);
     t.hull = t.turret = Math.atan2(p.y - t.y, p.x - t.x);
     t.rise = 0; t.frozen = true; t.grace = C.GRACE + SV.RISE; t.iframes = SV.RISE;
     sim.sv.spawned++;
@@ -285,7 +299,8 @@
         const s = pickSpot(sim);
         if (!s) { po.dead = true; continue; }
         po.x = s.x; po.y = s.y;
-        ev(sim, 'svPortal', { x: po.x, y: po.y, kind: po.type, px: sim.player.x, py: sim.player.y });
+        const pq = nearest(sim, po.x, po.y);
+        ev(sim, 'svPortal', { x: po.x, y: po.y, kind: po.type, px: pq.x, py: pq.y });
       } else if (po.t >= SV.PORTAL && po.x != null && !po.dead) { po.dead = true; spawnEnemy(sim, po); }
     }
     sv.portals = sv.portals.filter((q) => !q.dead);
@@ -309,16 +324,19 @@
     sv.regrow = sv.regrow.filter((r) => !r.done);
   }
 
+  // a scrap flies to and is collected by the nearest living player; the points go to whoever earned it (the killer)
   function stepScraps(sim) {
-    const sv = sim.sv, p = sim.player, mr = magnetR(sv);
+    const sv = sim.sv;
     for (const s of sv.scraps) {
       s.life--; s.age++;
+      const p = nearest(sim, s.x, s.y);
       if (!p.alive) continue;
+      const st = pst(sim, p), mr = magnetR(st), own = sv.pl ? sv.pl[s.by || 0] : sv;
       const dx = p.x - s.x, dy = p.y - s.y, d = Math.hypot(dx, dy);
       if (d <= SV.PICK_R) {
         s.life = 0;
-        if (s.kind === 'rapid') { sv.rapidT = SV.RAPID_T; applyStats(sim); ev(sim, 'svRapid', { x: s.x, y: s.y }); }
-        else { sv.score += s.v; ev(sim, 'svScrap', { x: s.x, y: s.y, v: s.v, k: sv.combo }); }
+        if (s.kind === 'rapid') { st.rapidT = SV.RAPID_T; applyStats(sim, p); ev(sim, 'svRapid', { x: s.x, y: s.y }); }
+        else { gain(sv, own, s.v); ev(sim, 'svScrap', sv.pl ? { x: s.x, y: s.y, v: s.v, k: own.combo, by: s.by || 0 } : { x: s.x, y: s.y, v: s.v, k: sv.combo }); }
       } else if (d < mr) {
         const sp = 1.4 + 4.2 * (1 - d / mr);
         s.x += (dx / d) * sp; s.y += (dy / d) * sp;
@@ -344,20 +362,24 @@
   }
 
   function pre(sim) {
-    const sv = sim.sv, p = sim.player;
+    const sv = sim.sv;
     if (sim.status !== 'play' || sv.phase === 'cards') return;
-    if (!p.alive) { sv.phase = 'dead'; return; }
+    if (!sim.players.some((q) => q.alive)) { sv.phase = 'dead'; return; }
     sv.t++;
-    if (sv.rapidT > 0) sv.rapidT--;
-    if ((sv.rapidT > 0) !== sv.rapidOn) applyStats(sim);
-    if (sv.comboT > 0 && --sv.comboT === 0) { if (sv.combo >= 2) ev(sim, 'svComboBreak', { n: sv.combo }); sv.combo = 0; }
+    for (const q of sim.players) {
+      const st = pst(sim, q);
+      if (st.rapidT > 0) st.rapidT--;
+      if ((st.rapidT > 0) !== st.rapidOn) applyStats(sim, q);
+      if (st.comboT > 0 && --st.comboT === 0) { if (st.combo >= 2) ev(sim, 'svComboBreak', { n: st.combo }); st.combo = 0; }
+      if (sv.pl && !q.alive) sv.hitUsed = true;
+    }
     stepSeekers(sim);
     stepScraps(sim);
     stepRegrow(sim);
     stepPortals(sim);
     if (sv.phase === 'breather') { if (sv.t >= SV.BREATHER) { sv.phase = 'active'; sv.t = 0; } }
     else if (sv.phase === 'active') {
-      if (sv.queue.length && --sv.groupT <= 0 && hostiles(sim) + sv.portals.length < cap(sv.wave)) {
+      if (sv.queue.length && --sv.groupT <= 0 && hostiles(sim) + sv.portals.length < cap(sv.wave, sv.coop ? RY.COOP.SV_SCALE : 1)) {
         const g = sv.queue.shift();
         g.types.forEach((type, k) => sv.portals.push({ id: sim.nextId++, type, lvl: g.lvls[k], t: -1 - k * SV.PORTAL_GAP, x: null, y: null }));
         sv.groupT = sv.queue.length ? sv.queue[0].delay : 0;
@@ -390,20 +412,22 @@
 
   // ---------- hooks called from sim.js ----------
   function tagShell(sim, s) {
-    const L = sim.sv.up;
-    if (s.owner !== sim.player.id) return;
+    const p = sim.players.find((q) => q.id === s.owner);
+    if (!p) return;
+    const L = pst(sim, p).up;
     if (L.pierce) s.pierce = L.pierce;
     if (L.burst) s.burst = BURST_R[L.burst];
     if (L.seeker) s.seek = L.seeker;
   }
 
   function burst(sim, s) {
-    sim.cause = sim.player.id; sim.via = { k: 'burst' };
-    S().x.explode(sim, s.x, s.y, s.burst, { dmg: 1, walls: false, small: true, immune: sim.player });
+    const p = sim.players.find((q) => q.id === s.owner) || sim.player;
+    sim.cause = p.id; sim.via = { k: 'burst' };
+    S().x.explode(sim, s.x, s.y, s.burst, { dmg: 1, walls: false, small: true, immune: p });
   }
 
   function tagMine(sim, m) {
-    const L = sim.sv.up;
+    const L = pst(sim, sim.players.find((q) => q.id === m.owner) || sim.player).up;
     if (L.blast) m.blast = Math.round(C.MINE.blast * (1 + 0.25 * L.blast));
     if (L.cluster) m.cluster = true;
   }
@@ -425,14 +449,14 @@
 
   // returns true when a hit on the player is absorbed
   function absorb(sim, p) {
-    const sv = sim.sv;
-    if (sv.shield > 0) {
-      sv.shield--; sv.hitUsed = true; p.iframes = 45;
-      ev(sim, 'svShield', { x: p.x, y: p.y, left: sv.shield });
+    const sv = sim.sv, st = pst(sim, p);
+    if (st.shield > 0) {
+      st.shield--; sv.hitUsed = true; p.iframes = 45;
+      ev(sim, 'svShield', { x: p.x, y: p.y, left: st.shield });
       return true;
     }
-    if (sv.up.wind && !sv.windUsed) {
-      sv.windUsed = true; sv.hitUsed = true; p.iframes = 120;
+    if (st.up.wind && !st.windUsed) {
+      st.windUsed = true; sv.hitUsed = true; p.iframes = 120;
       const R = 170;
       ev(sim, 'svWind', { x: p.x, y: p.y, radius: R });
       sim.cause = p.id; sim.via = { k: 'wave' };
@@ -448,11 +472,13 @@
   }
 
   function onKill(sim, t) {
-    const sv = sim.sv, p = sim.player, via = sim.via, mine = sim.cause === p.id;
-    sv.killN++;
-    const mult = comboMult(sv), L = sv.up;
+    const sv = sim.sv, via = sim.via, by = sim.players.find((q) => q.id === sim.cause), mine = !!by, p = by || nearest(sim, t.x, t.y), st = pst(sim, p);
+    st.killN++;
+    const mult = comboMult(st), L = st.up;
     const base = SCRAP[t.type] || 10;
-    sv.scraps.push({ id: sim.nextId++, x: t.x, y: t.y, v: Math.round(base * mult * (1 + 0.25 * (L.stock || 0))), kind: 'scrap', life: SV.SCRAP_LIFE, max: SV.SCRAP_LIFE, age: 0, type: t.type, rot: (t.id * 1.7) % TAU });
+    const sc = { id: sim.nextId++, x: t.x, y: t.y, v: Math.round(base * mult * (1 + 0.25 * (L.stock || 0))), kind: 'scrap', life: SV.SCRAP_LIFE, max: SV.SCRAP_LIFE, age: 0, type: t.type, rot: (t.id * 1.7) % TAU };
+    if (sv.pl) { sc.by = p.slot || 0; st.kills[t.type] = (st.kills[t.type] || 0) + 1; }
+    sv.scraps.push(sc);
     let tag = null;
     if (mine && via) {
       if (via.k === 'shell' && via.b > 0) tag = { text: 'BANK SHOT', pts: SV.BANK_BONUS, key: 'bank' };
@@ -460,13 +486,13 @@
     }
     if (tag) {
       const pts = Math.round(tag.pts * mult);
-      sv.score += pts; sv.tags[tag.key]++;
+      gain(sv, st, pts); st.tags[tag.key]++;
       ev(sim, 'svTag', { x: t.x, y: t.y, text: tag.text, pts });
     }
-    sv.combo++; sv.comboT = SV.COMBO_T;
-    if (sv.combo > sv.bestCombo) sv.bestCombo = sv.combo;
-    if (sv.combo >= 2) ev(sim, 'svCombo', { n: sv.combo, x: t.x, y: t.y });
-    if (L.salvage && sv.killN % salvageEvery(L.salvage) === 0) {
+    st.combo++; st.comboT = SV.COMBO_T;
+    if (st.combo > st.bestCombo) st.bestCombo = st.combo;
+    if (st.combo >= 2) ev(sim, 'svCombo', { n: st.combo, x: t.x, y: t.y });
+    if (L.salvage && st.killN % salvageEvery(L.salvage) === 0) {
       sv.scraps.push({ id: sim.nextId++, x: t.x + 14, y: t.y - 10, v: 0, kind: 'rapid', life: SV.SCRAP_LIFE, max: SV.SCRAP_LIFE, age: 0, rot: 0 });
       ev(sim, 'svDrop', { x: t.x + 14, y: t.y - 10 });
     }
@@ -476,15 +502,21 @@
   function summary(sim) {
     const sv = sim.sv, k = {}, total = { n: 0 };
     for (const t in sim.kills) { k[t] = sim.kills[t]; total.n += sim.kills[t]; }
-    return { arena: sv.arena, seed: sv.seed, score: sv.score, wave: sv.wave, cleared: sv.cleared, kills: k, killTotal: total.n, bestCombo: sv.bestCombo, upgrades: Object.assign({}, sv.up), picked: sv.picked.slice(), tags: Object.assign({}, sv.tags), flawless: sv.flawless };
+    const out = { arena: sv.arena, seed: sv.seed, score: sv.score, wave: sv.wave, cleared: sv.cleared, kills: k, killTotal: total.n, bestCombo: sv.bestCombo, upgrades: Object.assign({}, sv.up), picked: sv.picked.slice(), tags: Object.assign({}, sv.tags), flawless: sv.flawless };
+    if (sv.pl) {
+      out.coop = true; out.bonus = sv.bonus;
+      out.pl = sv.pl.map((st) => ({ score: st.score, kills: Object.assign({}, st.kills), killTotal: Object.values(st.kills).reduce((a, b) => a + b, 0), bestCombo: st.bestCombo, upgrades: Object.assign({}, st.up), picked: st.picked.slice(), tags: Object.assign({}, st.tags) }));
+      out.bestCombo = Math.max(...out.pl.map((q) => q.bestCombo));
+    }
+    return out;
   }
 
   const dateStr = (d) => `${d.getFullYear()}-${String((d.getMonth() + 1)).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const Board = {
-    key: (arena) => 'ry_sv_' + ARENAS[arena].id,
-    load(store, arena) {
+    key: (arena, co) => (co ? 'ry_svco_' : 'ry_sv_') + ARENAS[arena].id,
+    load(store, arena, co) {
       try {
-        const l = JSON.parse(store.getItem(Board.key(arena)));
+        const l = JSON.parse(store.getItem(Board.key(arena, co)));
         return Array.isArray(l) ? l.filter((e) => e && typeof e.score === 'number').slice(0, SV.BEST_N) : [];
       } catch (e) { return []; }
     },
@@ -494,27 +526,33 @@
       const out = all.map((q) => q.x).slice(0, SV.BEST_N);
       return { list: out, rank: out.indexOf(e) };
     },
-    record(store, arena, e) {
-      const old = Board.load(store, arena), top = old.length ? old[0].score : 0;
+    record(store, arena, e, co) {
+      const old = Board.load(store, arena, co), top = old.length ? old[0].score : 0;
       const r = Board.insert(old, e);
-      try { store.setItem(Board.key(arena), JSON.stringify(r.list)); } catch (x) { /* storage unavailable */ }
+      try { store.setItem(Board.key(arena, co), JSON.stringify(r.list)); } catch (x) { /* storage unavailable */ }
       return { list: r.list, rank: r.rank, newBest: r.rank === 0 && e.score > top };
     },
-    best(store, arena) { const l = Board.load(store, arena); return l.length ? l[0].score : 0; },
-    entry(sim, date) { const s = summary(sim); return { score: s.score, wave: s.wave, date: date || dateStr(new Date()) }; }
+    best(store, arena, co) { const l = Board.load(store, arena, co); return l.length ? l[0].score : 0; },
+    entry(sim, date) {
+      const s = summary(sim), e = { score: s.score, wave: s.wave, date: date || dateStr(new Date()) };
+      if (s.pl) e.p = s.pl.map((q) => q.score);
+      return e;
+    }
   };
 
   function create(arena, seed, o) {
     o = o || {};
     seed = (seed != null ? seed : (Math.random() * 4294967296)) >>> 0;
     const lv = parseArena(arena);
-    return S().create(0, { seed, level: lv, invulnerable: !!o.invulnerable, survival: { arena, seed } });
+    const sim = S().create(0, { seed, level: lv, invulnerable: !!o.invulnerable, players: o.coop ? 2 : 1, survival: { arena, seed, coop: !!o.coop } });
+    if (o.coop) for (const p of sim.players) { p.hull = p.turret = 0; applyStats(sim, p); }
+    return sim;
   }
 
   RY.Survival = {
     ARENAS, UPGRADES, UP, COST, UNLOCK, SCRAP, BURST_R, Board,
     arenaLevel: parseArena, validateArena, reach, create, init, plan, budget, wardens, unlocked, cap, offer, pick, mix, rarity, salvageEvery,
-    applyStats, startWave, pickSpot, comboMult, magnetR, summary, dateStr, hostiles,
+    applyStats, startWave, pickSpot, comboMult, magnetR, summary, dateStr, hostiles, mkPl, pst, nearest, gain,
     pre, tagShell, burst, tagMine, cluster, absorb, onKill
   };
 })();
