@@ -144,7 +144,7 @@
         ctx.fillStyle = `rgba(10,14,26,${0.5 * k})`; ctx.fillRect(0, HUD, W, LH - HUD);
         T(ctx, 'BOTH TANKS LOST', W / 2, HUD + 300, { size: 54, align: 'center', color: `rgba(243,232,201,${k})`, shadow: `rgba(168,65,46,${k})`, sd: 3 });
         T(ctx, ex.lives > 1 ? 'Restarting the room...' : 'That was the last tank.', W / 2, HUD + 338, { size: 18, align: 'center', color: `rgba(243,232,201,${k * 0.8})`, weight: 'normal' });
-      } else spectate(ctx, s, w, 'Back in the next room');
+      } else spectate(ctx, s, w, `Back in ${Math.max(1, Math.ceil((EX.REVIVE - ((ex.downT || [])[me] || 0)) / 60))} s`);
       if (ph === 'play' && !s.paused && !ex.slide && own && own.alive) R().drawCrosshair(ctx, own, I().mouse.x, I().mouse.y);
     } finally { e.form = form; }
   }

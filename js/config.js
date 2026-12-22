@@ -54,7 +54,7 @@
 
   // Expeditions: ticks at 60/s, distances in px
   RY.EX = {
-    LIVES: 3, ROOMS: 5, SLIDE: 30, DEATH: 90, KEY: 'ry_expeditions', PER_PAGE: 3, PAGE_SLIDE: 16,
+    LIVES: 3, ROOMS: 5, SLIDE: 30, DEATH: 90, REVIVE: 300, KEY: 'ry_expeditions', PER_PAGE: 3, PAGE_SLIDE: 16,
     BOSS_TRANS: 90, BOSS_TANK_HP: 1e6,
     GATE: { cycle: 300, charge: 120, fire: 48, danger: 70 },
     BARREL: { r: 12, blast: 74, chain: 5 },

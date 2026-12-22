@@ -158,7 +158,7 @@
     RY.Forms.room(sim);
     if (how !== 'enter') resetPlayer(sim); else for (const q of sim.players) if (!q.alive) resetPlayer(sim, q);
     const lead = (how === 'enter' && ex.exiter) || p;
-    Object.assign(ex, { ri, room, proof: pr.proof, floor: pr.floor, beltOn: !room.boss, deadT: 0, boss: null, bossHas: 0, pre: [], next: null, back: null, shut: null });
+    Object.assign(ex, { ri, room, proof: pr.proof, floor: pr.floor, beltOn: !room.boss, deadT: 0, downT: sim.players.map(() => 0), boss: null, bossHas: 0, pre: [], next: null, back: null, shut: null });
     ex.best = Math.max(ex.best, ri + 1);
     ex.gates = (room.gates || []).map((g, i) => HZ().makeGate(g, ri * 10 + i, isProof, false));
     ex.carry = computeCarry(def, ri, isProof);
@@ -484,6 +484,19 @@
     const ex = sim.exp;
     if (ex.state === 'failed') { sim.events.length = 0; sim.tick++; return; }
     S().step(sim, sim.status === 'play' ? input : { mx: 0, my: 0 }, sim.status === 'play' ? input2 : { mx: 0, my: 0 });
+    // co-op: a downed player comes back beside the partner after EX.REVIVE ticks while the partner lives
+    if (sim.players.length > 1 && sim.status === 'play' && ex.state === 'play' && !ex.slide) {
+      sim.players.forEach((q, i) => {
+        if (q.alive) { ex.downT[i] = 0; return; }
+        if (++ex.downT[i] < EX.REVIVE) return;
+        const lead = sim.players.find((o) => o !== q && o.alive);
+        ex.downT[i] = 0;
+        resetPlayer(sim, q);
+        q.iframes = RY.COOP.REVIVE_IFRAMES;
+        placeBeside(sim, q, lead);
+        ev(sim, 'coopRevive', { x: q.x, y: q.y, slot: q.slot || 0 });
+      });
+    }
     if (sim.status === 'lost' && ex.state === 'play' && !ex.slide) {
       if (++ex.deadT >= EX.DEATH) {
         ex.lives--; ex.deaths++;

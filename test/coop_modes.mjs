@@ -193,9 +193,19 @@ if (want('exp')) {
     host.invulnerable = false;
     clearRoom(r);
     S.damageTank(sim, sim.players[1], 99);
-    run(r, 600);
+    const t0 = sim.tick;
+    run(r, 2000);
     ok(!sim.players[1].alive && sim.status === 'play' && ex.lives === EX.LIVES, `one down: status ${sim.status}, lives ${ex.lives}`);
     ok(!guest.partnerAlive() || !guest.ownAlive(), 'guest does not see its own tank down');
+    ok(guest.mirror.exp.downT[1] > 0, 'guest has no revive countdown');
+    ok(run(r, 6000, () => sim.players[1].alive), 'partner not revived while P1 lives');
+    const took = sim.tick - t0;
+    ok(Math.abs(took - EX.REVIVE) <= 30 && ex.lives === EX.LIVES && ex.ri === 0, `revive after ${took} ticks, lives ${ex.lives}, room ${ex.ri}`);
+    ok(onFloor(sim, sim.players[1]) && dist(sim.players[0], sim.players[1]) >= 26 && sim.players[1].iframes > 0, 'revived partner not placed beside P1 with iframes');
+    ok(run(r, 600, () => guest.ownAlive()), 'guest does not see its own tank revived');
+    console.log(`  partner revived in the same room after ${took} ticks`);
+    S.damageTank(sim, sim.players[1], 99);
+    run(r, 500);
     // remember a snapshot of this room, then leave
     const old = r.gseen[r.gseen.length - 1], statsBefore = guest.stats.stale, epGuest = guest.epoch;
     ok(leave(r, 0), 'P1 could not leave with the partner down');

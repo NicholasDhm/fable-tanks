@@ -202,7 +202,7 @@
       // [1]: one entry per expedition mod, in ex.mods order (0 for a mod without pack)
       return [ex.clock, ex.mods.map((m) => (m.pack ? m.pack(sim, ex[m.key]) : 0)), ex.barrels.filter((q) => q.alive).map((q) => [q.id, r1(q.x), r1(q.y), q.fuse, q.fall]), mask,
         ex.shut ? [SH.indexOf(ex.shut.state), ex.shut.t] : 0, ex.back ? ex.back.t : 0, ex.beltOn ? 1 : 0, b ? [RY.ExpMods.bossOf(b).pack(b), b.phase | 0, b.trans | 0] : 0,
-        sim.players.map((p) => (p.pu ? [p.pu.triple | 0, p.pu.shield | 0, p.pu.speed | 0, p.pu.ric | 0] : 0)), [ex.lives, EST.indexOf(ex.state), ex.deadT]];
+        sim.players.map((p) => (p.pu ? [p.pu.triple | 0, p.pu.shield | 0, p.pu.speed | 0, p.pu.ric | 0] : 0)), [ex.lives, EST.indexOf(ex.state), ex.deadT, ex.downT]];
     },
     svX() {
       const sim = this.sim, sv = sim.sv, t = sim.tick;
@@ -335,7 +335,7 @@
         if (t) t.pu = a ? { triple: a[0], shield: a[1], speed: a[2], ric: a[3] } : undefined;
         if (i === 1) this.predPu = a ? { triple: a[0], shield: a[1], speed: a[2], ric: a[3] } : undefined;
       });
-      ex.lives = xn[9][0]; ex.state = EST[xn[9][1]]; ex.deadT = xn[9][2];
+      ex.lives = xn[9][0]; ex.state = EST[xn[9][1]]; ex.deadT = xn[9][2]; ex.downT = xn[9][3] || [];
     },
     applySv(mir, A, B, xn, rt) {
       const sv = mir.sv, [hd, pl] = xn, tick = Math.round(rt);
