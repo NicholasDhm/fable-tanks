@@ -67,8 +67,8 @@
   function init(sim, p) { p.morph = null; for (const f of list) call(f, f.sim.init, sim, p); }
   function room(sim) { for (const f of list) call(f, f.sim.room, sim); }
   function expPost(sim, p) { for (const f of list) call(f, f.sim.expPost, sim, p); }
-  function tick(sim, p) {
-    for (const f of list) if (!f.inline) call(f, f.sim.tick, sim, p);
+  function tick(sim, p, inp) {
+    for (const f of list) if (!f.inline) call(f, f.sim.tick, sim, p, inp);
     if (p.morph && ++p.morph.t >= p.morph.dur) p.morph = null;
   }
   function busy(p) { for (const f of list) if (f.sim.busy && f.sim.busy(p)) return true; return false; }

@@ -212,6 +212,7 @@
     dirtRing(c, t.x, t.y, t.r * 1.2, 1 - k);
   }
 
+  Object.assign(RE3, { mound, wreck, glueThread, aimLine });
   RE3.owns = (t) => OWN.has(t.type) || !!t.glued;
   const owns0 = RE.owns, draw0 = RE.draw;
   RE.owns = (t) => RE3.owns(t) || owns0(t);

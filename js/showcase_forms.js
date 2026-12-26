@@ -33,6 +33,12 @@
     ? [{ slot: 1, at, len: 1, btn: 'space', move, aim, ev: ['wyrmDive'], note: NOTE }, { slot: 1, at: at + hold, len: 1, btn: 'space', move: [0, 0], aim, ev: ['wyrmErupt'], note: NOTE }]
     : [{ slot: 1, at, len: hold, btn: 'space', move, aim, ev: ['wyrmDive'], note: NOTE }]);
 
+  // the cursor from the wheel's centre out to a shape
+  const wheelTo = (type, at) => (c) => {
+    const i = RY.Mimic.SHAPES.findIndex((s) => s.type === type), q = RY.Mimic.spot(i, RY.MM.WHEEL.r * Math.min(1, Math.max(0, (c.t - c.d.t0 - at - 12) / 24)) || 0.01);
+    return [q.x, q.y];
+  };
+
   const SPEC = {
     colossus: {
       start: [2.5, 5.5], dummy: { a: [11.5, 2.5], b: [11.5, 7.5], c: [9.5, 5.5] }, xf: { on: ['transform'], off: ['foldDone'] },
@@ -82,6 +88,17 @@
         { slot: 2, at: 330, btn: 'space', ev: ['dragonLand'], note: 'land with a slam' }
       ],
       tail: 40
+    },
+    mimic: {
+      start: [2.5, 5.5], dummy: { a: [11.5, 3.5], b: [11.5, 6.5], c: [12.5, 5.5] }, xf: { on: ['mimicXf'], off: ['mimicFoldDone'] },
+      steps: [
+        { slot: 0, at: 0, btn: 'click', aim: 'a', ev: ['fire'], note: 'the weapon of the tank it copies' },
+        { slot: 2, at: 50, len: 70, btn: 'tab', aim: wheelTo('hound', 50), ev: ['mimicSwap'], note: 'hold for the wheel, point, let go' },
+        { slot: 0, at: 150, btn: 'click', aim: 'b', ev: ['fire'], note: 'the Hound fires homing missiles' },
+        { slot: 2, at: 240, len: 70, btn: 'tab', aim: wheelTo('skater', 240), ev: ['mimicSwap'], note: 'any tank with an ability is on it' },
+        { slot: 1, at: 340, btn: 'space', move: [1, 0], aim: 'c', ev: ['e2dash'], note: 'the Skater dashes' }
+      ],
+      tail: 60
     }
   };
 

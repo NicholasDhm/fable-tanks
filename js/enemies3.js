@@ -579,6 +579,7 @@
   // ---------- deaths, wrecks, upkeep ----------
   function onDeath(sim, t) {
     const st = sim.e3;
+    if (t.team === 'p') return;
     if (t.type === 'needle' && t.nd.st === 'charge') { t.nd.st = 'seek'; t.nd.p = 0; sim.events.push({ type: 'e3needleCancel', id: t.id, x: t.x, y: t.y }); }
     if (t.type === 'mole') t.under = false;
     if (t.type === 'binder') { glueBreak(sim, t); for (const w of st.wrecks) if (w.by === t.id) w.by = 0; }

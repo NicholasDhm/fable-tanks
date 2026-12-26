@@ -13,7 +13,7 @@ Double-click `index.html` (works from `file://`).
 Title (click) leads to a menu with animated demo tanks behind it. Navigate with the mouse (hover + click) or Up/Down/Left/Right + Enter; Esc goes back one level.
 
 - **Campaign**: the original game, mission 1 onward.
-- **Director's Cut**: the same 50 missions and enemies, with five transformations, the Colossus (F), the Lumen (G), the Wyrm (H), the Reefjaw (B) and the Dragon (J) (below). Every form is a registered module (see Adding a form).
+- **Director's Cut**: the same 50 missions and enemies, with six transformations, the Colossus (F), the Lumen (G), the Wyrm (H), the Reefjaw (B), the Dragon (J) and the Mimic (T) (below). Every form is a registered module (see Adding a form).
 - **Co-op Online**: two players on two computers play the Campaign, an Expedition or a Survival arena together (below).
 - **Expeditions**: ten self-contained five-room expeditions, each with its own mechanic and a boss at the end (below).
 - **Tank Showcase**: a list of your tank, every hostile type and every Director's Cut form; open one for a live, looping scripted demo on the real simulation, its stats from config and (hostiles) a Level 1/2/3 switch (below).
@@ -102,6 +102,31 @@ The Dragon has 4 ember-hearts. A hit removes one (0.7 s of invulnerability), one
 | Hold Shift or E | Wing Guard: wings wrap round you for up to 2 s (5 s cooldown). Shells are batted away and blasts do nothing, but you move at 30% and cannot attack. Ground only |
 
 In Expeditions the Lance Gate beams cost embers, on the ground and in the air; flying ignores conveyors, ice, barrels and sliders. The HUD adds the ability slots, ember, breath and flight gauges, and a crosshair that shows a faint breath cone while aiming (a drop target while flying). The built-in music gains a soft layer in Dragon form (a warm root-and-fifth drone, a plucked chord-tone ostinato and a bell on every other bar, locked to the base tempo and chords; not with a custom track); all sound is synthesized.
+
+#### The Mimic (T)
+
+**T** turns the tank into the Mimic, which can become any hostile tank that has an ability of its own. The transformation takes 0.8 s, is invulnerable, and ends with a shock ring that deletes shells within 3 cells. T again folds back. It starts as the Twin and remembers its last shape within a mission. Campaign, Survival and co-op ignore T.
+
+**Hold Tab** to open the wheel: time crawls (12%), point at a tank with the mouse, let go to become it. Letting go with the cursor in the middle, or without moving it, changes nothing. Cooldowns pause while the wheel is open, and it does not open while burrowed.
+
+A change of shape is a real morph (`render_morph.js`), 0.6 s long and purely visual: both drawings are traced, warped onto an outline in between and mixed from the core outward, so barrels stretch, split and shrink while the hull reshapes. You can drive and fight during it.
+
+**Left click** fires that tank's weapon. **Space or right click** uses its ability, or lays an ordinary mine if it has none:
+
+| Shape | Ability |
+| --- | --- |
+| Splitter | splits off two Mites that fight for you (also when you are hit). 8 s cooldown |
+| Skater | dash, invulnerable; 3 charges, one back every 1.5 s |
+| Mirage | two decoys that draw enemy fire for 10 s. 12 s cooldown |
+| Binder | glues a wreck back together as an ally (1 s, stay close; wrecks last 15 s). It drives and shoots, without its hostile's special tricks |
+| Mason | a paper block on the cursor; up to 3, 8 s each |
+| Mole | burrow under shells, mines and tanks for up to 4 s; Space again surfaces |
+| Twine | drops a bobbin; the wire between it and you cuts tanks for 10 s |
+| Sapper, Quartermaster | up to 4 and 6 mines at once |
+
+The other shapes are their weapon or their hull: Twin, Lobber, Mirror, Bulwark (front shield), Charger, Warden, Echo, Phantom (unseen until it fires or comes close), Rocketeer, Rattler, Janus, Hound, Tosser and Needle. The Sentry, Drifter, Mite and Fable Tank are not on the wheel. The player's copies reload faster than the hostiles, and at most 4 allies fight at once.
+
+The Mimic has 3 pips shared by every shape. A hit removes one, one regrows every 5 s, and losing the last folds you back to the tank with 1.5 s of invulnerability and a 6 s lockout on T.
 
 Mines arm after 1 s, blow after about 9 s, when an enemy comes close, or when any shell hits them. The blast (about 2 cells) kills any tank, including yours, removes breakable walls and chains other mines. Shells never break walls.
 
@@ -260,6 +285,7 @@ node test/wyrm.mjs    # Wyrm rules, every ability, campaign/co-op isolation, a s
 node test/boot_wyrm.mjs   # stubbed boot flow: Director's Cut, H, every Wyrm ability, loop, burrow/erupt, collapse, cross-morphs, mission clear
 node test/dragon.mjs  # Dragon rules, every ability, embers, fire strips, breath cone, flight, Wing Guard, Expeditions, mode gating and a scripted run of all 24 missions
 node test/boot_dragon.mjs  # stubbed boot flow: Director's Cut, J, every Dragon ability, take-off/landing, collapse, cross-morphs, mission clear
+node test/mimic.mjs   # Mimic rules: the wheel, every shape's weapon and ability, pips, allies, the morph's outlines and pixels, mode isolation, random play over every mission and expedition room
 node test/forms.mjs   # the form registry with a runtime fixture form (test/fixture_form.js): transforms for every pair, lockouts, input, routing, audio dispatch, HUD layout, mode gating
 node test/expedition.mjs  # Expeditions rules: all 15 rooms validated with the tightest gate window per room, transitions, unseen shooters, gates, hazards, AI, every Pulper phase and variation, scripted full runs and 60 s per-room stress
 node test/boot_expedition.mjs  # stubbed boot flow: Expeditions menu, room 1 to 2, death and retry, the Pulper, completion card, Director's Cut start
@@ -295,8 +321,8 @@ node test/coop_live.mjs   # (add --exp and/or --sv for a room transition and a w
 A Director's Cut form is one `RY.Forms.register(def)` call in `js/form_<id>.js`, plus its script tags in `index.html` (after `sim.js`/`render.js`/`audio.js` for the files it composes). No edit to `sim.js`, `render.js`, `audio.js`, `main.js`, `input.js`, `expedition_ui.js` or the HUD code is needed; `test/fixture_form.js` is a complete minimal example.
 
 - `id` (lowercase letters and digits; not `tank`, nor starting with `exp` or `sv`), `name`, `key` (a `KeyboardEvent.code`; pressing it transforms, pressing it again folds back, pressing another form's key morphs across), `order` (selector and How to Play order), `color` (accent in the selector), `lockMax` (lockout length in ticks, for the selector ring).
-- `sim`: `init(sim, p)` sets the form's player fields; `enter(sim, p, from)` / `exit(sim, p, to)` run on a switch (`from`/`to` is a form id or `'tank'`); `tick(sim, p)` runs every real tick; `update(sim, p, inp)` runs the player's tick while `owns(p)` is true. Optional: `canLeave`, `canEnter`, `busy` (mid-transform), `untouchable`, `hit(sim, p, src)` (return true to absorb a hit), `blastHit`, `shellHit`, `lock(p)` (ticks left), `room(sim)` / `expPost(sim, p)` for Expeditions. Announce arrival with an event whose type starts with the id (`<id>Xf`, `<id>Deny` for a lockout).
-- Input arrives as one standard set in `inp`: `mx my ax ay fire primary secondary space spaceHeld shift mine formKey` (built by `RY.Input.playerInput()`), so a form never reads keys itself.
+- `sim`: `init(sim, p)` sets the form's player fields; `enter(sim, p, from)` / `exit(sim, p, to)` run on a switch (`from`/`to` is a form id or `'tank'`); `tick(sim, p, inp)` runs every real tick; `update(sim, p, inp)` runs the player's tick while `owns(p)` is true. Optional: `canLeave`, `canEnter`, `busy` (mid-transform), `untouchable`, `hit(sim, p, src)` (return true to absorb a hit), `blastHit`, `shellHit`, `lock(p)` (ticks left), `room(sim)` / `expPost(sim, p)` for Expeditions. Announce arrival with an event whose type starts with the id (`<id>Xf`, `<id>Deny` for a lockout).
+- Input arrives as one standard set in `inp`: `mx my ax ay fire primary secondary space spaceHeld shift mine formKey` (built by `RY.Input.playerInput()`), so a form never reads keys itself. The Mimic adds one held key, `inp.wheel` (Tab), by wrapping that function in `form_mimic.js`.
 - `render`: `owns`, `drawPlayer`, `drawLeaving(ctx, p, k)`, `drawFloor`, `drawAbove`, `drawScreen`, `reticle`, `consume(e)`, `update(sim)`, `reset`, `gauges(ctx, p)` for top-bar gauges, `tabIcon(ctx, color)`, `icon(ctx, name, color)` for slot icons, `howtoArt(ctx)`.
 - `audio`: `music { step(dest, chord, i, t), tail, tc }` (a layer mixed in while the form is active), `sfx(name, o)` (names that start with the id are routed here), `loops(sim, p, on)` (called every frame while active, once with `on = false` afterwards), `persist(sim, p)`, `hitStop { eventType: ticks }`.
 - `hud.slots(p)` returns the ability slots (`key, name, icon, on, cd 0..1, active?, cost?`); the selector draws the tabs and the slot row for any number of forms. `howto { title, lines: [[key, text]] }` becomes a How to Play section (an empty key makes a note line).
@@ -369,7 +395,7 @@ Events are `sim.events.push({ type, ... })` with a type starting with `exp` + th
 
 ### The boss
 
-A mod's `boss: {...}` object. The framework creates it on room load (`init`), sets `b.mod`, keeps it `'dormant'` for `wake` ticks (default 40), then sets `'wake'` and emits `expBossWake` at `at`; the boss's `step` moves it to `'fight'` and finally to `'dead'` (via `die`), which wins the run. Every damage source (shells, mines, barrels, the five forms' attacks) reaches it through `RY.Expedition.strike`, so there is no form-specific boss code.
+A mod's `boss: {...}` object. The framework creates it on room load (`init`), sets `b.mod`, keeps it `'dormant'` for `wake` ticks (default 40), then sets `'wake'` and emits `expBossWake` at `at`; the boss's `step` moves it to `'fight'` and finally to `'dead'` (via `die`), which wins the run. Every damage source (shells, mines, barrels, the six forms' attacks) reaches it through `RY.Expedition.strike`, so there is no form-specific boss code.
 
 - Shown as: `title(cfg)` → `{ name, sub }` (cards, end cards, co-op), `label(b)` (bar text, default the name), `bar: { x0, x1 }` (span of the boss bar), `marks` (ticks on a single bar). The bar appears from `'wake'` (fading in over `b.wakeT` 0..40 if set) and shows `b.hp / b.max`.
 - `phases` (array or `(cfg) => array`) of barriers `{ hp, trans }`. The framework sets `b.bars`, `b.phase` (from 1), `b.hp`, `b.max`. Damage only lowers the current barrier, without carrying over. When it reaches 0 and it is not the last: `b.trans = trans` ticks (default `EX.BOSS_TRANS` 90) during which every strike is ignored and weak points are hidden, `expBossBreak { phase, n, x, y }` is emitted and `phaseEnd(sim, b, phase)` runs (react, return to a reset point, reshape the arena, call in tanks: `RY.Sim.addTank`). When the beat ends: `b.phase++`, a full `b.hp`, `expBossPhase { phase, n }`, `phaseStart(sim, b, phase)`. The last barrier calls `die`. The HUD draws one segment per barrier. `step` keeps running during the beat (`b.trans > 0`) so it can animate.

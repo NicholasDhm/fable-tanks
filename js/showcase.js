@@ -40,7 +40,8 @@
     lumen: ['A bird of light: lance, dash, starfall.', ['Energy powers every ability and empties quickly.', 'Its aura deflects shells while the energy lasts.']],
     wyrm: ['Paper serpent: whip, burrow, sinkhole.', ['Eight body segments are its health.', 'Burrowed, it passes under walls and cannot be hit.']],
     behemoth: ['Deep-sea beast: beam, dive and bellow.', ['Five coral trees on its back are its health.', 'Under water it is quick and cannot be hit.']],
-    dragon: ['Fireball, breath, flight and wing guard.', ['Four embers are its health.', 'Fire burns for three seconds and never breaks walls.']]
+    dragon: ['Fireball, breath, flight and wing guard.', ['Four embers are its health.', 'Fire burns for three seconds and never breaks walls.']],
+    mimic: ['Turns into any hostile with an ability.', ['Hold Tab for the wheel; time crawls while it is open.', 'Three pips are its health, shared by every shape.']]
   };
 
   const isForm = (e) => e.kind === 'form';
@@ -189,6 +190,7 @@
         case 'rclick': inp.secondaryHeld = true; if (first) { inp.secondary = true; inp.mine = true; } break;
         case 'space': inp.spaceHeld = true; if (first) { inp.space = true; inp.mine = true; } break;
         case 'shift': inp.shiftHeld = true; if (first) inp.shift = true; break;
+        case 'tab': inp.wheel = true; break;
         case 'key': if (first) inp.formKey = s.form; break;
         default: break;
       }

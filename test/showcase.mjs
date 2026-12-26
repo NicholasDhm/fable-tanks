@@ -8,7 +8,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const mem = new Map();
 const ctx = vm.createContext({ console, Math, JSON, Date, localStorage: { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) } });
 const load = (f, dir = 'js') => vm.runInContext(fs.readFileSync(path.join(root, dir, f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
-for (const f of ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'stickers', 'enemies2', 'fable', 'enemies3', 'form_colossus', 'lumen', 'wyrm', 'behemoth', 'dragon', 'form_lumen', 'form_wyrm', 'form_behemoth', 'form_dragon', 'showcase', 'showcase_units', 'showcase_units3', 'showcase_forms']) load(f);
+for (const f of ['config', 'menu_registry', 'forms', 'levels', 'levels2', 'ai', 'sim', 'stickers', 'enemies2', 'fable', 'enemies3', 'form_colossus', 'lumen', 'wyrm', 'behemoth', 'dragon', 'mimic', 'form_mimic', 'form_lumen', 'form_wyrm', 'form_behemoth', 'form_dragon', 'showcase', 'showcase_units', 'showcase_units3', 'showcase_forms']) load(f);
 const RY = ctx.RY, SC = RY.Showcase;
 let checks = 0, failures = 0;
 const ok = (c, m) => { checks++; if (!c) { failures++; console.log('  FAIL: ' + m); } };

@@ -299,12 +299,13 @@
       const aa = a + i * Math.PI;
       let x = t.x + Math.cos(aa) * reach, y = t.y + Math.sin(aa) * reach;
       if (S().solidPx(sim, x, y)) { x = t.x; y = t.y; }
-      const o = { x, y, ang: aa, speed: d.shellSpeed, ric: d.ric, owner: t.id, team: t.team, kind: d.fireKind, x2: hard ? { hard } : null };
+      const o = { x, y, ang: aa, speed: d.shellSpeed, ric: d.ric + (t.pu ? RY.Expedition.ricBonus(t) : 0), owner: t.id, team: t.team, kind: d.fireKind, x2: hard ? { hard } : null };
       if (t.type === 'echo') { o.ric = Infinity; o.x2 = { echo: true, hard }; }
       else if (t.type === 'rocketeer') o.x2 = { rad: E.ROCKET.rad, boom: E.ROCKET.boom, hard };
       else if (t.type === 'hound') o.x2 = { homing: true, turn: E.HOUND.turn[lvIdx(t)], boom: E.HOUND.boom, rad: E.HOUND.rad, life: E.HOUND.life, hard };
       S().spawnShell(sim, o);
     }
+    if (t.pu) RY.Expedition.afterFire(sim, t, a);
     sim.events.push({ type: 'fire', id: t.id, team: t.team, kind: d.fireKind, x: t.x + Math.cos(a) * reach, y: t.y + Math.sin(a) * reach, ang: a });
     return true;
   }
@@ -313,7 +314,7 @@
   function boom(sim, s) {
     s.alive = false;
     sim.cause = s.owner; sim.via = null;
-    S().x.explode(sim, s.x, s.y, s.boom, { dmg: 1, walls: false, small: true, fx: s.kind === 'rocket' ? 'e2rocketBoom' : null });
+    S().x.explode(sim, s.x, s.y, s.boom, { dmg: 1, walls: false, small: true, fx: s.kind === 'rocket' ? 'e2rocketBoom' : null, immune: s.safe ? sim.player : undefined });
   }
   function preShell(sim, s, fk) {
     if (s.life != null && s.age >= s.life) { s.alive = false; sim.events.push({ type: 'shellDie', x: s.x, y: s.y }); return false; }

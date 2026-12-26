@@ -195,6 +195,7 @@
     if (o.x2) { Object.assign(s, o.x2); s.k2 = true; }
     sim.shells.push(s);
     if (sim.sv && o.team === 'p') RY.Survival.tagShell(sim, s);
+    if (sim.mim && o.team === 'p') RY.Mimic.tagShell(sim, s);
     return s;
   }
 
@@ -212,7 +213,7 @@
       const px = -Math.sin(a) * off, py = Math.cos(a) * off;
       let x = t.x + Math.cos(aa) * reach + px, y = t.y + Math.sin(aa) * reach + py;
       if (solidPx(sim, x, y)) { x = t.x; y = t.y; }
-      spawnShell(sim, { x, y, ang: aa, speed: d.shellSpeed, ric: d.ric + (t.pu ? RY.Expedition.ricBonus(t) : 0), owner: t.id, team: t.team, kind: d.fireKind, x2: t.level > 1 ? { hard: true } : null });
+      spawnShell(sim, { x, y, ang: aa, speed: d.shellSpeed, ric: d.ric + (t.pu ? RY.Expedition.ricBonus(t) : 0), owner: t.id, team: t.team, kind: d.fireKind, x2: t.ill ? { ill: true } : t.level > 1 ? { hard: true } : null });
     }
     if (t.pu) RY.Expedition.afterFire(sim, t, a);
     sim.events.push({ type: 'fire', id: t.id, team: t.team, kind: d.fireKind, x: t.x + Math.cos(a) * reach, y: t.y + Math.sin(a) * reach, ang: a });
@@ -304,7 +305,7 @@
     if (!m.alive) return;
     m.alive = false;
     sim.cause = m.owner; sim.via = { k: 'mine' };
-    explode(sim, m.x, m.y, m.blast || C.MINE.blast, { dmg: 2, walls: true, immune });
+    explode(sim, m.x, m.y, m.blast || C.MINE.blast, { dmg: 2, walls: true, immune: immune || RY.Mimic?.spared(sim, m.owner) });
     if (m.cluster) RY.Survival.cluster(sim, m);
   }
 
@@ -334,7 +335,7 @@
         for (const t of sim.tanks) {
           if (!t.alive || t.under || (t === sim.player && (untouchable(t) || s.noSelf))) continue;
           if (t.id === s.owner && s.age < 8 && s.bounces === 0) continue;
-          if (s.skip && s.skip.has(t.id)) continue;
+          if ((s.skip && s.skip.has(t.id)) || (t.mmAlly && s.team === 'p')) continue;
           const dx = s.x - t.x, dy = s.y - t.y, rr = t.r + (s.rad || 3);
           if (dx * dx + dy * dy >= rr * rr) continue;
           if (s.k2 && RY.Enemies2.shellTouch(sim, s, t)) break;
@@ -370,7 +371,7 @@
     for (let i = 0; i < sh.length; i++) {
       const a = sh[i]; if (!a.alive) continue;
       for (let j = i + 1; j < sh.length; j++) {
-        const b = sh[j]; if (!b.alive || (a.bone && b.bone)) continue;
+        const b = sh[j]; if (!b.alive || (a.bone && b.bone) || (a.safe && b.safe)) continue;
         if (Math.hypot(a.x - b.x, a.y - b.y) < 8 + (a.rad ? a.rad - 3 : 0) + (b.rad ? b.rad - 3 : 0)) {
           if ((a.k2 || b.k2) && RY.Enemies2.clash(sim, a, b)) { if (!a.alive) break; continue; }
           a.alive = b.alive = false;
@@ -389,7 +390,7 @@
         m.alive = false;
         sim.events.push({ type: 'mortarLand', x: m.tx, y: m.ty });
         sim.cause = m.owner; sim.via = null;
-        explode(sim, m.tx, m.ty, C.MORTAR_BLAST, { dmg: 1, walls: false, small: true });
+        explode(sim, m.tx, m.ty, C.MORTAR_BLAST, { dmg: 1, walls: false, small: true, immune: RY.Mimic?.spared(sim, m.owner) });
       }
     }
     sim.mortars = sim.mortars.filter((m) => m.alive);
@@ -631,7 +632,8 @@
     if (cmd.fire && t.cool <= 0) fireWeapon(sim, t, t.turret);
     if (cmd.mortar && t.cool <= 0 && Math.abs(wrap(cmd.aim - t.turret)) < 0.35) {
       const e = 24;
-      launchMortar(sim, t, cmd.mortar.x + (sim.rng() * 2 - 1) * e, cmd.mortar.y + (sim.rng() * 2 - 1) * e);
+      if (t.mmAlly && t.type === 'tosser') RY.Mimic.allyLob(sim, t, cmd.mortar);
+      else launchMortar(sim, t, cmd.mortar.x + (sim.rng() * 2 - 1) * e, cmd.mortar.y + (sim.rng() * 2 - 1) * e);
     }
     if (cmd.mine && t.mineCool <= 0) layMine(sim, t);
     if (cmd.e2) RY.Enemies2.act(sim, t, cmd);
@@ -644,8 +646,8 @@
     if (sim.sv) RY.Survival.pre(sim);
     if (sim.mode === 'director') {
       directorTick(sim, p);
-      RY.Forms.tick(sim, p);
-      if (sim.slowOn && (sim.slowAcc += DC.SLOW) < 1) return;
+      RY.Forms.tick(sim, p, input);
+      if (sim.slowOn && (sim.slowAcc += sim.slowK || DC.SLOW) < 1) return;
       if (sim.slowOn) sim.slowAcc -= 1;
     }
     if (sim.exp && RY.Expedition.pre(sim)) return;

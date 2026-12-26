@@ -55,6 +55,7 @@
 
   // nearest living player; sim.player when it is the only one
   function target(sim, t) {
+    if (sim.mim) return RY.Mimic.target(sim, t);
     const ps = sim.players;
     if (!ps || ps.length < 2) return sim.player;
     let best = null, bd = 1e12;
@@ -86,7 +87,7 @@
   // Does a shot along the turret's current heading end up near the target before hitting itself or an ally? Any player is a valid hit.
   function shotOk(sim, t, ang, tol, tgt) {
     const r = S().rayCast(sim, t, ang, t.def.ric, 0, tgt);
-    if (r.hit) return r.hit.team === 'p';
+    if (r.hit) return r.hit.team !== t.team;
     return r.closest < tol;
   }
 
